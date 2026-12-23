@@ -1,0 +1,134 @@
+namespace blood_liquid_glass
+
+// ExtraBinoss/blood-liquid-glass, b0f6c74, pkg/liquid-glass/lens.blood.
+
+priv fn unit(v: f64) -> f64 {
+    if v < 0.0 { return 0.0 }
+    if v > 1.0 { return 1.0 }
+    v
+}
+
+priv fn square(v: f64) -> f64 { v * v }
+
+priv fn specular(dot: f64) -> f64 {
+    let fourth = square(square(unit(dot)))
+    square(square(fourth))
+}
+
+/// A discrete Gaussian, [1 2 1]² / 16. Mix only 38% into the flat face.
+/// Callers keep the entire footprint inside the patch.
+@inline
+priv fn soft(src: [u8], p: u64, stride: u64) -> f64 {
+    let a = p - stride
+    let b = p + stride
+    let corners = src[a-4].to_f64() + src[a+4].to_f64() + src[b-4].to_f64() + src[b+4].to_f64()
+    let cross = src[a].to_f64() + src[b].to_f64() + src[p-4].to_f64() + src[p+4].to_f64()
+    src[p].to_f64() * 0.715 + (corners + 2.0 * cross) * 0.02375
+}
+
+/// Bilinear sampling with edge replication, including 2-pixel high lenses.
+@inline
+priv fn sample(src: [u8], w: u64, h: u64, x: f64, y: f64, channel: u64) -> f64 {
+    let sx = x.clamp(0.0, (w-1).to_f64())
+    let sy = y.clamp(0.0, (h-1).to_f64())
+    let ix = sx.to_u64()
+    let iy = sy.to_u64()
+    let tx = sx - ix.to_f64()
+    let ty = sy - iy.to_f64()
+    let p = (iy*w + ix)*4 + channel
+    let q = if iy+1 < h { p + w*4 } else { p }
+    let right = if ix+1 < w { 4u64 } else { 0u64 }
+    let top = src[p].to_f64() * (1.0-tx) + src[p+right].to_f64() * tx
+    let bottom = src[q].to_f64() * (1.0-tx) + src[q+right].to_f64() * tx
+    top * (1.0-ty) + bottom * ty
+}
+
+/// Draw a horizontal capsule into a packed, premultiplied BGRA8 destination.
+/// Supply a matching opaque BGRA8 backdrop for refraction, or an empty slice
+/// for a translucent overlay. The source alpha is ignored. Accent 1 selects red and 2 uses pale glass for dark ink.
+/// Requires 2 <= h <= 512, h <= w <= 4096 and exactly w * h * 4 output bytes.
+/// Invalid output dimensions leave the destination untouched.
+pub fn render(mut pixels: [u8], backdrop: [u8], w: u64, h: u64, accent: i32) {
+    if h < 2 || w < h || w > 4096 || h > 512 || pixels.len != w * h * 4 { return }
+    let width = w.to_f64()
+    let radius = h.to_f64() * 0.5
+    let span = width * 0.5 - radius
+    let ruby = accent == 1
+    let photo = backdrop.len == pixels.len
+    let light = accent == 2 && photo
+    let blur = w*h <= 65536 && h >= 6
+    let eta = 1.0 / 1.5
+    for y in 0..h {
+        let v = (y.to_f64() + 0.5) / h.to_f64()
+        let py = y.to_f64() + 0.5 - radius
+        for x in 0..w {
+            let i = (y*w+x)*4
+            let px = x.to_f64() + 0.5 - width*0.5
+            let dx = px - px.clamp(-span, span)
+            let dist = (dx*dx + py*py).sqrt()
+            let edge = radius - dist
+            let coverage = unit(edge+0.5)
+            if coverage == 0.0 {
+                pixels[i] = 0
+                pixels[i+1] = 0
+                pixels[i+2] = 0
+                pixels[i+3] = 0
+                continue
+            }
+            // The circular bevel lifts the capsule SDF gradient into a unit 3D normal.
+            let slope = unit(1.0 - edge/(radius*0.56))
+            let shine = 0.025 + 0.065*square(1.0-v)
+            let b = 0.0
+            let g = 0.0
+            let r = 0.0
+            if slope > 0.0 {
+                let nx = dx/dist*slope
+                let ny = py/dist*slope
+                let nz = (1.0 - slope*slope).sqrt()
+                let grazing = 1.0 - nz
+                let fresnel = 0.04 + 0.96*square(square(grazing))*grazing
+                let key = specular(-0.49*nx - 0.73*ny + 0.476*nz)
+                let fill = specular(0.58*nx + 0.69*ny + 0.433*nz)
+                let rim = unit(radius*0.058 + 0.55 - edge)
+                shine = unit(shine + 0.43*fresnel + rim*(0.23 - 0.085*ny)
+                    + 0.65*key + 0.42*fill + 0.085*slope*slope)
+                if photo {
+                    // Snell, incident direction (0,0,-1). Project the transmitted
+                    // ray to the backdrop and separate R/B by < 1.5 physical pixels.
+                    let k = (1.0 - square(eta*slope)).sqrt() - eta*nz
+                    let shift = radius*0.93*k/(eta + k*nz)
+                    let spread = 0.74*square(square(slope))
+                    let sx = x.to_f64() - nx*shift
+                    let sy = y.to_f64() - ny*shift
+                    b = sample(backdrop, w, h, sx-nx*spread, sy-ny*spread, 0)
+                    g = sample(backdrop, w, h, sx, sy, 1)
+                    r = sample(backdrop, w, h, sx+nx*spread, sy+ny*spread, 2)
+                }
+            } else if photo {
+                if blur && x > 0 && y > 0 && x+1 < w && y+1 < h {
+                    b = soft(backdrop, i, w*4)
+                    g = soft(backdrop, i+1, w*4)
+                    r = soft(backdrop, i+2, w*4)
+                } else {
+                    b = backdrop[i].to_f64()
+                    g = backdrop[i+1].to_f64()
+                    r = backdrop[i+2].to_f64()
+                }
+            }
+            // The GPU already adds a reflection to the live media underneath.
+            shine *= if photo { 0.46 } else { 0.32 }
+            // Limit the white point behind a white label while retaining dark detail.
+            let luminance = (r*0.21 + g*0.72 + b*0.07)/255.0
+            let gain = if light { 0.39 } else if ruby { 0.18 } else { 0.64 - 0.33*luminance }
+            let tint = if photo { 1.0 } else if ruby { 0.94 } else { 0.65 }
+            let alpha = tint*(1.0-shine) + shine
+            let blue = if light { 138.0 } else if ruby { 38.0 } else { 29.0 }
+            let green = if light { 137.0 } else if ruby { 12.0 } else { 28.0 }
+            let red = if light { 139.0 } else if ruby { 145.0 + 23.0*v } else { 30.0 }
+            pixels[i] = ((b*gain + blue*tint)*(1.0-shine)*coverage + 246.0*shine*coverage).to_u8()
+            pixels[i+1] = ((g*gain + green*tint)*(1.0-shine)*coverage + 250.0*shine*coverage).to_u8()
+            pixels[i+2] = ((r*gain + red*tint)*(1.0-shine)*coverage + 255.0*shine*coverage).to_u8()
+            pixels[i+3] = (255.0*alpha*coverage).to_u8()
+        }
+    }
+}

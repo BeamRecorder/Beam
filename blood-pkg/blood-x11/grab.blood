@@ -1,0 +1,27 @@
+namespace blood_x11
+
+// Local X11 screen 0 only. The caller grants the display independently of the JSON.
+pub fn arguments(display: u32, area: Region, photo: bool, path: str) -> Option<Vec<str>> {
+    if display > 65535 || area.width == 0 || area.height == 0 ||
+        area.width > 8192 || area.height > 8192 || area.x > 32767 || area.y > 32767 ||
+        path.trim() == "" || path.starts_with("-") || path.contains("%") { return .None }
+    let cursor = if area.cursor { "1" } else { "0" }
+    let args: Vec<str> = [
+        "-nostdin", "-hide_banner", "-loglevel", "error", "-n", "-f", "x11grab",
+        "-framerate", "30", "-video_size", "${area.width}x${area.height}",
+        "-draw_mouse", cursor, "-i", ":${display}.0+${area.x},${area.y}", "-an",
+    ]
+    if photo {
+        if area.duration_ms != 0 { return .None }
+        for arg in ["-frames:v", "1", "-c:v", "png", "-update", "1", "-f", "image2"] { args.push(arg.clone()) }
+    } else {
+        if area.duration_ms < 500 || area.duration_ms > 60000 ||
+            area.width % 2 != 0 || area.height % 2 != 0 { return .None }
+        for arg in [
+            "-t", "${area.duration_ms}ms", "-c:v", "libx264", "-preset", "veryfast",
+            "-pix_fmt", "yuv420p", "-threads", "4", "-movflags", "+faststart", "-f", "mp4",
+        ] { args.push(arg.clone()) }
+    }
+    args.push(path.clone())
+    .Some(move args)
+}

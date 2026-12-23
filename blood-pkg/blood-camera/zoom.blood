@@ -1,0 +1,13 @@
+namespace blood_camera
+
+// Compose Beam's cinematic easing and logarithmic zoom interpolation.
+pub fn cinematic_scale(start: f64, end: f64, progress: f64) -> Option<f64> {
+    if !start.is_finite() || !end.is_finite() || start <= 0.0 || end <= 0.0 {
+        return .None
+    }
+    if !progress.is_finite() { return .None }
+    let t = blood_motion.cinematic_progress(progress)
+    if t <= 0.0 { return .Some(start) }
+    if t >= 1.0 { return .Some(end) }
+    .Some(start * std.f64.pow(end / start, t))
+}

@@ -1,0 +1,18 @@
+namespace blood_recording
+
+// Beam screen/recording_queue.rs budgets 64 MiB for queued BGRA frames.
+pub fn frame_queue_capacity(width: u32, height: u32) -> Option<u64> {
+    let pixels = width.to_u64() * height.to_u64()
+    if pixels == 0 || pixels > 4611686018427387903u64 { return .None }
+    let frames = 67108864u64 / (pixels * 4)
+    .Some(if frames < 1 { 1 } else if frames > 3 { 3 } else { frames })
+}
+
+// ScreenCaptureKit reports points. Round up before clearing the low bit.
+pub fn window_pixel_dimensions(width: f64, height: f64, scale: f64) -> Option<Dimensions> {
+    let w = width * scale
+    let h = height * scale
+    if !scale.is_finite() || scale <= 0.0 || !w.is_finite() || !h.is_finite() { return .None }
+    if w < 2.0 || h < 2.0 || w > 4294967295.0 || h > 4294967295.0 { return .None }
+    .Some(Dimensions { width: w.ceil().to_u32() & 0xfffffffeu32, height: h.ceil().to_u32() & 0xfffffffeu32 })
+}

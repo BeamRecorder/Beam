@@ -1,0 +1,32 @@
+namespace beam_host
+
+pub fn handle(mut host: Host, line: [u8]) -> str needs { std.sys.Fs, std.sys.Process } {
+    if line.len > 1048576 { return beam_engine.invalid_line() }
+    let root = std.json.Cursor.new(line)
+    let request = try {
+        if root.get_field("method")?.is_some() { return beam_engine.dispatch(mut host.session, line) }
+        std.json.decode_bytes<beam_engine.Request>(line)?
+    } catch { std.json.Bad { .. } => return beam_engine.invalid_line() }
+    match request.command {
+        "x11-screenshot" | "x11-record" => capture(host, request.id, line, request.command == "x11-screenshot"),
+        "media-open" => open_media(mut host, request.id),
+        "export-start" => export_media(host, request.id, false),
+        "frame-render" => export_media(host, request.id, true),
+        "commands-list" => {
+            let catalog = beam_engine.catalog()
+            catalog.commands.push("x11-screenshot")
+            catalog.commands.push("x11-record")
+            catalog.commands.push("media-open")
+            catalog.commands.push("export-start")
+            catalog.commands.push("frame-render")
+            beam_engine.success(request.id, catalog)
+        }
+        "document-open" => {
+            if host.media.is_some() {
+                return beam_engine.failure(request.id, "invalid-transition", "Source duration is fixed for open media")
+            }
+            beam_engine.dispatch(mut host.session, line)
+        }
+        _ => beam_engine.dispatch(mut host.session, line)
+    }
+}

@@ -1,0 +1,47 @@
+namespace beam_desktop
+
+fn wallpaper(index: u8) -> ui.Gradient {
+    let (a, b) = blood_color.gradient(index)
+    ui.Gradient { from: ui.Color.from_rgb(a, 1.0), to: ui.Color.from_rgb(b, 1.0) }
+}
+
+fn adjust(mut v: ui.View<Tool>, name: str, n: u8, padding: bool) {
+    let lo = n.to_f64() - 4.0
+    let hi = n.to_f64() + 4.0
+    v.row(name, ui.Box { align: .Center, gap: 5.0 }) { mut v =>
+        blood_ui.label(mut v, "title", name, 0x604650, 12.0)
+        v.spacer("gap", .Fill, .Fixed(1.0))
+        blood_ui.chip(mut v, "less", "−", 25.0, false, if padding { .Padding(lo.max(0.0)) } else { .Radius(lo.max(0.0)) })
+        blood_ui.label(mut v, "value", "${n}", 0x242530, 12.0)
+        blood_ui.chip(mut v, "more", "+", 25.0, false, if padding { .Padding(hi.min(80.0)) } else { .Radius(hi.min(40.0)) })
+    }
+}
+
+fn inspector(s: beam_engine.Scene, notice: str, icons: blood_icons.Glyphs, mut v: ui.View<Tool>) {
+    let panel = v.style(blood_liquid_glass.panel())
+    v.col("inspector", ui.Box { w: .Fixed(208.0), h: .Fill, style: panel, gap: 16.0 }.with_pad_all(14.0)) { mut v =>
+        section(mut v, "Background", icons.ic_palette)
+        adjust(mut v, "Padding", s.padding, true)
+        blood_ui.label(mut v, "fills", "Gradient", 0x686b76, 12.0)
+        v.row("swatches", ui.Box { gap: 6.0 }) { mut v =>
+            for index in [0u8, 1u8, 2u8, 3u8] {
+                let swatch = v.style(ui.Style {
+                    gradient: .Some(wallpaper(index)), radius: 8.0,
+                    border: .Some(ui.Color.from_rgb(0xc41842, 1.0)),
+                    border_w: if index == s.palette { 3.0 } else { 0.0 },
+                })
+                v.row("gradient-${index}", ui.Box { w: .Fixed(40.0), h: .Fixed(35.0), style: swatch }) { mut v =>
+                    v.on_click(.Background(index))
+                    v.describe(0u8, "Gradient ${index}")
+                }
+            }
+        }
+        section(mut v, "Frame", icons.ic_settings)
+        adjust(mut v, "Radius", s.radius, false)
+        if notice != "" { blood_ui.label(mut v, "notice", notice, 0xa43f20, 11.0) }
+        if s.motion {
+            section(mut v, "Motion", icons.ic_film)
+            blood_ui.chip(mut v, "zoom", "Zoom   ×${s.zoom}", 178.0, false, .Zoom)
+        }
+    }
+}

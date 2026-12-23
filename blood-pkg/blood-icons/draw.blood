@@ -1,0 +1,55 @@
+namespace blood_icons
+
+pub fn raster(name: str, ink: str, size: u64) -> Option<Vec<u8>> {
+    let path = elements(name)
+    if path == "" || size == 0 || size > 512 { return .None }
+    let xml = "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='${ink}' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'>${path}</svg>"
+    let surface = try { svg.render(std.bytes.of_str(xml), size, size)? } catch { svg.Error.InvalidDimension => return .None, svg.Error.CanvasTooLarge { .. } => return .None }
+    .Some(move surface.pixels)
+}
+
+fn load(mut window: ui.Window, name: str, color: str) -> ui.ImageId needs { ui.WindowHost } {
+    let .Some(data) = raster(name, color, 48) else { return ui.ImageId.none() }
+    window.upload_image(data.view_of(), 48, 48)
+}
+
+pub fn upload(mut window: ui.Window) -> Glyphs needs { ui.WindowHost } {
+    Glyphs {
+        ic_undo_2: load(mut window, "undo-2", "#44343d"),
+        ic_redo_2: load(mut window, "redo-2", "#44343d"),
+        ic_scissors: load(mut window, "scissors", "#44343d"),
+        ic_crop: load(mut window, "crop", "#44343d"),
+        ic_layers: load(mut window, "layers-plus", "#44343d"),
+        ic_unlink: load(mut window, "unlink-2", "#44343d"),
+        ic_speed: load(mut window, "gauge", "#44343d"),
+        ic_eye: load(mut window, "eye", "#44343d"),
+        ic_eye_off: load(mut window, "eye-off", "#44343d"),
+        ic_play: load(mut window, "play", "#ffffff"),
+        ic_pause: load(mut window, "pause", "#ffffff"),
+        ic_skip_back: load(mut window, "skip-back", "#44343d"),
+        ic_skip_forward: load(mut window, "skip-forward", "#44343d"),
+        ic_download: load(mut window, "download", "#ffffff"),
+        ic_camera: load(mut window, "camera", "#44343d"),
+        ic_video: load(mut window, "video", "#44343d"),
+        ic_globe: load(mut window, "globe", "#44343d"),
+        ic_monitor: load(mut window, "monitor", "#44343d"),
+        ic_app_window: load(mut window, "app-window", "#44343d"),
+        ic_scan: load(mut window, "scan", "#44343d"),
+        ic_timer: load(mut window, "timer", "#44343d"),
+        ic_x: load(mut window, "x", "#44343d"),
+        ic_zoom_in: load(mut window, "zoom-in", "#44343d"),
+        ic_minus: load(mut window, "minus", "#44343d"),
+        ic_plus: load(mut window, "plus", "#44343d"),
+        ic_volume_2: load(mut window, "volume-2", "#44343d"),
+        ic_volume_x: load(mut window, "volume-x", "#44343d"),
+        ic_clapperboard: load(mut window, "clapperboard", "#44343d"),
+        ic_image: load(mut window, "image", "#44343d"),
+        ic_palette: load(mut window, "palette", "#44343d"),
+        ic_settings: load(mut window, "sliders-horizontal", "#44343d"),
+        ic_scroll: load(mut window, "text-align-start", "#44343d"),
+        ic_pointer: load(mut window, "mouse-pointer-2", "#44343d"),
+        ic_film: load(mut window, "film", "#44343d"),
+        ic_check: load(mut window, "check", "#ffffff"),
+        ic_move_horizontal: load(mut window, "move-horizontal", "#44343d"),
+    }
+}

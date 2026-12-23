@@ -1,0 +1,9 @@
+{"id":"demo","command":"document-open","documentId":"preview","sourceDurationMs":5000}
+{"id":"still","command":"static-open"}
+{"id":"sky","command":"background-set","value":1}
+{"id":"frame","command":"padding-set","value":40}
+{"id":"corners","command":"radius-set","value":20}
+{"id":"edit","command":"motion-open"}
+{"id":"play","command":"play"}
+{"id":"position","command":"advance","value":1400}
+{"id":"stop","command":"playback-pause"}

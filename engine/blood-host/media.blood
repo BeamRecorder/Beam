@@ -1,0 +1,164 @@
+namespace beam_host
+
+fn run(program: str, move args: Vec<str>, seconds: u64) -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.Command {
+        program: program.clone(), args: move args, cwd: ".",
+        stdout: .Capture, stderr: .Inherit, timeout_ns: seconds * 1000000000u64,
+    }
+    let output = try { std.sys.Process.run_status(cmd)? }
+        catch { std.sys.IoError { .. } => return .None }
+    if output.timed_out || output.status != .Code(0) { return .None }
+    .Some(output.stdout.clone())
+}
+
+fn probe(path: str) -> Option<Media> needs { std.sys.Process, std.sys.Fs } {
+    let info = try { std.sys.Fs.stat(path)? } catch { std.sys.IoError { .. } => return .None }
+    if info.kind != .File || info.len == 0 { return .None }
+    let json = run("ffprobe", [
+        "-v", "error", "-protocol_whitelist", "file",
+        "-show_entries", "stream=codec_type,width,height:format=duration",
+        "-of", "json", "-i", path.clone(),
+    ], 30)?
+    let meta = try { std.json.decode<Probe>(json)? }
+        catch { std.json.Bad { .. } => return .None }
+    let seconds = try { std.num.parse_f64(meta.format.duration)? }
+        catch { std.Malformed { .. } => return .None }
+    if !seconds.is_finite() || seconds < 0.04 || seconds > 86400.0 { return .None }
+    let width = 0u32
+    let height = 0u32
+    let audio = false
+    for stream in meta.streams {
+        if stream.codec_type == "video" && width == 0 {
+            width = stream.width
+            height = stream.height
+        }
+        if stream.codec_type == "audio" { audio = true }
+    }
+    if width == 0 || height == 0 { return .None }
+    .Some(Media { width, height, duration_ms: (seconds * 1000.0 + 0.5).floor(), audio })
+}
+
+fn open_media(mut host: Host, id: str) -> str needs { std.sys.Process, std.sys.Fs } {
+    if host.media is .Some(current) { return beam_engine.success(id, current) }
+    let .Some(input) = host.input else {
+        return beam_engine.failure(id, "permission-denied", "Set BEAM_INPUT to a local media file")
+    }
+    let .Some(media) = probe(input) else {
+        return beam_engine.failure(id, "invalid-source", "Could not read the file with ffprobe")
+    }
+    let secondary_ms = 0.0
+    if host.overlay is .Some(path) {
+        let .Some(other) = probe(path) else {
+            return beam_engine.failure(id, "invalid-source", "Could not read the overlay file")
+        }
+        secondary_ms = other.duration_ms
+    }
+    host.session = beam_engine.new_session("media", media.duration_ms)
+    host.session.head.document.overlay_duration_ms = secondary_ms
+    if media.audio { beam_engine.attach_audio(mut host.session) }
+    host.media = .Some(media)
+    beam_engine.success(id, media)
+}
+
+fn encode(input: str, overlay: Option<str>, matte: Option<str>, file: str, plan: blood_export.Plan, still_ms: Option<f64>) -> bool needs { std.sys.Process } {
+    let args: Vec<str> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-n",
+        "-protocol_whitelist", "file", "-i", input.clone()]
+    if overlay is .Some(path) {
+        for arg in ["-protocol_whitelist", "file", "-i", path.clone()] { args.push(arg.clone()) }
+    }
+    if matte is .Some(mask) {
+        for arg in ["-protocol_whitelist", "file", "-i", mask.clone()] { args.push(arg.clone()) }
+    }
+    args.push("-filter_complex_threads")
+    args.push("4")
+    args.push("-filter_complex")
+    let graph = plan.graph.clone()
+    if still_ms is .Some(position) {
+        if plan.audio { graph.push(";[audio]anullsink") }
+        args.push(move graph)
+        let index = (position.min(plan.duration_ms - 0.001) * 0.03).floor().to_u64()
+        for arg in ["-map", "[video]", "-ss", "${index.to_f64() / 30.0}", "-frames:v", "1",
+            "-c:v", "png", "-threads", "2", "-update", "1", "-f", "image2", file.clone()] { args.push(arg.clone()) }
+        return run("ffmpeg", move args, 120).is_some()
+    }
+    args.push(move graph)
+    let .Some(profile) = blood_encoder.h264(18, 4) else { return false }
+    for arg in ["-map", "[video]"] { args.push(arg.clone()) }
+    for arg in profile { args.push(arg.clone()) }
+    if plan.audio {
+        for arg in ["-map", "[audio]", "-c:a", "aac", "-b:a", "192k"] { args.push(arg.clone()) }
+    }
+    let .Some(mux) = blood_muxer.output("mp4", "h264", if plan.audio { "aac" } else { "" }, file) else { return false }
+    for arg in mux { args.push(arg.clone()) }
+    run("ffmpeg", move args, 3600).is_some()
+}
+
+fn publish(host: Host, id: str, input: str, output: str, source: Media, still: bool) -> str
+    needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let suffix = if still { ".png" } else { ".mp4" }
+    if !output.ends_with(suffix) || output.starts_with("-") || output.contains("%") {
+        return beam_engine.failure(id, "invalid-configuration", "Choose a local ${suffix} destination")
+    }
+    if std.sys.Fs.exists(output)? {
+        return beam_engine.failure(id, "destination-exists", "Refusing to overwrite an existing file")
+    }
+    let doc = host.session.head.document
+    let scene = host.session.scene
+    let style: Option<blood_renderer.Frame> = .None
+    if scene.styled {
+        style = .Some(blood_renderer.Frame {
+            palette: scene.palette, padding: scene.padding, radius: scene.radius, zoom: scene.zoom,
+        })
+    }
+    let .Some(plan) = blood_export.plan(doc.clips, source.duration_ms, doc.overlay_duration_ms, source.audio, doc.blur_percent, source.width, source.height, style) else {
+        return beam_engine.failure(id, "invalid-document", "Expected 1 to 128 valid clips without same-track overlap")
+    }
+    // Own a private staging directory. Hard-link publication cannot replace an existing path.
+    let folder = blood_storage.begin(output)?
+    defer { let _ = blood_storage.discard(folder) }
+    let staged = std.path.join(folder, "render${suffix}")
+    let matte: Option<str> = .None
+    if style is .Some(frame) {
+        let mask = std.path.join(folder, "matte.pam")
+        let data = blood_renderer.matte(frame)
+        std.sys.Fs.write_atomic(mask, data.view_of())?
+        matte = .Some(move mask)
+    }
+    let time: Option<f64> = if still { .Some(scene.position_ms) } else { .None }
+    if !encode(input, host.overlay, matte, staged, plan, time) {
+        return beam_engine.failure(id, "export-error", "FFmpeg failed or timed out")
+    }
+    if still {
+        let bytes = std.sys.Fs.read_regular_bounded(staged, 134217728)?
+        let .Some(dim) = blood_screenshot.dimensions(bytes.view_of()) else {
+            return beam_engine.failure(id, "export-error", "Invalid PNG")
+        }
+        blood_storage.publish(staged, output)?
+        return beam_engine.success(id, Grabbed { file: output.clone(), bytes: bytes.len(), width: dim.0, height: dim.1 })
+    }
+    let .Some(media) = probe(staged) else {
+        return beam_engine.failure(id, "export-error", "No readable video produced")
+    }
+    if media.audio != source.audio || (media.duration_ms - plan.duration_ms).abs() > 100.0 {
+        return beam_engine.failure(id, "export-error", "Unexpected track count or duration")
+    }
+    let stat = std.sys.Fs.stat(staged)?
+    blood_storage.publish(staged, output)?
+    beam_engine.success(id, Published {
+        file: output.clone(), bytes: stat.len, revision: host.session.head.revision, media,
+    })
+}
+
+fn export_media(host: Host, id: str, still: bool) -> str needs { std.sys.Process, std.sys.Fs } {
+    let .Some(source) = host.media else {
+        return beam_engine.failure(id, "invalid-transition", "Open media before exporting")
+    }
+    let .Some(input) = host.input else { return beam_engine.failure(id, "missing-input", "Set BEAM_INPUT") }
+    let destination = if still { host.still.clone() } else { host.output.clone() }
+    let .Some(output) = destination else {
+        return beam_engine.failure(id, "missing-output", if still { "Set BEAM_STILL" } else { "Set BEAM_OUTPUT" })
+    }
+    try { publish(host, id, input, output, source, still)? } catch {
+        std.sys.IoError { .. } => beam_engine.failure(id, "storage-error", "Unable to stage or publish the file")
+    }
+}

@@ -1,0 +1,57 @@
+namespace blood_transcript
+
+fn order(a: f64, b: f64, x: f64, y: f64) -> std.Ordering {
+    if a < x || (a == x && b < y) { return .Less }
+    if a > x || (a == x && b > y) { return .Greater }
+    .Equal
+}
+
+fn clipped_words(sentence: Sentence, start: f64, end: f64) -> Vec<Word> {
+    let words: Vec<Word> = []
+    for word in sentence.words {
+        let a = word.start_ms.max(start)
+        let b = word.end_ms.min(end)
+        if b > a && word.text.trim() != "" {
+            words.push(Word { text: word.text.clone(), start_ms: a, end_ms: b })
+        }
+    }
+    words.sort_by(|a, b| order(a.start_ms, a.end_ms, b.start_ms, b.end_ms))
+    move words
+}
+
+// Caption timings are absolute timeline milliseconds, including after trims.
+pub fn build(clips: Vec<Clip>, duration_ms: f64) -> Transcript {
+    let segments: Vec<Segment> = []
+    for clip in clips {
+        if clip.kind != "caption" || !clip.enabled { continue }
+        let .Some(caption) = clip.caption else { continue }
+        if caption.kind != "text" { continue }
+        let start = clip.timeline_start_ms.max(0.0)
+        let end = (clip.timeline_start_ms + clip.timeline_duration_ms).min(duration_ms)
+        if end <= start { continue }
+        if caption.style.custom_text is .Some(custom) {
+            if custom.trim() != "" {
+                segments.push(Segment {
+                    clip_id: clip.id.clone(), caption_layer_id: clip.caption_layer_id.clone(),
+                    is_ai_generated: clip.is_ai_generated, sentence_id: .None, text: custom.clone(),
+                    start_ms: start, end_ms: end, words: [],
+                })
+            }
+            continue
+        }
+        for sentence in caption.sentences {
+            let a = start.max(sentence.start_ms)
+            let b = end.min(sentence.end_ms)
+            if b <= a || sentence.text.trim() == "" { continue }
+            segments.push(Segment {
+                clip_id: clip.id.clone(), caption_layer_id: clip.caption_layer_id.clone(),
+                is_ai_generated: clip.is_ai_generated, sentence_id: .Some(sentence.id.clone()),
+                text: sentence.text.clone(), start_ms: a, end_ms: b, words: clipped_words(sentence, a, b),
+            })
+        }
+    }
+    segments.sort_by(|a, b| order(a.start_ms, a.end_ms, b.start_ms, b.end_ms))
+    let lines: Vec<str> = []
+    for segment in segments { lines.push(segment.text.clone()) }
+    Transcript { timeline_duration_ms: duration_ms, text: std.text.join(lines, "\n"), segments: move segments }
+}

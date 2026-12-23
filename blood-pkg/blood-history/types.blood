@@ -1,0 +1,8 @@
+namespace blood_history
+
+// The caller owns the current state. Only committed changes enter this journal.
+pub struct History<T> {
+    past: Vec<T> = [],
+    future: Vec<T> = [],
+    limit: u64,
+}

@@ -1,0 +1,9 @@
+namespace blood_geometry
+
+@derive(Eq, Copy)
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}

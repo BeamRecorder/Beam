@@ -1,0 +1,152 @@
+namespace beam_desktop
+
+fn request(s: beam_engine.Scene, tool: Tool) -> beam_engine.Request {
+    let value: Option<f64> = .None
+    let command = match tool {
+        .Move(_, _, _) | .Delete | .Edge(_, _, _, _) | .Split | .Trim | .Speed | .Overlay | .Unlink | .Toggle | .Undo | .Redo | .Export => "playback-pause",
+        .Select(index, _) => { value = .Some(index.to_f64()); "track-select" },
+        .Photo => "capture-photo",
+        .Video => "capture-video",
+        .Web => "capture-web",
+        .Display => "target-display",
+        .Window => "target-window",
+        .Area => "target-area",
+        .Scroll => "scroll-toggle",
+        .Timer => "timer-next",
+        .Close => "session-close",
+        .Editor => "editor-open",
+        .Static => "static-open",
+        .Motion => "motion-open",
+        .Background(n) => { value = .Some(n.to_f64()); "background-set" },
+        .Padding(n) => { value = .Some(n); "padding-set" },
+        .Radius(n) => { value = .Some(n); "radius-set" },
+        .Back => "capture-open",
+        .Play => if s.playing { "playback-pause" } else { "play" },
+        .Start => { value = .Some(0.0); "seek" },
+        .End => { value = .Some(s.duration_ms); "seek" },
+        .Seek(p) => { value = .Some(p * s.duration_ms); "seek" },
+        .Tick => { value = .Some(20.0); "advance" },
+        .Zoom => { value = .Some(if s.zoom >= 3.0 { 1.0 } else { s.zoom + 1.0 }); "zoom-set" },
+    }
+    beam_engine.Request { id: "ui", command, value }
+}
+
+fn send(mut engine: beam_engine.Session, req: beam_engine.Request) -> Option<beam_engine.Reply> {
+    let json = std.bytes.of_str(std.json.encode(req))
+    let response = beam_engine.dispatch(mut engine, json)
+    try { .Some(std.json.decode<beam_engine.Success<beam_engine.Reply>>(response)?.result) } catch { std.json.Bad { .. } => .None }
+}
+
+fn on(mut s: State, move tool: Tool, move cmds: ui.Cmds<Tool>) -> ui.Cmds<Tool> {
+    if tool == .Tick { s.pending = false }
+    let req = request(s.snapshot.scene, tool)
+    let .Some(reply) = send(mut s.host.session, req) else { s.notice = "Action unavailable"; return move cmds }
+    s.snapshot = move reply
+    match tool {
+        .Move(_, _, _) | .Delete | .Edge(_, _, _, _) | .Split | .Trim | .Speed | .Overlay | .Unlink | .Toggle | .Undo | .Redo => {
+            s.notice = mutate(mut s, tool)
+            let update = send(mut s.host.session, beam_engine.Request { id: "refresh", command: "scene-get" })
+            if update is .Some(next) { s.snapshot = next.clone() }
+        }
+        .Select(_, time) => {
+            let update = send(mut s.host.session, beam_engine.Request { id: "cursor", command: "seek", value: .Some(time) })
+            if update is .Some(next) { s.snapshot = next.clone() }
+            s.notice = ""
+        }
+        .Export => {
+            s.pending = false
+            s.exporting = true
+            cmds.quit()
+            return move cmds
+        }
+        _ => ()
+    }
+    if s.snapshot.scene.closed { cmds.quit(); return move cmds }
+    if s.snapshot.scene.playing && !s.pending {
+        s.pending = true
+        cmds.after(std.time.millis(20), .Tick)
+    }
+    move cmds
+}
+
+fn draw(s: State, mut v: ui.View<Tool>) {
+    if s.snapshot.scene.editor {
+        v.key(.Escape, ui.Mods {}, .Back)
+        if s.snapshot.scene.motion { shortcuts(mut v) }
+        editor(s, mut v)
+    } else {
+        v.key(.Escape, ui.Mods {}, .Close)
+        toolbar(s.snapshot.scene, s.skin, mut v)
+    }
+}
+
+fn upload(mut window: ui.Window, move proxy: Option<std.bytes.Bytes>) -> Option<Vec<ui.ImageId>> needs { ui.WindowHost } {
+    let frames: Vec<ui.ImageId> = []
+    if proxy is .Some(pixels) {
+        let data = pixels.view_of()
+        for i in 0u64..(pixels.len() / blood_video.STRIDE) {
+            let start = i * blood_video.STRIDE
+            let id = window.upload_image(data[start..start + blood_video.STRIDE], blood_video.WIDTH, blood_video.HEIGHT)
+            if id.is_none() { return .None }
+            frames.push(id)
+        }
+    }
+    .Some(move frames)
+}
+
+fn show(move host: beam_host.Host, move peaks: Vec<u8>, move proxy: Option<std.bytes.Bytes>, move extra: Option<std.bytes.Bytes>) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Process } {
+    let window = ui.Window.open(940.0, 760.0, "Beam", ui.tokens.Theme.Light, ui.SurfaceMode.Standard {})
+    if !window.is_open() { return 2 }
+    defer window.close()
+    let .Some(frames) = upload(mut window, move proxy) else { return 3 }
+    let .Some(secondary) = upload(mut window, move extra) else { return 3 }
+    let _ = send(mut host.session, beam_engine.Request { id: "frame", command: "frame-enable" })
+    let command = if frames.len() > 0 { "motion-open" } else { "scene-get" }
+    let .Some(snapshot) = send(mut host.session, beam_engine.Request { id: "init", command }) else { return 1 }
+    let state = State { peaks: move peaks, skin: load_skin(mut window), host: move host, snapshot: move snapshot, frames: move frames, secondary: move secondary }
+    loop {
+        let scene = ui.Scene.new<Tool>(940.0, 760.0)
+        window.run_with(mut scene, mut state, 16u64, draw, on)
+        if !state.exporting || !window.is_open() { break }
+        perform_export(mut state)
+    }
+    for id in state.secondary { window.release_image(id) }
+    for id in state.frames { window.release_image(id) }
+    0
+}
+
+pub fn launch(demo: bool) -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if !demo && std.sys.Env.var("BEAM_INPUT").is_none() { return 4 }
+    let host = beam_host.Host {
+        session: beam_engine.new_session("playground", 5000.0), display: .None,
+        still: std.sys.Env.var("BEAM_STILL"),
+        overlay: std.sys.Env.var("BEAM_OVERLAY"),
+        input: std.sys.Env.var("BEAM_INPUT"), output: std.sys.Env.var("BEAM_OUTPUT"),
+    }
+    let peaks: Vec<u8> = []
+    let proxy: Option<std.bytes.Bytes> = match std.sys.Env.var("BEAM_INPUT") {
+        .Some(path) => {
+            let open = beam_engine.Request { id: "open", command: "media-open" }
+            let _ = beam_host.handle(mut host, std.bytes.of_str(std.json.encode(open)))
+            let .Some(media) = host.media else { return 4 }
+            if media.audio {
+                peaks = try { blood_audio.waveform(path)? } catch { std.sys.IoError { .. } => [] }
+            }
+            let decoded = try { blood_video.preview(path, media.duration_ms)? } catch { std.sys.IoError { .. } => return 4 }
+            if decoded.is_none() { return 4 }
+            move decoded
+        }
+        .None => .None
+    }
+    let extra: Option<std.bytes.Bytes> = .None
+    if host.overlay is .Some(path) {
+        let duration = host.session.head.document.overlay_duration_ms
+        extra = try { blood_video.preview(path, duration)? } catch { std.sys.IoError { .. } => return 4 }
+        if extra.is_none() { return 4 }
+    }
+    show(move host, move peaks, move proxy, move extra)
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    provide { ui.WindowHost } { launch(false) }
+}

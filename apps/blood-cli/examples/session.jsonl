@@ -1,0 +1,14 @@
+{"id":"open","command":"document-open","documentId":"demo","sourceDurationMs":5000}
+{"id":"1","command":"capture-video"}
+{"id":"2","command":"target-display"}
+{"id":"3","command":"frame-queue-capacity","width":3840,"height":2160}
+{"id":"4","command":"window-pixel-dimensions","width":801.5,"height":601.5,"scale":2}
+{"id":"5","command":"editor-open"}
+{"id":"6","command":"zoom-set","value":2.5}
+{"id":"7","command":"play"}
+{"id":"8","command":"advance","value":1600}
+{"id":"9","command":"playback-pause"}
+{"id":"10","command":"webcam-layout","canvasWidth":1920,"canvasHeight":1080,"appliedZoomScale":2}
+{"id":"11","command":"build-transcript","durationMs":5000,"clips":[{"kind":"caption","id":"caption-1","enabled":true,"timelineStartMs":0,"timelineDurationMs":2000,"caption":{"type":"text","style":{"customText":"Welcome to Beam"}}}]}
+{"id":"12","command":"ffmpeg-arguments","encoder":"libx264","width":1920,"height":1080,"fps":60,"bitrateBps":12000000,"keyframeIntervalSeconds":2,"partialPath":"scene.partial.mp4"}
+{"id":"13","command":"session-close"}

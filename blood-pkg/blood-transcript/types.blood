@@ -1,0 +1,58 @@
+namespace blood_transcript
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Word {
+    pub text: str, pub start_ms: f64, pub end_ms: f64,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Sentence {
+    pub id: str, pub text: str, pub start_ms: f64, pub end_ms: f64,
+    pub words: Vec<Word> = [],
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Style { pub custom_text: Option<str> = .None }
+
+@derive(std.Json)
+pub struct Caption {
+    @std.Json(rename: "type")
+    pub kind: str,
+    pub style: Style = Style {},
+    pub sentences: Vec<Sentence> = [],
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Clip {
+    pub kind: str,
+    pub id: str,
+    pub enabled: bool,
+    pub timeline_start_ms: f64,
+    pub timeline_duration_ms: f64,
+    pub caption_layer_id: Option<str> = .None,
+    pub is_ai_generated: bool = false,
+    pub caption: Option<Caption> = .None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Segment {
+    pub clip_id: str, pub caption_layer_id: Option<str>, pub is_ai_generated: bool,
+    pub sentence_id: Option<str>, pub text: str, pub start_ms: f64, pub end_ms: f64,
+    pub words: Vec<Word>,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Transcript {
+    pub format: str = "beam-transcript",
+    pub schema_version: u32 = 1,
+    pub time_unit: str = "ms",
+    pub timeline_duration_ms: f64,
+    pub text: str,
+    pub segments: Vec<Segment>,
+}

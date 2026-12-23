@@ -1,0 +1,19 @@
+Package {
+    name: "beam_desktop"
+    entry: "beam_desktop.main"
+    deps: [
+        Dep { name: "blood_audio" },
+        Dep { name: "blood_color" },
+        Dep { name: "blood_icons" },
+        Dep { name: "blood_ui" },
+        Dep { name: "blood_time" },
+        Dep { name: "blood_composition" },
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "blood_video" }
+        Dep { name: "beam_host" }
+        Dep { name: "blood_timeline" }
+        Dep { name: "blood_liquid_glass" }
+        Dep { name: "beam_engine" }
+    ]
+}

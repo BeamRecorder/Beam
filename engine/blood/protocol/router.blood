@@ -1,0 +1,56 @@
+namespace beam_engine
+
+pub fn catalog() -> Catalog {
+    Catalog {
+        commands: [
+            "commands-list", "status", "document-open", "scene-get", "session-close",
+            "frame-enable", "frame-disable", "track-select", "static-open", "motion-open", "background-set", "padding-set", "radius-set",
+            "editor-open", "capture-open", "capture-photo", "capture-video", "capture-web",
+            "target-display", "target-window", "target-area", "scroll-toggle", "timer-next",
+            "play", "playback-pause", "seek", "advance", "zoom-set",
+            "ffmpeg-arguments", "frame-queue-capacity", "window-pixel-dimensions",
+            "webcam-layout", "build-transcript",
+        ],
+        methods: ["snapshot", "transaction", "undo", "redo"],
+        edits: ["clip.split", "clip.trim", "clip.rate", "clip.move", "clip.enable", "clip.delete", "clip.overlay", "clip.unlink", "render.patch"],
+    }
+}
+
+fn route(mut session: Session, json: [u8]) -> str fails { std.json.Bad } {
+    let root = std.json.Cursor.new(json)
+    if root.get_field("method")?.is_some() {
+        if root.get_field("command")?.is_some() {
+            return rejected(.None, "invalid-request", "Ambiguous command and method")
+        }
+        return receive(mut session, json)
+    }
+    let request = std.json.decode_bytes<Request>(json)?
+    let id = request.id
+    match request.command {
+        "commands-list" => success(id, catalog()),
+        "status" => success(id, IdleStatus {}),
+        "start" | "stop" | "pause" | "resume" | "cancel" | "discard" =>
+            failure(id, "invalid-transition", "No active recording"),
+        "discover" | "resolve-display" | "gpu-usage" | "capabilities" | "permissions" |
+        "input-access-status" | "request-input-access" | "pick-screen-color" | "formats" |
+        "source-bounds" | "source-preview" | "window-selection-preview" | "prepare-region-selection" |
+        "cancel-region-selection" | "prepare" | "screenshot" | "start-system-audio-preview" |
+        "system-audio-preview-level" | "stop-system-audio-preview" =>
+            failure(id, "unsupported-operation", "This host has no capture backend"),
+        "document-open" => {
+            let open = std.json.decode_bytes<OpenDocument>(json)?
+            let length = open.source_duration_ms
+            if open.document_id == "" || !length.is_finite() || length < 40.0 || length > 86400000.0 {
+                return failure(id, "invalid-configuration", "Expected documentId and sourceDurationMs from 40 to 86400000")
+            }
+            session = new_session(open.document_id, length)
+            success(id, session.head)
+        }
+        _ => execute(mut session.scene, request, json)?
+    }
+}
+
+pub fn dispatch(mut session: Session, json: [u8]) -> str {
+    if json.len > 1048576 { return invalid_line() }
+    try { route(mut session, json)? } catch { std.json.Bad { .. } => invalid_line() }
+}

@@ -1,0 +1,6 @@
+Package {
+    name: "blood_motion"
+    version: "0.1.0"
+    caps: []
+    deps: [Dep { name: "motion", source: .Blood }]
+}

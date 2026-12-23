@@ -1,0 +1,35 @@
+namespace blood_video
+
+// Bounded silent proxy, letterboxed to 16:9. Hold the final image for short clips.
+pub const WIDTH: u64 = 640
+pub const HEIGHT: u64 = 360
+pub const FPS: u64 = 12
+pub const MAX_FRAMES: u64 = 96
+pub const STRIDE: u64 = 921600
+
+pub fn preview(input: str, duration: f64) -> Option<std.bytes.Bytes>
+    needs { std.sys.Process, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    if !duration.is_finite() || duration < 40.0 || duration > 60000.0 { return .None }
+    let count = (duration * 0.012).ceil().min(MAX_FRAMES.to_f64()).to_u64()
+    let rate = count.to_f64() * 1000.0 / duration
+    let source = std.sys.Fs.stat(input)?
+    if source.kind != .File || source.len == 0 { return .None }
+    let folder = std.path.join(std.sys.temp_dir(), "beam-preview-${std.sys.Process.pid()}")
+    std.sys.Fs.create_dir_mode(folder, 448u32)?
+    defer { let _ = blood_storage.discard(folder) }
+    let path = std.path.join(folder, "proxy.rgba")
+    let cmd = std.sys.Command {
+        program: "ffmpeg", cwd: ".", stdout: .Capture, stderr: .Inherit, timeout_ns: 30000000000u64,
+        args: [
+            "-nostdin", "-hide_banner", "-loglevel", "error", "-n", "-protocol_whitelist", "file",
+            "-i", input.clone(), "-map", "0:v:0", "-an", "-vf",
+            "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,tpad=stop_mode=clone:stop_duration=60,fps=${rate}",
+            "-frames:v", "${count}", "-threads", "2", "-pix_fmt", "rgba", "-f", "rawvideo", path.clone(),
+        ],
+    }
+    let output = std.sys.Process.run_status(cmd)?
+    if output.timed_out || output.status != .Code(0) { return .None }
+    let pixels = std.sys.Fs.read_regular_bounded(path, STRIDE * count)?
+    if pixels.len() != STRIDE * count { return .None }
+    .Some(move pixels)
+}

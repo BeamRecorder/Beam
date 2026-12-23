@@ -1,0 +1,16 @@
+namespace blood_storage
+
+// Staging beside the destination keeps hard-link publication on the same filesystem.
+pub fn begin(destination: str) -> str needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let path = "${destination}.beam-${std.sys.Process.pid()}"
+    std.sys.Fs.create_dir_mode(path, 448u32)?
+    move path
+}
+
+pub fn publish(file: str, destination: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.link_os(std.path.OsPath.from_str(file), std.path.OsPath.from_str(destination))?
+}
+
+pub fn discard(folder: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.remove_tree(folder)?; true } catch { std.sys.IoError { .. } => false }
+}

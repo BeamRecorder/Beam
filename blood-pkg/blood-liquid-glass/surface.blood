@@ -1,0 +1,50 @@
+namespace blood_liquid_glass
+
+// Blood UI textures use straight RGBA while the optical core produces premultiplied BGRA.
+fn straight(channel: u8, alpha: u8) -> u8 {
+    if alpha == 0 { return 0 }
+    let value = (channel.to_u32() * 255 + alpha.to_u32() / 2) / alpha.to_u32()
+    if value > 255 { 255u8 } else { value.to_u8() }
+}
+
+pub fn texture(mut window: ui.Window, w: u64, h: u64, accent: i32, backdrop: [u8]) -> ui.ImageId
+    needs { ui.WindowHost } {
+    if h < 2 || h > 512 || w < h || w > 4096 { return ui.ImageId.none() }
+    let dst = Vec.zeroed_u8(w*h*4)
+    render(mut dst, backdrop, w, h, accent)
+    for i in 0u64..(w*h) {
+        let p = i*4
+        let a = dst[p+3]
+        let blue = dst[p]
+        dst[p] = straight(dst[p+2], a)
+        dst[p+1] = straight(dst[p+1], a)
+        dst[p+2] = straight(blue, a)
+    }
+    window.upload_image(dst.view_of(), w, h)
+}
+
+// A frozen patch of the horizontal workspace gradient at the control's bounds.
+pub fn patch(mut window: ui.Window, width: u64, height: u64, accent: i32, left: u32, right: u32)
+    -> ui.ImageId needs { ui.WindowHost } {
+    if height < 2 || height > 256 || width < height || width > 2048 { return ui.ImageId.none() }
+    let w = width * 2
+    let h = height * 2
+    let pixels = Vec.zeroed_u8(w*h*4)
+    for x in 0u64..w {
+        for channel in 0u64..3u64 {
+            let from = (left.to_u64() >> (channel * 8)) & 255
+            let to = (right.to_u64() >> (channel * 8)) & 255
+            let value = ((from * (w-1-x) + to * x) / (w-1)).to_u8()
+            for y in 0u64..h { pixels[(y*w+x)*4+channel] = value }
+        }
+    }
+    texture(mut window, w, h, accent, pixels.view_of())
+}
+
+pub fn panel() -> ui.Style {
+    ui.Style {
+        bg: .Some(ui.Color.from_rgb(0xffffff, 0.72)),
+        border: .Some(ui.Color.from_rgb(0xffffff, 0.95)), border_w: 1.0,
+        radius: 19.0, shadow_blur: 16.0, shadow_dy: 5.0, shadow_alpha: 0.07,
+    }
+}

@@ -45,3 +45,6 @@ apps/cli/dist/
 
 # Private SSR website (maintained outside the public repository)
 /apps/website-private/
+
+# Blood workspace cache and native outputs
+.blood/

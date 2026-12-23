@@ -1,0 +1,61 @@
+namespace beam_host
+
+fn grab(id: str, display: u32, output: str, area: blood_x11.Region, photo: bool) -> str
+    needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let suffix = if photo { ".png" } else { ".mp4" }
+    if !output.ends_with(suffix) || output.starts_with("-") || output.contains("%") {
+        return beam_engine.failure(id, "invalid-configuration", "Choose a local ${suffix} destination")
+    }
+    if std.sys.Fs.exists(output)? {
+        return beam_engine.failure(id, "destination-exists", "Refusing to overwrite an existing file")
+    }
+    let folder = blood_storage.begin(output)?
+    defer { let _ = blood_storage.discard(folder) }
+    let staged = std.path.join(folder, "capture${suffix}")
+    let .Some(args) = blood_x11.arguments(display, area, photo, staged) else {
+        return beam_engine.failure(id, "invalid-configuration", "Invalid area or capture duration")
+    }
+    if run("ffmpeg", move args, 90).is_none() {
+        return beam_engine.failure(id, "capture-error", "X11 capture failed or timed out")
+    }
+    let stat = std.sys.Fs.stat(staged)?
+    if stat.len == 0 { return beam_engine.failure(id, "capture-error", "Empty capture") }
+    if photo {
+        let bytes = std.sys.Fs.read_regular_bounded(staged, 268435456)?
+        let .Some(size) = blood_screenshot.dimensions(bytes.view_of()) else {
+            return beam_engine.failure(id, "capture-error", "Missing PNG header")
+        }
+        if size.0 != area.width || size.1 != area.height {
+            return beam_engine.failure(id, "capture-error", "Unexpected PNG dimensions")
+        }
+    } else {
+        let .Some(media) = probe(staged) else {
+            return beam_engine.failure(id, "capture-error", "Unreadable capture")
+        }
+        if media.width != area.width || media.height != area.height ||
+            (media.duration_ms - area.duration_ms.to_f64()).abs() > 150.0 {
+            return beam_engine.failure(id, "capture-error", "Unexpected capture dimensions or duration")
+        }
+    }
+    blood_storage.publish(staged, output)?
+    beam_engine.success(id, Grabbed {
+        file: output.clone(), bytes: stat.len, width: area.width, height: area.height,
+    })
+}
+
+fn capture(host: Host, id: str, line: [u8], photo: bool) -> str needs { std.sys.Process, std.sys.Fs } {
+    let .Some(number) = host.display else {
+        return beam_engine.failure(id, "permission-denied", "Set BEAM_X11_NUMBER to grant an X11 display")
+    }
+    let display = try { std.num.parse_u32(number)? } catch {
+        std.Malformed { .. } => return beam_engine.failure(id, "invalid-configuration", "Expected numeric X11 display"),
+        std.Overflow { .. } => return beam_engine.failure(id, "invalid-configuration", "X11 display number too large")
+    }
+    let .Some(output) = host.output else { return beam_engine.failure(id, "missing-output", "Set BEAM_OUTPUT") }
+    let area = try { std.json.decode_bytes<blood_x11.Region>(line)? } catch {
+        std.json.Bad { .. } => return beam_engine.invalid_line()
+    }
+    try { grab(id, display, output, area, photo)? } catch {
+        std.sys.IoError { .. } => beam_engine.failure(id, "storage-error", "Unable to stage or publish capture")
+    }
+}

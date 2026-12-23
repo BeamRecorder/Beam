@@ -1,0 +1,27 @@
+namespace blood_webcam
+
+pub fn zoom_factor(scale: f64, react: bool) -> f64 {
+    if react && scale.is_finite() && scale > 0.0 { 1.0 / scale } else { 1.0 }
+}
+
+pub fn compute_layout(settings: Layout) -> Bounds {
+    let w = settings.canvas_width
+    let h = settings.canvas_height
+    let factor = zoom_factor(settings.applied_zoom_scale, settings.react_to_zoom)
+    if settings.transform is .Some(t) {
+        // Preserve the stored right and bottom edges during zoom.
+        let width = (w * t.width * factor).max(56.0).min(w)
+        let height = (h * t.height * factor).max(56.0).min(h)
+        return Bounds {
+            width, height,
+            x: (w * (t.x + t.width) - width).max(0.0).min(w - width),
+            y: (h * (t.y + t.height) - height).max(0.0).min(h - height),
+        }
+    }
+    let margin = settings.margin.max(0.0)
+    let short = w.min(h)
+    let maximum = (short - 2.0 * margin).max(56.0)
+    let width = (short * settings.width_percent.clamp(10.0, 100.0) / 100.0 * factor).clamp(56.0, maximum)
+    let height = (short * settings.height_percent.clamp(10.0, 100.0) / 100.0 * factor).clamp(56.0, maximum)
+    Bounds { width, height, x: (w - width - margin).max(margin), y: (h - height - margin).max(margin) }
+}

@@ -1,0 +1,7 @@
+namespace blood_export
+
+pub struct Plan {
+    pub graph: str,
+    pub duration_ms: f64,
+    pub audio: bool,
+}

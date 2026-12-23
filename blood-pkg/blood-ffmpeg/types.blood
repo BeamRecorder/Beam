@@ -1,0 +1,14 @@
+namespace blood_ffmpeg
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Config {
+    pub encoder: str,
+    pub device: Option<str> = .None,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub bitrate_bps: u64,
+    pub keyframe_interval_seconds: u8,
+    pub partial_path: str,
+}

@@ -1,0 +1,12 @@
+Package {
+    name: "beam_engine"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "blood_composition" },
+        Dep { name: "blood_history" }, Dep { name: "blood_timeline" },
+        Dep { name: "blood_ffmpeg" },
+        Dep { name: "blood_camera" }, Dep { name: "blood_motion" },
+        Dep { name: "blood_recording" }, Dep { name: "blood_webcam" }, Dep { name: "blood_transcript" },
+    ]
+}

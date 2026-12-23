@@ -1,0 +1,19 @@
+namespace blood_webcam
+
+@derive(std.Json, Copy)
+pub struct Bounds {
+    pub x: f64, pub y: f64, pub width: f64, pub height: f64,
+}
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct Layout {
+    pub canvas_width: f64,
+    pub canvas_height: f64,
+    pub applied_zoom_scale: f64 = 1.0,
+    pub react_to_zoom: bool = true,
+    pub margin: f64 = 24.0,
+    pub width_percent: f64 = 40.0,
+    pub height_percent: f64 = 40.0,
+    pub transform: Option<Bounds> = .None,
+}

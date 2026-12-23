@@ -1,0 +1,47 @@
+namespace blood_renderer
+
+// A reusable RGBA matte in the same 640×360 coordinates as the preview.
+// Linear interpolation matches the sRGB texture target of the native UI.
+fn channel(a: u32, b: u32, shift: u32, t: f64) -> u8 {
+    let x = ((a >> shift) & 255).to_f64() / 255.0
+    let y = ((b >> shift) & 255).to_f64() / 255.0
+    let linear = std.f64.pow(x, 2.2) * (1.0 - t) + std.f64.pow(y, 2.2) * t
+    (std.f64.pow(linear, 1.0 / 2.2) * 255.0 + 0.5).to_u8()
+}
+
+pub fn matte(frame: Frame) -> Vec<u8> {
+    let header = std.bytes.of_str("P7\nWIDTH 640\nHEIGHT 360\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n")
+    let data = Vec.zeroed_u8(header.len() + 640*360*4)
+    data.copy_from_slice(0, header, 0, header.len())
+    let (a, b) = blood_color.gradient(frame.palette)
+    let radius = frame.radius.to_f64()
+    let half = 320.0 - frame.padding.to_f64()
+    for x in 0u64..640u64 {
+        let t = x.to_f64() / 639.0
+        let red = channel(a, b, 16, t)
+        let green = channel(a, b, 8, t)
+        let blue = channel(a, b, 0, t)
+        let dx = (x.to_f64() - 319.5).abs() - half + radius
+        for y in 0u64..360u64 {
+            let dy = (y.to_f64() - 179.5).abs() - half * 0.5625 + radius
+            let u = dx.max(0.0)
+            let v = dy.max(0.0)
+            let distance = (u*u + v*v).sqrt() + dx.max(dy).min(0.0) - radius
+            let p = header.len() + (y*640 + x)*4
+            data[p] = red
+            data[p+1] = green
+            data[p+2] = blue
+            data[p+3] = ((distance + 0.5).clamp(0.0, 1.0) * 255.0).to_u8()
+        }
+    }
+    move data
+}
+
+// The same quintic easing as blood_motion.cinematic_progress, evaluated once per output frame.
+pub fn zoom_filter(frame: Frame, offset: f64, duration: f64, w: u32, h: u32) -> str {
+    if frame.zoom <= 1.0 || duration <= 0.0 { return "" }
+    let progress = "((on/30+${offset})/${duration})"
+    let ramp = "clip((min(${progress},1-${progress})-0.1)/0.3,0,1)"
+    let scale = "st(0,${ramp});pow(${frame.zoom},ld(0)*ld(0)*ld(0)*(10+ld(0)*(-15+6*ld(0))))"
+    ",zoompan=z='${scale}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=${w}x${h}:fps=30"
+}

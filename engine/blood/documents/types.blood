@@ -1,0 +1,66 @@
+namespace beam_engine
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Snapshot {
+    pub document_id: str,
+    pub revision: u64,
+    pub document: blood_composition.Document,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Transaction {
+    pub version: u64,
+    pub document_id: str,
+    pub operation_id: str,
+    pub actor_id: str,
+    pub expected_revision: u64,
+    pub commands: Vec<blood_composition.Edit>,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct DocumentRequest {
+    pub version: u64,
+    pub id: str,
+    pub method: str,
+    pub expected_revision: Option<u64> = .None,
+    pub transaction: Option<Transaction> = .None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Event {
+    version: u64 = 1,
+    document_id: str,
+    operation_id: str,
+    actor_id: str,
+    previous_revision: u64,
+    revision: u64,
+    commands: Vec<blood_composition.Edit>,
+}
+
+@derive(std.Json)
+pub struct DocumentResult<T> {
+    version: u64 = 1, id: str, ok: bool = true, result: T,
+}
+
+@derive(std.Json)
+pub struct DocumentFailure {
+    version: u64 = 1, id: Option<str>, ok: bool = false, error: Problem,
+}
+
+pub struct Receipt {
+    id: str,
+    fingerprint: str,
+    response: str,
+}
+
+pub struct Session {
+    pub scene: Scene = Scene {},
+    pub head: Snapshot,
+    history: blood_history.History<blood_composition.Document>,
+    applied: Vec<Receipt> = [],
+    restored: Vec<Receipt> = [],
+}

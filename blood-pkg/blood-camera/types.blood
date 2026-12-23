@@ -1,0 +1,8 @@
+namespace blood_camera
+
+@derive(Copy)
+pub struct View {
+    pub scale: f64,
+    pub focus_x: f64,
+    pub focus_y: f64,
+}

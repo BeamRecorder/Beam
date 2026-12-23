@@ -4,6 +4,10 @@ User-facing changes to Beam are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Add an experimental Blood editor with Static and Motion views, multitrack editing, PNG and H.264 export, and a JSON Lines CLI with regional X11 capture.
+
 ## [0.6.2] - 2026-11-17
 
 ### Added

@@ -1,0 +1,37 @@
+namespace blood_ffmpeg
+
+// Caller supplies a probed encoder and a staged destination. No process or shell access.
+pub fn recording_arguments(config: Config) -> Option<Vec<str>> {
+    if config.width == 0 || config.height == 0 || config.fps == 0 ||
+        config.bitrate_bps == 0 || config.keyframe_interval_seconds == 0 { return .None }
+    if config.partial_path.trim() == "" || config.partial_path.starts_with("-") { return .None }
+    let args: Vec<str> = []
+    let software = config.encoder == "libx264" || config.encoder == "libopenh264"
+    let filter = match config.encoder {
+        "h264_vaapi" | "av1_vaapi" | "vp9_vaapi" => {
+            let .Some(device) = config.device else { return .None }
+            if device.trim() == "" { return .None }
+            args.push("-vaapi_device")
+            args.push(device.clone())
+            "pad=ceil(iw/2)*2:ceil(ih/2)*2,format=nv12,hwupload"
+        }
+        "libx264" | "libopenh264" => "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+        "h264_qsv" | "av1_qsv" | "vp9_qsv" | "h264_amf" | "av1_amf" | "av1_nvenc" | "h264_nvenc" =>
+            "pad=ceil(iw/2)*2:ceil(ih/2)*2,format=nv12",
+        _ => return .None
+    }
+    let interval = config.fps.saturating_mul(config.keyframe_interval_seconds.to_u32())
+    // Keep source PTS across VFR gaps. B frames can shift QSV timestamps.
+    for arg in [
+        "-hide_banner", "-loglevel", "error", "-nostdin", "-f", "matroska", "-copyts",
+        "-i", "pipe:0", "-an", "-c:v", config.encoder.clone(), "-bf", "0",
+        "-b:v", "${config.bitrate_bps}", "-g", "${interval}", "-vf", filter,
+    ] { args.push(arg.clone()) }
+    if software {
+        args.push("-pix_fmt")
+        args.push("yuv420p")
+    }
+    for arg in ["-fps_mode", "vfr", "-movflags", "+faststart", "-n"] { args.push(arg.clone()) }
+    args.push(config.partial_path.clone())
+    .Some(move args)
+}

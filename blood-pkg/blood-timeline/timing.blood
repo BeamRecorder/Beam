@@ -1,0 +1,82 @@
+namespace blood_timeline
+
+pub fn end_ms(clip: Clip) -> f64 {
+    clip.timeline_start_ms + clip.timeline_duration_ms
+}
+
+pub fn at(clips: Vec<Clip>, id: str) -> Option<u64> {
+    let index = 0u64
+    for clip in clips {
+        if clip.id == id { return .Some(index) }
+        index += 1
+    }
+    .None
+}
+
+pub fn duration(clips: Vec<Clip>) -> f64 {
+    let end = 0.0
+    for clip in clips { end = end.max(end_ms(clip)) }
+    end
+}
+
+pub fn source_time(clip: Clip, position_ms: f64) -> Option<f64> {
+    if !clip.enabled || !position_ms.is_finite() ||
+        position_ms < clip.timeline_start_ms || position_ms >= end_ms(clip) { return .None }
+    .Some(clip.source_in_ms + (position_ms - clip.timeline_start_ms) * clip.playback_rate)
+}
+
+pub fn valid(clip: Clip, source_ms: f64) -> bool {
+    clip.id != "" && clip.track_id != "" && clip.timeline_start_ms >= 0.0 && end_ms(clip) <= 86400000.0 &&
+    clip.timeline_duration_ms >= 40.0 && clip.source_in_ms >= 0.0 && clip.source_duration_ms > 0.0 &&
+    clip.source_in_ms + clip.source_duration_ms <= source_ms &&
+    clip.playback_rate >= 0.25 && clip.playback_rate <= 4.0 &&
+    (clip.source_duration_ms / clip.playback_rate - clip.timeline_duration_ms).abs() <= 2.0
+}
+
+pub fn available(clips: Vec<Clip>, candidate: Clip) -> bool {
+    for other in clips {
+        if candidate.track_id == other.track_id && candidate.id != other.id && candidate.timeline_start_ms < end_ms(other) &&
+            other.timeline_start_ms < end_ms(candidate) { return false }
+    }
+    true
+}
+
+pub fn trim(clip: Clip, edge: str, target: f64) -> Option<Clip> {
+    if !target.is_finite() { return .None }
+    let time = (target + 0.5).floor()
+    let next = clip.clone()
+    if edge == "start" {
+        next.source_in_ms += ((time - clip.timeline_start_ms) * clip.playback_rate + 0.5).floor()
+        next.timeline_start_ms = time
+        next.timeline_duration_ms = end_ms(clip) - time
+        next.source_duration_ms = clip.source_in_ms + clip.source_duration_ms - next.source_in_ms
+        return .Some(move next)
+    } else if edge == "end" {
+        next.timeline_duration_ms = time - clip.timeline_start_ms
+    } else { return .None }
+    next.source_duration_ms = (next.timeline_duration_ms * clip.playback_rate + 0.5).floor()
+    .Some(move next)
+}
+
+pub fn split(clip: Clip, target: f64, right_id: str) -> Option<(Clip, Clip)> {
+    if right_id == "" || right_id == clip.id || !target.is_finite() { return .None }
+    let time = (target + 0.5).floor()
+    if time <= clip.timeline_start_ms || time >= end_ms(clip) { return .None }
+    let left = trim(clip, "end", time)?
+    let right = clip.clone()
+    right.id = right_id.clone()
+    right.timeline_start_ms = time
+    right.timeline_duration_ms -= left.timeline_duration_ms
+    right.source_in_ms += left.source_duration_ms
+    right.source_duration_ms -= left.source_duration_ms
+    .Some((move left, move right))
+}
+
+pub fn active(clips: Vec<Clip>, track: str, position: f64) -> Option<Clip> {
+    for clip in clips {
+        if clip.track_id == track && clip.timeline_start_ms <= position && position < end_ms(clip) {
+            return .Some(clip.clone())
+        }
+    }
+    .None
+}

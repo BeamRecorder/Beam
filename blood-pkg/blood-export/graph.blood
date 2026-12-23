@@ -1,0 +1,75 @@
+namespace blood_export
+
+// All filter values are numbers or internal labels. Client IDs never enter FFmpeg syntax.
+fn layer(c: blood_timeline.Clip, n: u64, width: u32, height: u32, style: Option<blood_renderer.Frame>, duration: f64) -> str {
+    let start = c.source_in_ms / 1000.0
+    let length = c.source_duration_ms / 1000.0
+    let offset = c.timeline_start_ms / 1000.0
+    let end = blood_timeline.end_ms(c) / 1000.0
+    let inset = c.order > 0
+    let zoom = ""
+    if style is .Some(frame) {
+        if !inset { zoom = blood_renderer.zoom_filter(frame, offset, duration, width, height) }
+    }
+    let w = if inset { width / 6 * 2 } else { width }
+    let h = if inset { height / 6 * 2 } else { height }
+    let xy = if inset { "x=W-w-W/30:y=H-h-H/30" } else { "x=0:y=0" }
+    let input = if c.asset_id == "overlay" { 1u32 } else { 0u32 }
+    let graph = "[${input}:v:0]trim=start=${start}:duration=${length},setpts=(PTS-STARTPTS)/${c.playback_rate}"
+    graph.push(",scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration=0.1,fps=30${zoom},setpts=PTS+${offset}/TB[v${n}];")
+    graph.push("[base${n}][v${n}]overlay=${xy}:eof_action=pass:enable='gte(t,${offset})*lt(t,${end})'[base${n + 1}];")
+    move graph
+}
+
+pub fn plan(clips: Vec<blood_timeline.Clip>, source_ms: f64, overlay_ms: f64, audio: bool, blur: f64, w: u32, h: u32, style: Option<blood_renderer.Frame>) -> Option<Plan> {
+    if clips.len() == 0 || clips.len() > 128 || !blur.is_finite() || blur < 0.0 || blur > 100.0 ||
+        w < 6 || h < 6 || w > 16384 || h > 16384 { return .None }
+    let ordered = clips.clone()
+    ordered.sort_by_key(|clip| clip.order.to_u64() * 86400001u64 + clip.timeline_start_ms.to_u64())
+    let end = blood_timeline.duration(clips)
+    let seconds = end / 1000.0
+    let width = (w + 1) / 2 * 2
+    let height = (h + 1) / 2 * 2
+    let canvas_w = width
+    let canvas_h = height
+    if style is .Some(frame) {
+        if frame.padding > 80 || frame.radius > 40 || !frame.zoom.is_finite() || frame.zoom < 1.0 || frame.zoom > 8.0 { return .None }
+        canvas_w = if width < 32 { 32u32 } else { width / 32 * 32 }
+        canvas_h = canvas_w / 16 * 9
+        width = ((canvas_w.to_f64() * (320.0 - frame.padding.to_f64()) / 640.0).floor()).to_u32() * 2
+        height = ((width.to_f64() * 9.0 / 32.0).floor()).to_u32() * 2
+        if width < 6 || height < 6 { return .None }
+    }
+    let graph = "color=c=black:s=${width}x${height}:r=30:d=${seconds}[base0];"
+    let inputs = "[silence]"
+    let videos = 0u64
+    let sounds = 0u64
+    for clip in ordered {
+        let limit = if clip.asset_id == "overlay" { overlay_ms } else { source_ms }
+        if !blood_timeline.valid(clip, limit) || !blood_timeline.available(clips, clip) { return .None }
+        if !clip.enabled { continue }
+        if clip.kind == "audio" {
+            if !audio { return .None }
+            graph.push(blood_audio.audio_segment(clip, sounds))
+            inputs.push("[a${sounds}]")
+            sounds += 1
+        } else if clip.kind == "video" {
+            graph.push(layer(clip, videos, width, height, style, seconds))
+            videos += 1
+        } else { return .None }
+    }
+    if audio {
+        graph.push("anullsrc=r=48000:cl=stereo:d=${seconds}[silence];")
+        graph.push("${inputs}amix=inputs=${sounds + 1}:duration=first:normalize=0[audio];")
+    }
+    graph.push("[base${videos}]format=yuv420p")
+    if blur > 0.0 { graph.push(",gblur=sigma=${blur * 0.2}") }
+    if style.is_some() {
+        let input = if overlay_ms > 0.0 { 2u32 } else { 1u32 }
+        graph.push(",pad=${canvas_w}:${canvas_h}:(ow-iw)/2:(oh-ih)/2[inside];")
+        graph.push("[${input}:v:0]scale=${canvas_w}:${canvas_h},format=rgba[matte];")
+        graph.push("[inside][matte]overlay=0:0:repeatlast=1,format=yuv420p")
+    }
+    graph.push("[video]")
+    .Some(Plan { graph: move graph, duration_ms: end, audio })
+}

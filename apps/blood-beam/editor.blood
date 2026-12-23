@@ -1,0 +1,92 @@
+namespace beam_desktop
+
+fn stage(frame: beam_engine.Reply, image: ui.ImageId, overlay: ui.ImageId, demo: bool, mut v: ui.View<Tool>) {
+    let s = frame.scene
+    let preview = v.style(ui.Style {
+        gradient: .Some(wallpaper(s.palette)), radius: 9.0, clip_children: true,
+        shadow_blur: 14.0, shadow_alpha: 0.15, shadow_dy: 5.0,
+    })
+    let card = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x191b29, 0.96)), radius: s.radius.to_f32(), clip_children: true,
+        shadow_blur: 20.0, shadow_alpha: 0.21, shadow_dy: 6.0,
+    })
+    let pad = s.padding.to_f32() * 2.0
+    v.stack("stage", ui.Box { style: preview, w: .Fixed(640.0), h: .Fixed(360.0) }) { mut v =>
+        v.col("content", ui.Box { w: .Fixed(640.0), h: .Fixed(360.0), align: .Center, justify: .Center }) { mut v =>
+            let width = 640.0 - pad
+            v.col("card", ui.Box {
+                style: card, w: .Fixed(width), h: .Fixed(width * 0.5625), align: .Center, justify: .Center,
+            }) { mut v =>
+                let scale = frame.scale.to_f32()
+                if demo {
+                    blood_ui.label(mut v, "wordmark", "Beam", 0xffffff, 48.0 * scale)
+                } else if !image.is_none() {
+                    v.image("proxy", ui.Size { w: width * scale, h: width * 0.5625 * scale }, image)
+                }
+            }
+        }
+        if !overlay.is_none() {
+            let width = 640.0 - pad
+            v.col("inset", ui.Box { w: .Fixed(640.0), h: .Fixed(360.0) }) { mut v =>
+                v.spacer("top", .Fixed(1.0), .Fixed(180.0 + width * 0.075))
+                v.row("pip", ui.Box { h: .Fixed(width * 0.1875) }) { mut v =>
+                    v.spacer("left", .Fixed(320.0 + width / 7.5), .Fixed(1.0))
+                    v.image("secondary", ui.Size { w: width / 3.0, h: width * 0.1875 }, overlay)
+                }
+            }
+        }
+        if demo {
+            v.canvas_static("cursor", ui.Size { w: 640.0, h: 360.0 }) { mut c =>
+                let x = frame.cursor_x.to_f32() * 640.0
+                let a = ui.canvas.Pt.new(x, 227.0)
+                let b = ui.canvas.Pt.new(x + 6.0, 249.0)
+                let d = ui.canvas.Pt.new(x + 18.0, 242.0)
+                c.tri_solid(a, b, d, ui.Color.from_rgb(0xffffff, 1.0), 0u32)
+            }
+        }
+    }
+}
+
+fn editor(state: State, mut v: ui.View<Tool>) {
+    let demo = state.frames.len() == 0
+    let frame = state.snapshot
+    let image = frame_at(state, "video-1")
+    let s = frame.scene
+    let paper = v.style(ui.Style { gradient: .Some(ui.Gradient { from: ui.Color.from_rgb(0xf9e7eb, 1.0), to: ui.Color.from_rgb(0xfff8f6, 1.0) }) })
+    v.col("studio", ui.Box { h: .Fill, style: paper, align: .Center, gap: 12.0 }.with_pad_all(12.0)) { mut v =>
+        let skin = state.skin
+        v.row("header", ui.Box { h: .Fixed(40.0), align: .Center, gap: 8.0 }) { mut v =>
+            v.row("identity", ui.Box { w: .Fixed(154.0), align: .Center, gap: 8.0 }) { mut v =>
+                v.image("film", ui.Size { w: 20.0, h: 20.0 }, skin.icons.ic_clapperboard)
+                blood_ui.label(mut v, "brand", "Beam", 0x321a27, 16.0)
+                blood_ui.label(mut v, "project", if demo { "/   Demo" } else { "/   Studio" }, 0x826873, 13.0)
+            }
+            v.spacer("before", .Fill, .Fixed(1.0))
+            v.stack("mode", ui.Box { w: .Fixed(164.0), h: .Fixed(40.0) }) { mut v =>
+                v.image("glass", ui.Size { w: 164.0, h: 40.0 }, skin.group)
+                v.row("modes", ui.Box { w: .Fixed(164.0), h: .Fixed(40.0), align: .Center, justify: .Center }) { mut v =>
+                    if s.motion {
+                        mode_choice(mut v, "Static", .Static)
+                        capsule(mut v, "Motion", "Motion", skin.mode, ui.ImageId.none(), 84.0, .Motion)
+                    } else {
+                        capsule(mut v, "Static", "Static", skin.mode, ui.ImageId.none(), 84.0, .Static)
+                        mode_choice(mut v, "Motion", .Motion)
+                    }
+                }
+            }
+            v.spacer("after", .Fill, .Fixed(1.0))
+            v.row("output", ui.Box { w: .Fixed(154.0), justify: .Center, align: .Center }) { mut v =>
+                v.spacer("margin", .Fixed(40.0), .Fixed(1.0))
+                if demo { capsule(mut v, "Capture", "Capture", skin.ruby, ui.ImageId.none(), 110.0, .Back) }
+                else { capsule(mut v, "Export", if s.motion { "MP4" } else { "PNG" }, skin.ruby, skin.icons.ic_download, 110.0, .Export) }
+            }
+        }
+        v.row("workspace", ui.Box { h: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            v.col("canvas", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                stage(frame, image, frame_at(state, "video-2"), demo, mut v)
+            }
+            inspector(s, state.notice, skin.icons, mut v)
+        }
+        if s.motion { timeline(state, mut v) }
+    }
+}

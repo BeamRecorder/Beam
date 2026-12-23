@@ -1,0 +1,109 @@
+namespace blood_composition
+
+fn edit_one(mut doc: Document, edit: Edit, id: str, right_id: str, new_group: str) -> Option<str> fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(edit.payload.encode())
+    let p = std.json.Cursor.new(bytes)
+    if edit.kind == "render.patch" {
+        if edit.payload.len() != 1 { return .Some("Only blurPercent is supported") }
+        let blur = p.field("blurPercent")?.as_f64()?
+        if !blur.is_finite() || blur < 0.0 || blur > 100.0 { return .Some("Invalid blur") }
+        doc.blur_percent = blur
+        return .None
+    }
+    let .Some(index) = blood_timeline.at(doc.clips, id) else { return .Some("Unknown clip") }
+    let .Some(clip) = doc.clips.get_cloned(index) else { return .Some("Unknown clip") }
+    if clip.locked { return .Some("Clip is locked") }
+    let next = clip.clone()
+    match edit.kind {
+        "clip.move" => {
+            let time = p.field("startMs")?.as_f64()?
+            next.timeline_start_ms = (time + 0.5).floor().max(0.0)
+        }
+        "clip.trim" => {
+            let edge = p.field("edge")?.as_str()?
+            let time = p.field("timeMs")?.as_f64()?
+            let .Some(trimmed) = blood_timeline.trim(clip, edge, time) else { return .Some("Invalid trim") }
+            next = move trimmed
+        }
+        "clip.rate" => {
+            let rate = p.field("rate")?.as_f64()?
+            if !rate.is_finite() || rate < 0.25 || rate > 4.0 { return .Some("Invalid playback rate") }
+            let length = (clip.source_duration_ms / rate + 0.5).floor()
+            if length < 40.0 { return .Some("Result shorter than 40 ms") }
+            next.playback_rate = rate
+            next.timeline_duration_ms = length
+        }
+        "clip.enable" => next.enabled = p.field("enabled")?.as_bool()?,
+        "clip.delete" => {
+            let _ = doc.clips.try_remove(index)
+            return .None
+        }
+        "clip.split" => {
+            let time = p.field("timeMs")?.as_f64()?
+            let .Some(pair) = blood_timeline.split(clip, time, right_id) else { return .Some("Invalid split") }
+            if !blood_timeline.valid(pair.1, if clip.asset_id == "overlay" { doc.overlay_duration_ms } else { doc.source_duration_ms }) ||
+                blood_timeline.at(doc.clips, right_id).is_some() { return .Some("Invalid right clip") }
+            next = pair.0.clone()
+            let right = pair.1.clone()
+            right.group_id = new_group.clone()
+            doc.clips.push(move right)
+        }
+        _ => return .Some("Unsupported document command")
+    }
+    let limit = if next.asset_id == "overlay" { doc.overlay_duration_ms } else { doc.source_duration_ms }
+    if !blood_timeline.valid(next, limit) || !blood_timeline.available(doc.clips, next) {
+        return .Some("Clip outside source, overlapping or shorter than 40 ms")
+    }
+    try { doc.clips.set(index, move next)? } catch { std.NotFound {} => return .Some("Unknown clip") }
+    .None
+}
+
+pub fn edit_clip(mut doc: Document, edit: Edit, right_id: str) -> Option<str> fails { std.json.Bad } {
+    if edit.kind == "render.patch" { return edit_one(mut doc, edit, "", "", "")? }
+    let bytes = std.bytes.of_str(edit.payload.encode())
+    let id = std.json.Cursor.new(bytes).field("clipId")?.as_str()?
+    let .Some(index) = blood_timeline.at(doc.clips, id) else { return .Some("Unknown clip") }
+    let selected = doc.clips[index].clone()
+    if selected.locked { return .Some("Clip is locked") }
+    if edit.kind == "clip.overlay" {
+        if selected.kind != "video" || selected.order != 0 { return .Some("Choose a base video") }
+        let copy = selected.clone()
+        copy.id = "overlay-${right_id}"
+        copy.track_id = "video-2"
+        copy.order = 1
+        copy.group_id = ""
+        if doc.overlay_duration_ms > 0.0 {
+            copy.asset_id = "overlay"
+            copy.source_in_ms = 0.0
+            copy.playback_rate = 1.0
+            copy.timeline_duration_ms = doc.overlay_duration_ms.min(selected.timeline_duration_ms)
+            copy.source_duration_ms = copy.timeline_duration_ms
+        }
+        if !blood_timeline.available(doc.clips, copy) { return .Some("Overlay track occupied") }
+        doc.clips.push(move copy)
+        return .None
+    }
+    let group = selected.group_id
+    if edit.kind == "clip.unlink" {
+        if group == "" { return .Some("Clip already independent") }
+        for i in 0u64..doc.clips.len() {
+            if doc.clips[i].group_id == group {
+                if doc.clips[i].locked { return .Some("Group contains a locked clip") }
+                doc.clips[i].group_id = ""
+            }
+        }
+        return .None
+    }
+    let grouped = group != "" && edit.kind != "clip.enable"
+    let targets: Vec<str> = []
+    for c in doc.clips {
+        if c.id == id || (grouped && c.group_id == group) { targets.push(c.id.clone()) }
+    }
+    let right_group = if grouped { "group-${right_id}" } else { "" }
+    for target in targets {
+        let error = if target == id { edit_one(mut doc, edit, target, right_id, right_group)? }
+            else { edit_one(mut doc, edit, target, "${right_id}-linked", right_group)? }
+        if error.is_some() { return error }
+    }
+    .None
+}

@@ -1,0 +1,17 @@
+namespace blood_composition
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Document {
+    pub source_duration_ms: f64,
+    pub overlay_duration_ms: f64 = 0.0,
+    pub clips: Vec<blood_timeline.Clip> = [],
+    pub blur_percent: f64 = 0.0,
+}
+
+@derive(std.Json)
+pub struct Edit {
+    @std.Json(rename: "type")
+    pub kind: str,
+    pub payload: std.json.Value,
+}

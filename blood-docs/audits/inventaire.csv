@@ -1,0 +1,581 @@
+famille,opération,source,destination proposée,contexte,parité
+capture,cancel,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,cancel-region-selection,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,capabilities,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,discard,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,discover,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,formats,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,gpu-usage,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,input-access-status,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,pause,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,permissions,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,pick-screen-color,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,prepare,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,prepare-region-selection,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,request-input-access,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,resolve-display,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,resume,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,screenshot,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,source-bounds,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,source-preview,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,start,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,start-system-audio-preview,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,status,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,stop,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,stop-system-audio-preview,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,system-audio-preview-level,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture,window-selection-preview,packages/capture/src/protocol/command.rs,engine/blood/recording,,à établir
+capture:request,cancel-prepared-recording,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,cancel-region-selection,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,capabilities,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,complete-native-recording,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,discard-recording,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,discover,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,formats,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,pause,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,permissions,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,prepare,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,prepare-default-recording,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,resume,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,start,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,start-default-recording,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,start-prepared-recording,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,start-recording,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,start-system-audio-preview,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,status,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,stop,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,stop-native-recording,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,stop-system-audio-preview,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+capture:request,system-audio-preview-level,apps/desktop/electron/preload.cjs,engine/blood/recording,,à établir
+document-still,still.background.set,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.canvas.set,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.layer.add,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.layer.compositing,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.layer.delete,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.layer.enable,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.layer.patch,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.layer.rename,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.layer.reorder,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.selection.group,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.selection.move-to-group,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.selection.rotate,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.selection.transform,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.selection.ungroup,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-still,still.settings.patch,packages/engine/src/screenshot/still-commands.ts,engine/blood/editing,transaction,à établir
+document-video,animation.delete,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,animation.set,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,asset.add,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,asset.patch,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,asset.remove,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,clip.add,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,clip.delete,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,clip.detach,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,clip.enable,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,clip.move,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,clip.patch,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,clip.rate,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,clip.reorder,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,clip.split,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,clip.trim,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,clip.volume,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,render.patch,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+document-video,scene.set,packages/engine/src/commands/render-commands.ts,engine/blood/editing,transaction,à établir
+ipc-invoke,app-update:check,apps/desktop/electron/preload.cjs:468,apps/blood-beam,,à établir
+ipc-invoke,app-update:download,apps/desktop/electron/preload.cjs:469,apps/blood-beam,,à établir
+ipc-invoke,app-update:get-state,apps/desktop/electron/preload.cjs:467,apps/blood-beam,,à établir
+ipc-invoke,app-update:open-changelog,apps/desktop/electron/preload.cjs:471,apps/blood-beam,,à établir
+ipc-invoke,app-update:quit-and-install,apps/desktop/electron/preload.cjs:470,apps/blood-beam,,à établir
+ipc-invoke,authoring:html-frame,apps/desktop/electron/authoring/preload.cjs:10,apps/blood-beam,,à établir
+ipc-invoke,authoring:html-preview-source,apps/desktop/electron/authoring/preload.cjs:11,apps/blood-beam,,à établir
+ipc-invoke,authoring:html-sources,apps/desktop/electron/authoring/preload.cjs:12,apps/blood-beam,,à établir
+ipc-invoke,authoring:register,apps/desktop/electron/authoring/preload.cjs:3,apps/blood-beam,,à établir
+ipc-invoke,background-library:list,apps/desktop/electron/preload.cjs:385,apps/blood-beam,,à établir
+ipc-invoke,background-library:pick-import,apps/desktop/electron/preload.cjs:386,apps/blood-beam,,à établir
+ipc-invoke,camera-overlay:recording-control,apps/desktop/electron/preload.cjs:435,apps/blood-beam,,à établir
+ipc-invoke,camera-overlay:state,apps/desktop/electron/preload.cjs:424,apps/blood-beam,,à établir
+ipc-invoke,camera:begin-segment,apps/desktop/electron/preload.cjs:51,apps/blood-beam,,à établir
+ipc-invoke,camera:fail,apps/desktop/electron/preload.cjs:54,apps/blood-beam,,à établir
+ipc-invoke,camera:finalize-segment,apps/desktop/electron/preload.cjs:53,apps/blood-beam,,à établir
+ipc-invoke,camera:write-segment,apps/desktop/electron/preload.cjs:52,apps/blood-beam,,à établir
+ipc-invoke,captions:export-transcript,apps/desktop/electron/preload.cjs:413,apps/blood-beam,,à établir
+ipc-invoke,capture-preparation:choose-device,apps/desktop/electron/preload-capture-preparation.cjs:11,apps/blood-beam,,à établir
+ipc-invoke,capture-preparation:configure,apps/desktop/electron/preload-capture-preparation.cjs:9,apps/blood-beam,,à établir
+ipc-invoke,capture-preparation:fit-bar,apps/desktop/electron/preload-capture-preparation.cjs:8,apps/blood-beam,,à établir
+ipc-invoke,capture-preparation:settings,apps/desktop/electron/preload-capture-preparation.cjs:10,apps/blood-beam,,à établir
+ipc-invoke,capture-preparation:update,apps/desktop/electron/preload-capture-preparation.cjs:12,apps/blood-beam,,à établir
+ipc-invoke,capture:diagnostic-report,apps/desktop/electron/preload.cjs:42,apps/blood-beam,,à établir
+ipc-invoke,capture:request,apps/desktop/electron/preload.cjs:3,apps/blood-beam,,à établir
+ipc-invoke,capture:source-preview,apps/desktop/electron/preload.cjs:50,apps/blood-beam,,à établir
+ipc-invoke,community:get-github-stars,apps/desktop/electron/preload.cjs:474,apps/blood-beam,,à établir
+ipc-invoke,community:open-discord,apps/desktop/electron/preload.cjs:472,apps/blood-beam,,à établir
+ipc-invoke,community:open-github,apps/desktop/electron/preload.cjs:473,apps/blood-beam,,à établir
+ipc-invoke,countdown:set,apps/desktop/electron/preload.cjs:338,apps/blood-beam,,à établir
+ipc-invoke,cursor-packs:list,apps/desktop/electron/preload.cjs:399,apps/blood-beam,,à établir
+ipc-invoke,cursor-packs:open-discovery,apps/desktop/electron/preload.cjs:406,apps/blood-beam,,à établir
+ipc-invoke,cursor-packs:pick-import,apps/desktop/electron/preload.cjs:400,apps/blood-beam,,à établir
+ipc-invoke,developer:open-devtools,apps/desktop/electron/preload.cjs:67,apps/blood-beam,,à établir
+ipc-invoke,developer:open-mascot-lab,apps/desktop/electron/preload.cjs:68,apps/blood-beam,,à établir
+ipc-invoke,directories:choose,apps/desktop/electron/preload.cjs:177,apps/blood-beam,,à établir
+ipc-invoke,directories:get,apps/desktop/electron/preload.cjs:176,apps/blood-beam,,à établir
+ipc-invoke,directories:select,apps/desktop/electron/preload.cjs:178,apps/blood-beam,,à établir
+ipc-invoke,editor-presets:create,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,editor-presets:delete,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,editor-presets:get,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,editor-presets:rename,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,editor-presets:select,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,editor-presets:update,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,editor-presets:update-active,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,editor:cancel-opening,apps/desktop/electron/preload.cjs:120,apps/blood-beam,,à établir
+ipc-invoke,editor:context,apps/desktop/electron/preload.cjs:124,apps/blood-beam,,à établir
+ipc-invoke,editor:dismiss-recorder,apps/desktop/electron/preload.cjs:122,apps/blood-beam,,à établir
+ipc-invoke,editor:open,apps/desktop/electron/preload.cjs:119,apps/blood-beam,,à établir
+ipc-invoke,editor:open-recorder,apps/desktop/electron/preload.cjs:121,apps/blood-beam,,à établir
+ipc-invoke,export:abort,apps/desktop/electron/preload.cjs:457,apps/blood-beam,,à établir
+ipc-invoke,export:begin,apps/desktop/electron/preload.cjs:454,apps/blood-beam,,à établir
+ipc-invoke,export:ffmpeg,apps/desktop/electron/preload.cjs:459,apps/blood-beam,,à établir
+ipc-invoke,export:finalize,apps/desktop/electron/preload.cjs:456,apps/blood-beam,,à établir
+ipc-invoke,export:open-file,apps/desktop/electron/preload.cjs:465,apps/blood-beam,,à établir
+ipc-invoke,export:show-in-folder,apps/desktop/electron/preload.cjs:466,apps/blood-beam,,à établir
+ipc-invoke,export:write,apps/desktop/electron/preload.cjs:455,apps/blood-beam,,à établir
+ipc-invoke,ffmpeg-gpu:audio,packages/electron-export/src/gpu-preload.cjs:6,apps/blood-beam,,à établir
+ipc-invoke,ffmpeg-gpu:complete,packages/electron-export/src/gpu-preload.cjs:8,apps/blood-beam,,à établir
+ipc-invoke,ffmpeg-gpu:error,packages/electron-export/src/gpu-preload.cjs:9,apps/blood-beam,,à établir
+ipc-invoke,ffmpeg-gpu:frame,packages/electron-export/src/gpu-preload.cjs:5,apps/blood-beam,,à établir
+ipc-invoke,ffmpeg-gpu:progress,packages/electron-export/src/gpu-preload.cjs:7,apps/blood-beam,,à établir
+ipc-invoke,ffmpeg-gpu:request,packages/electron-export/src/gpu-preload.cjs:4,apps/blood-beam,,à établir
+ipc-invoke,font-library:list,apps/desktop/electron/preload.cjs:392,apps/blood-beam,,à établir
+ipc-invoke,font-library:pick-import,apps/desktop/electron/preload.cjs:393,apps/blood-beam,,à établir
+ipc-invoke,hud-panel:open-project,apps/desktop/electron/preload.cjs:113,apps/blood-beam,,à établir
+ipc-invoke,hud:open-projects,apps/desktop/electron/preload.cjs:105,apps/blood-beam,,à établir
+ipc-invoke,hud:open-settings,apps/desktop/electron/preload.cjs:104,apps/blood-beam,,à établir
+ipc-invoke,input-access:request,apps/desktop/electron/preload.cjs:26,apps/blood-beam,,à établir
+ipc-invoke,input-access:status,apps/desktop/electron/preload.cjs:25,apps/blood-beam,,à établir
+ipc-invoke,microphone:begin-segment,apps/desktop/electron/preload.cjs:55,apps/blood-beam,,à établir
+ipc-invoke,microphone:fail,apps/desktop/electron/preload.cjs:58,apps/blood-beam,,à établir
+ipc-invoke,microphone:finalize-segment,apps/desktop/electron/preload.cjs:57,apps/blood-beam,,à établir
+ipc-invoke,microphone:write-segment,apps/desktop/electron/preload.cjs:56,apps/blood-beam,,à établir
+ipc-invoke,onboarding:close,apps/desktop/electron/preload.cjs:476,apps/blood-beam,,à établir
+ipc-invoke,onboarding:complete,apps/desktop/electron/preload.cjs:477,apps/blood-beam,,à établir
+ipc-invoke,onboarding:open,apps/desktop/electron/preload.cjs:475,apps/blood-beam,,à établir
+ipc-invoke,preferences:background-catalog,apps/desktop/electron/preload.cjs:179,apps/blood-beam,,à établir
+ipc-invoke,preferences:get,apps/desktop/electron/preload.cjs:175,apps/blood-beam,,à établir
+ipc-invoke,preferences:reset,apps/desktop/electron/preload.cjs:182,apps/blood-beam,,à établir
+ipc-invoke,preferences:update,apps/desktop/electron/preload.cjs:180,apps/blood-beam,,à établir
+ipc-invoke,preferences:update-batch,apps/desktop/electron/preload.cjs:181,apps/blood-beam,,à établir
+ipc-invoke,projects:create,apps/desktop/electron/preload.cjs:407,apps/blood-beam,,à établir
+ipc-invoke,projects:delete,apps/desktop/electron/preload.cjs:410,apps/blood-beam,,à établir
+ipc-invoke,projects:editor-data,apps/desktop/electron/preload.cjs:357,apps/blood-beam,,à établir
+ipc-invoke,projects:editor-state,apps/desktop/electron/preload.cjs:358,apps/blood-beam,,à établir
+ipc-invoke,projects:get,apps/desktop/electron/preload.cjs:355,apps/blood-beam,,à établir
+ipc-invoke,projects:import-demo-webcam,apps/desktop/electron/preload.cjs:363,apps/blood-beam,,à établir
+ipc-invoke,projects:import-dropped-media,apps/desktop/electron/preload.cjs:375,apps/blood-beam,,à établir
+ipc-invoke,projects:list,apps/desktop/electron/preload.cjs:353,apps/blood-beam,,à établir
+ipc-invoke,projects:list-page,apps/desktop/electron/preload.cjs:354,apps/blood-beam,,à établir
+ipc-invoke,projects:media-url,apps/desktop/electron/preload.cjs:356,apps/blood-beam,,à établir
+ipc-invoke,projects:paste-clipboard-image,apps/desktop/electron/preload.cjs:362,apps/blood-beam,,à établir
+ipc-invoke,projects:pick-media,apps/desktop/electron/preload.cjs:361,apps/blood-beam,,à établir
+ipc-invoke,projects:rename,apps/desktop/electron/preload.cjs:408,apps/blood-beam,,à établir
+ipc-invoke,projects:reveal,apps/desktop/electron/preload.cjs:411,apps/blood-beam,,à établir
+ipc-invoke,projects:save-editor-state,apps/desktop/electron/preload.cjs:360,apps/blood-beam,,à établir
+ipc-invoke,projects:save-thumbnail,apps/desktop/electron/preload.cjs:409,apps/blood-beam,,à établir
+ipc-invoke,projects:voiceover-abort,apps/desktop/electron/preload.cjs:384,apps/blood-beam,,à établir
+ipc-invoke,projects:voiceover-begin,apps/desktop/electron/preload.cjs:381,apps/blood-beam,,à établir
+ipc-invoke,projects:voiceover-finalize,apps/desktop/electron/preload.cjs:383,apps/blood-beam,,à établir
+ipc-invoke,projects:voiceover-write,apps/desktop/electron/preload.cjs:382,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:cancel,apps/desktop/electron/preload.cjs:269,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:choose-device,apps/desktop/electron/preload.cjs:267,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:configure,apps/desktop/electron/preload.cjs:266,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:copy-file,apps/desktop/electron/preload.cjs:272,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:from-hud,apps/desktop/electron/preload.cjs:245,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:open-editor,apps/desktop/electron/preload.cjs:236,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:render-report,apps/desktop/electron/preload.cjs:239,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:render-state,apps/desktop/electron/preload.cjs:238,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:render-task,apps/desktop/electron/preload.cjs:237,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:report,apps/desktop/electron/preload.cjs:271,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:select-source,apps/desktop/electron/preload.cjs:247,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:settings,apps/desktop/electron/preload.cjs:248,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:start,apps/desktop/electron/preload.cjs:265,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:state,apps/desktop/electron/preload.cjs:270,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:stop,apps/desktop/electron/preload.cjs:268,apps/blood-beam,,à établir
+ipc-invoke,quick-snip:toggle,apps/desktop/electron/preload.cjs:246,apps/blood-beam,,à établir
+ipc-invoke,recording-surface:prepare,apps/desktop/electron/preload.cjs:347,apps/blood-beam,,à établir
+ipc-invoke,screen-color:cancel,apps/desktop/electron/preload.cjs:12,apps/blood-beam,,à établir
+ipc-invoke,screen-color:pick,apps/desktop/electron/preload.cjs:11,apps/blood-beam,,à établir
+ipc-invoke,screen-region:select,apps/desktop/electron/preload.cjs:158,apps/blood-beam,,à établir
+ipc-invoke,screen-region:teleprompter,apps/desktop/electron/preload.cjs:166,apps/blood-beam,,à établir
+ipc-invoke,screen-region:teleprompter-region,apps/desktop/electron/preload.cjs:167,apps/blood-beam,,à établir
+ipc-invoke,screen:get-display-bounds,apps/desktop/electron/preload.cjs:157,apps/blood-beam,,à établir
+ipc-invoke,screenshot-presets:create,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,screenshot-presets:delete,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,screenshot-presets:get,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,screenshot-presets:rename,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,screenshot-presets:select,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,screenshot-presets:update,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,screenshot-presets:update-active,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-invoke,screenshot:capture,apps/desktop/electron/preload.cjs:198,apps/blood-beam,,à établir
+ipc-invoke,screenshot:create-from-canvas,apps/desktop/electron/preload.cjs:199,apps/blood-beam,,à établir
+ipc-invoke,screenshot:discard-image,apps/desktop/electron/preload.cjs:366,apps/blood-beam,,à établir
+ipc-invoke,screenshot:export,apps/desktop/electron/preload.cjs:206,apps/blood-beam,,à établir
+ipc-invoke,screenshot:get,apps/desktop/electron/preload.cjs:200,apps/blood-beam,,à établir
+ipc-invoke,screenshot:list,apps/desktop/electron/preload.cjs:201,apps/blood-beam,,à établir
+ipc-invoke,screenshot:open,apps/desktop/electron/preload.cjs:204,apps/blood-beam,,à établir
+ipc-invoke,screenshot:paste-clipboard-image,apps/desktop/electron/preload.cjs:365,apps/blood-beam,,à établir
+ipc-invoke,screenshot:pick-image,apps/desktop/electron/preload.cjs:364,apps/blood-beam,,à établir
+ipc-invoke,screenshot:save,apps/desktop/electron/preload.cjs:202,apps/blood-beam,,à établir
+ipc-invoke,screenshot:save-thumbnail,apps/desktop/electron/preload.cjs:203,apps/blood-beam,,à établir
+ipc-invoke,settings:editor-action,apps/desktop/electron/preload.cjs:81,apps/blood-beam,,à établir
+ipc-invoke,settings:editor-context,apps/desktop/electron/preload.cjs:80,apps/blood-beam,,à établir
+ipc-invoke,settings:shortcut-capture,apps/desktop/electron/preload.cjs:79,apps/blood-beam,,à établir
+ipc-invoke,source-picker:open,apps/desktop/electron/preload.cjs:14,apps/blood-beam,,à établir
+ipc-invoke,system-audio:begin-segment,apps/desktop/electron/preload.cjs:59,apps/blood-beam,,à établir
+ipc-invoke,system-audio:fail,apps/desktop/electron/preload.cjs:62,apps/blood-beam,,à établir
+ipc-invoke,system-audio:finalize-segment,apps/desktop/electron/preload.cjs:61,apps/blood-beam,,à établir
+ipc-invoke,system-audio:write-segment,apps/desktop/electron/preload.cjs:60,apps/blood-beam,,à établir
+ipc-invoke,teleprompter:get-session,apps/desktop/electron/preload.cjs:337,apps/blood-beam,,à établir
+ipc-invoke,teleprompter:resize,apps/desktop/electron/preload.cjs:304,apps/blood-beam,,à établir
+ipc-invoke,teleprompter:resume-state,apps/desktop/electron/preload.cjs:307,apps/blood-beam,,à établir
+ipc-invoke,teleprompter:save-session,apps/desktop/electron/preload.cjs:331,apps/blood-beam,,à établir
+ipc-invoke,whisper:delete,apps/desktop/electron/preload.cjs:415,apps/blood-beam,,à établir
+ipc-invoke,whisper:download,apps/desktop/electron/preload.cjs:414,apps/blood-beam,,à établir
+ipc-invoke,whisper:models,apps/desktop/electron/preload.cjs:412,apps/blood-beam,,à établir
+ipc-invoke,window:bounds,apps/desktop/electron/preload.cjs:174,apps/blood-beam,,à établir
+ipc-invoke,window:getSources,apps/desktop/electron/preload.cjs:156,apps/blood-beam,,à établir
+ipc-invoke,window:resize-hud,apps/desktop/electron/preload.cjs:144,apps/blood-beam,,à établir
+ipc-invoke,window:resize-hud-popover,apps/desktop/electron/preload.cjs:146,apps/blood-beam,,à établir
+ipc-on,app-update:state,apps/desktop/electron/preload.cjs:480,apps/blood-beam,,à établir
+ipc-on,authoring:request,apps/desktop/electron/authoring/preload.cjs:6,apps/blood-beam,,à établir
+ipc-on,background-library:changed,apps/desktop/electron/preload.cjs:389,apps/blood-beam,,à établir
+ipc-on,camera-overlay:hover,apps/desktop/electron/preload.cjs:432,apps/blood-beam,,à établir
+ipc-on,camera-overlay:recording-command,apps/desktop/electron/preload.cjs:438,apps/blood-beam,,à établir
+ipc-on,camera-overlay:recording-failure,apps/desktop/electron/preload.cjs:446,apps/blood-beam,,à établir
+ipc-on,camera-overlay:state,apps/desktop/electron/preload.cjs:427,apps/blood-beam,,à établir
+ipc-on,camera-shadow:state,apps/desktop/electron/preload.cjs:451,apps/blood-beam,,à établir
+ipc-on,capture-preparation:changed,apps/desktop/electron/preload-capture-preparation.cjs,apps/blood-beam,,à établir
+ipc-on,capture-preparation:configure,apps/desktop/electron/preload-capture-preparation.cjs,apps/blood-beam,,à établir
+ipc-on,capture-preparation:settings-content,apps/desktop/electron/preload-capture-preparation.cjs,apps/blood-beam,,à établir
+ipc-on,capture-preparation:settings-visibility,apps/desktop/electron/preload-capture-preparation.cjs,apps/blood-beam,,à établir
+ipc-on,countdown:cancelled,apps/desktop/electron/preload.cjs:344,apps/blood-beam,,à établir
+ipc-on,countdown:state,apps/desktop/electron/preload.cjs:350,apps/blood-beam,,à établir
+ipc-on,cursor-packs:changed,apps/desktop/electron/preload.cjs:403,apps/blood-beam,,à établir
+ipc-on,editor-presets:changed,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-on,editor:context,apps/desktop/electron/preload.cjs:130,apps/blood-beam,,à établir
+ipc-on,editor:loading-progress,apps/desktop/electron/preload.cjs:135,apps/blood-beam,,à établir
+ipc-on,editor:recorder-launcher,apps/desktop/electron/preload.cjs:140,apps/blood-beam,,à établir
+ipc-on,export:ffmpeg-progress,apps/desktop/electron/preload.cjs:462,apps/blood-beam,,à établir
+ipc-on,font-library:changed,apps/desktop/electron/preload.cjs:396,apps/blood-beam,,à établir
+ipc-on,hud-panel:visibility,apps/desktop/electron/preload.cjs:110,apps/blood-beam,,à établir
+ipc-on,hud:open-project,apps/desktop/electron/preload.cjs:116,apps/blood-beam,,à établir
+ipc-on,preferences:changed,apps/desktop/electron/preload.cjs:185,apps/blood-beam,,à établir
+ipc-on,preferences:shortcut,apps/desktop/electron/preload.cjs:190,apps/blood-beam,,à établir
+ipc-on,projects:locations-changed,apps/desktop/electron/preload.cjs:195,apps/blood-beam,,à établir
+ipc-on,quick-snip:command,apps/desktop/electron/preload.cjs:284,apps/blood-beam,,à établir
+ipc-on,quick-snip:configure,apps/desktop/electron/preload.cjs:279,apps/blood-beam,,à établir
+ipc-on,quick-snip:render-task,apps/desktop/electron/preload.cjs:242,apps/blood-beam,,à établir
+ipc-on,quick-snip:settings-content,apps/desktop/electron/preload.cjs:257,apps/blood-beam,,à établir
+ipc-on,quick-snip:settings-visibility,apps/desktop/electron/preload.cjs:252,apps/blood-beam,,à établir
+ipc-on,quick-snip:state-changed,apps/desktop/electron/preload.cjs:299,apps/blood-beam,,à établir
+ipc-on,quick-snip:status,apps/desktop/electron/preload.cjs:294,apps/blood-beam,,à établir
+ipc-on,quick-snip:status-blur,apps/desktop/electron/preload.cjs:289,apps/blood-beam,,à établir
+ipc-on,screen-region:configure,apps/desktop/electron/preload.cjs:163,apps/blood-beam,,à établir
+ipc-on,screenshot-presets:changed,apps/desktop/electron/preload.cjs,apps/blood-beam,,à établir
+ipc-on,settings:editor-action,apps/desktop/electron/preload.cjs:101,apps/blood-beam,,à établir
+ipc-on,source-picker:state,apps/desktop/electron/preload.cjs:19,apps/blood-beam,,à établir
+ipc-on,teleprompter:session,apps/desktop/electron/preload.cjs:322,apps/blood-beam,,à établir
+ipc-on,teleprompter:shortcut,apps/desktop/electron/preload.cjs:317,apps/blood-beam,,à établir
+ipc-on,teleprompter:suspend,apps/desktop/electron/preload.cjs:310,apps/blood-beam,,à établir
+ipc-on,teleprompter:visibility,apps/desktop/electron/preload.cjs:327,apps/blood-beam,,à établir
+ipc-on,tray:stop-recording,apps/desktop/electron/preload.cjs:73,apps/blood-beam,,à établir
+ipc-on,whisper:progress,apps/desktop/electron/preload.cjs:418,apps/blood-beam,,à établir
+ipc-on,window:visibility,apps/desktop/electron/preload.cjs:151,apps/blood-beam,,à établir
+ipc-send,app:quit,apps/desktop/electron/preload.cjs:64,apps/blood-beam,,à établir
+ipc-send,authoring:reply,apps/desktop/electron/authoring/preload.cjs:9,apps/blood-beam,,à établir
+ipc-send,camera-overlay:configure,apps/desktop/electron/preload.cjs:421,apps/blood-beam,,à établir
+ipc-send,camera-overlay:recording-failure,apps/desktop/electron/preload.cjs:443,apps/blood-beam,,à établir
+ipc-send,camera-overlay:recording-result,apps/desktop/electron/preload.cjs:441,apps/blood-beam,,à établir
+ipc-send,camera-overlay:renderer-ready,apps/desktop/electron/preload.cjs:442,apps/blood-beam,,à établir
+ipc-send,camera-overlay:reset-placement,apps/desktop/electron/preload.cjs:423,apps/blood-beam,,à établir
+ipc-send,camera-overlay:set-active,apps/desktop/electron/preload.cjs:422,apps/blood-beam,,à établir
+ipc-send,capture-preparation:close,apps/desktop/electron/preload-capture-preparation.cjs:21,apps/blood-beam,,à établir
+ipc-send,capture-preparation:device-select,apps/desktop/electron/preload-capture-preparation.cjs:17,apps/blood-beam,,à établir
+ipc-send,capture-preparation:settings-dismiss,apps/desktop/electron/preload-capture-preparation.cjs:20,apps/blood-beam,,à établir
+ipc-send,capture-preparation:settings-fit,apps/desktop/electron/preload-capture-preparation.cjs:19,apps/blood-beam,,à établir
+ipc-send,capture-preparation:settings-ready,apps/desktop/electron/preload-capture-preparation.cjs:18,apps/blood-beam,,à établir
+ipc-send,countdown:cancel,apps/desktop/electron/preload.cjs:340,apps/blood-beam,,à établir
+ipc-send,countdown:interactive,apps/desktop/electron/preload.cjs:341,apps/blood-beam,,à établir
+ipc-send,countdown:ready,apps/desktop/electron/preload.cjs:339,apps/blood-beam,,à établir
+ipc-send,editor:loading-stage,apps/desktop/electron/preload.cjs:126,apps/blood-beam,,à établir
+ipc-send,editor:ready,apps/desktop/electron/preload.cjs:125,apps/blood-beam,,à établir
+ipc-send,editor:recorder-active,apps/desktop/electron/preload.cjs:123,apps/blood-beam,,à établir
+ipc-send,editor:titlebar-theme,apps/desktop/electron/preload.cjs:127,apps/blood-beam,,à établir
+ipc-send,hud-panel:prepared,apps/desktop/electron/preload.cjs:107,apps/blood-beam,,à établir
+ipc-send,hud-panel:ready,apps/desktop/electron/preload.cjs:106,apps/blood-beam,,à établir
+ipc-send,quick-snip:crop-idle,apps/desktop/electron/preload.cjs:264,apps/blood-beam,,à établir
+ipc-send,quick-snip:crop-ready,apps/desktop/electron/preload.cjs:263,apps/blood-beam,,à établir
+ipc-send,quick-snip:device-select,apps/desktop/electron/preload.cjs:249,apps/blood-beam,,à établir
+ipc-send,quick-snip:settings-dismiss,apps/desktop/electron/preload.cjs:260,apps/blood-beam,,à établir
+ipc-send,quick-snip:settings-fit,apps/desktop/electron/preload.cjs:261,apps/blood-beam,,à établir
+ipc-send,quick-snip:settings-ready,apps/desktop/electron/preload.cjs:262,apps/blood-beam,,à établir
+ipc-send,quick-snip:status-dismiss,apps/desktop/electron/preload.cjs:275,apps/blood-beam,,à établir
+ipc-send,quick-snip:status-interactive,apps/desktop/electron/preload.cjs:274,apps/blood-beam,,à établir
+ipc-send,quick-snip:status-ready,apps/desktop/electron/preload.cjs:276,apps/blood-beam,,à établir
+ipc-send,recording:set-active,apps/desktop/electron/preload.cjs:70,apps/blood-beam,,à établir
+ipc-send,screen-region:cancel,apps/desktop/electron/preload.cjs:173,apps/blood-beam,,à établir
+ipc-send,screen-region:confirm,apps/desktop/electron/preload.cjs:171,apps/blood-beam,,à établir
+ipc-send,screen-region:hide,apps/desktop/electron/preload.cjs:160,apps/blood-beam,,à établir
+ipc-send,screen-region:marker-ready,apps/desktop/electron/preload.cjs:168,apps/blood-beam,,à établir
+ipc-send,screen-region:preview-ready,apps/desktop/electron/preload.cjs:170,apps/blood-beam,,à établir
+ipc-send,screen-region:ready,apps/desktop/electron/preload.cjs:169,apps/blood-beam,,à établir
+ipc-send,screen-region:show,apps/desktop/electron/preload.cjs:159,apps/blood-beam,,à établir
+ipc-send,screen-region:update,apps/desktop/electron/preload.cjs:172,apps/blood-beam,,à établir
+ipc-send,settings:editor-action-result,apps/desktop/electron/preload.cjs:95,apps/blood-beam,,à établir
+ipc-send,source-picker:action,apps/desktop/electron/preload.cjs:15,apps/blood-beam,,à établir
+ipc-send,source-picker:ready,apps/desktop/electron/preload.cjs:16,apps/blood-beam,,à établir
+ipc-send,teleprompter:hide,apps/desktop/electron/preload.cjs:303,apps/blood-beam,,à établir
+ipc-send,teleprompter:ready,apps/desktop/electron/preload.cjs:314,apps/blood-beam,,à établir
+ipc-send,teleprompter:set-session,apps/desktop/electron/preload.cjs:306,apps/blood-beam,,à établir
+ipc-send,teleprompter:show,apps/desktop/electron/preload.cjs:302,apps/blood-beam,,à établir
+ipc-send,teleprompter:suspended,apps/desktop/electron/preload.cjs:313,apps/blood-beam,,à établir
+ipc-send,teleprompter:toggle-visibility,apps/desktop/electron/preload.cjs:305,apps/blood-beam,,à établir
+ipc-send,tray:update-menu,apps/desktop/electron/preload.cjs:69,apps/blood-beam,,à établir
+ipc-send,window:close,apps/desktop/electron/preload.cjs:63,apps/blood-beam,,à établir
+ipc-send,window:minimize,apps/desktop/electron/preload.cjs:65,apps/blood-beam,,à établir
+ipc-send,window:observe-visibility,apps/desktop/electron/preload.cjs:152,apps/blood-beam,,à établir
+ipc-send,window:set-mode,apps/desktop/electron/preload.cjs:77,apps/blood-beam,,à établir
+ipc-send,window:set-visible,apps/desktop/electron/preload.cjs:148,apps/blood-beam,,à établir
+ipc-send,window:setInteractive,apps/desktop/electron/preload.cjs:155,apps/blood-beam,,à établir
+ipc-send,window:setPosition,apps/desktop/electron/preload.cjs:143,apps/blood-beam,,à établir
+ipc-send,window:setSize,apps/desktop/electron/preload.cjs:145,apps/blood-beam,,à établir
+ipc-send,window:setSizeSmooth,apps/desktop/electron/preload.cjs:147,apps/blood-beam,,à établir
+ipc-send,window:show-hud,apps/desktop/electron/preload.cjs:78,apps/blood-beam,,à établir
+ipc-send,window:toggle-devtools,apps/desktop/electron/preload.cjs:66,apps/blood-beam,,à établir
+keyboard,action:copy,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+Shift+C screenshot,à établir
+keyboard,action:crop,apps/desktop/shared/action-bindings.json,apps/blood-beam,C screenshot,à établir
+keyboard,action:export,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+Shift+E video screenshot,à établir
+keyboard,action:fullscreen,apps/desktop/shared/action-bindings.json,apps/blood-beam,F video screenshot,à établir
+keyboard,action:recenter,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+0 video screenshot,à établir
+keyboard,app.settings,apps/desktop/shared/action-bindings.json,apps/blood-beam,"CommandOrControl+, video screenshot hud quick-snip",à établir
+keyboard,capture.confirm,apps/desktop/shared/action-bindings.json,apps/blood-beam,Enter hud quick-snip,à établir
+keyboard,capture.instant,apps/desktop/shared/action-bindings.json,apps/blood-beam, hud,à établir
+keyboard,capture.region,apps/desktop/shared/action-bindings.json,apps/blood-beam, hud quick-snip,à établir
+keyboard,capture.screen,apps/desktop/shared/action-bindings.json,apps/blood-beam, hud quick-snip,à établir
+keyboard,capture.screenshot,apps/desktop/shared/action-bindings.json,apps/blood-beam, hud quick-snip,à établir
+keyboard,capture.studio,apps/desktop/shared/action-bindings.json,apps/blood-beam, hud quick-snip,à établir
+keyboard,capture.window,apps/desktop/shared/action-bindings.json,apps/blood-beam, hud quick-snip,à établir
+keyboard,editor.copy,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+C video screenshot,à établir
+keyboard,editor.cut,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+X video screenshot,à établir
+keyboard,editor.delete,apps/desktop/shared/action-bindings.json,apps/blood-beam,Delete video screenshot,à établir
+keyboard,editor.deselect,apps/desktop/shared/action-bindings.json,apps/blood-beam,Escape video screenshot,à établir
+keyboard,editor.duplicate,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+D video screenshot,à établir
+keyboard,editor.end,apps/desktop/shared/action-bindings.json,apps/blood-beam,End video,à établir
+keyboard,editor.group,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+G screenshot,à établir
+keyboard,editor.nextFrame,apps/desktop/shared/action-bindings.json,apps/blood-beam,Right video,à établir
+keyboard,editor.paste,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+V video screenshot,à établir
+keyboard,editor.playPause,apps/desktop/shared/action-bindings.json,apps/blood-beam,Space video,à établir
+keyboard,editor.previousFrame,apps/desktop/shared/action-bindings.json,apps/blood-beam,Left video,à établir
+keyboard,editor.redo,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+Shift+Z video screenshot,à établir
+keyboard,editor.search,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+F video screenshot,à établir
+keyboard,editor.selectAll,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+A video screenshot,à établir
+keyboard,editor.split,apps/desktop/shared/action-bindings.json,apps/blood-beam,S video,à établir
+keyboard,editor.start,apps/desktop/shared/action-bindings.json,apps/blood-beam,Home video,à établir
+keyboard,editor.undo,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+Z video screenshot,à établir
+keyboard,editor.ungroup,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl+Shift+G screenshot,à établir
+keyboard,hud.playPause,apps/desktop/shared/action-bindings.json,apps/blood-beam,Alt+Shift+P global,à établir
+keyboard,hud.startStopRecording,apps/desktop/shared/action-bindings.json,apps/blood-beam,Alt+Shift+R global,à établir
+keyboard,hud.toggleCamera,apps/desktop/shared/action-bindings.json,apps/blood-beam,Alt+Shift+C global,à établir
+keyboard,hud.toggleMic,apps/desktop/shared/action-bindings.json,apps/blood-beam,Alt+Shift+M global,à établir
+keyboard,hud.toggleSystemAudio,apps/desktop/shared/action-bindings.json,apps/blood-beam,Alt+Shift+A global,à établir
+keyboard,insert:arrow,apps/desktop/shared/action-bindings.json,apps/blood-beam, video screenshot,à établir
+keyboard,insert:blur,apps/desktop/shared/action-bindings.json,apps/blood-beam, video screenshot,à établir
+keyboard,insert:color,apps/desktop/shared/action-bindings.json,apps/blood-beam, video,à établir
+keyboard,insert:cursor,apps/desktop/shared/action-bindings.json,apps/blood-beam, screenshot,à établir
+keyboard,insert:drawing,apps/desktop/shared/action-bindings.json,apps/blood-beam,B video screenshot,à établir
+keyboard,insert:highlight,apps/desktop/shared/action-bindings.json,apps/blood-beam, video screenshot,à établir
+keyboard,insert:image,apps/desktop/shared/action-bindings.json,apps/blood-beam, video screenshot,à établir
+keyboard,insert:shape,apps/desktop/shared/action-bindings.json,apps/blood-beam,U video screenshot,à établir
+keyboard,insert:sound,apps/desktop/shared/action-bindings.json,apps/blood-beam, video,à établir
+keyboard,insert:text,apps/desktop/shared/action-bindings.json,apps/blood-beam,T video screenshot,à établir
+keyboard,insert:video,apps/desktop/shared/action-bindings.json,apps/blood-beam, video,à établir
+keyboard,insert:voiceover,apps/desktop/shared/action-bindings.json,apps/blood-beam, video,à établir
+keyboard,insert:zoom,apps/desktop/shared/action-bindings.json,apps/blood-beam,Z video screenshot,à établir
+keyboard,navigate:audio,apps/desktop/shared/action-bindings.json,apps/blood-beam, video,à établir
+keyboard,navigate:canvas,apps/desktop/shared/action-bindings.json,apps/blood-beam, video screenshot,à établir
+keyboard,navigate:caption,apps/desktop/shared/action-bindings.json,apps/blood-beam, video,à établir
+keyboard,navigate:clip,apps/desktop/shared/action-bindings.json,apps/blood-beam, video screenshot,à établir
+keyboard,navigate:cursor,apps/desktop/shared/action-bindings.json,apps/blood-beam, video,à établir
+keyboard,navigate:zoom,apps/desktop/shared/action-bindings.json,apps/blood-beam, video,à établir
+keyboard,quickSnip.recordRegion,apps/desktop/shared/action-bindings.json,apps/blood-beam, global,à établir
+keyboard,quickSnip.recordScreen,apps/desktop/shared/action-bindings.json,apps/blood-beam, global,à établir
+keyboard,quickSnip.recordWindow,apps/desktop/shared/action-bindings.json,apps/blood-beam, global,à établir
+keyboard,quickSnip.toggle,apps/desktop/shared/action-bindings.json,apps/blood-beam,Alt+Shift+S global,à établir
+keyboard,setting:background-visibility,apps/desktop/shared/action-bindings.json,apps/blood-beam, screenshot,à établir
+keyboard,setting:dimensions,apps/desktop/shared/action-bindings.json,apps/blood-beam, screenshot,à établir
+keyboard,teleprompter.nextLine,apps/desktop/shared/action-bindings.json,apps/blood-beam,Ctrl+Shift+Right global,à établir
+keyboard,teleprompter.previousLine,apps/desktop/shared/action-bindings.json,apps/blood-beam,Ctrl+Shift+Left global,à établir
+keyboard,teleprompter.toggleAutoscroll,apps/desktop/shared/action-bindings.json,apps/blood-beam,Alt+Shift+O global,à établir
+keyboard,teleprompter.toggleVisibility,apps/desktop/shared/action-bindings.json,apps/blood-beam,Alt+Shift+T global,à établir
+modifier,gesture.addSelection,apps/desktop/shared/action-bindings.json,apps/blood-beam,CommandOrControl video screenshot,à établir
+modifier,gesture.constrain,apps/desktop/shared/action-bindings.json,apps/blood-beam,Shift video screenshot,à établir
+modifier,gesture.duplicate,apps/desktop/shared/action-bindings.json,apps/blood-beam,Alt video screenshot,à établir
+modifier,gesture.freeAspect,apps/desktop/shared/action-bindings.json,apps/blood-beam,Shift video screenshot,à établir
+modifier,gesture.ignoreSnapping,apps/desktop/shared/action-bindings.json,apps/blood-beam,Alt video screenshot,à établir
+modifier,gesture.rangeSelection,apps/desktop/shared/action-bindings.json,apps/blood-beam,Shift video screenshot,à établir
+property,setting:AudioClipPropertiesPanel.normalize,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:AudioClipPropertiesPanel.volume,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:AudioPanel.microphoneVolume,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,audio,à établir
+property,setting:AudioPanel.normalizeAll,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,audio,à établir
+property,setting:AudioPanel.systemVolume,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,audio,à établir
+property,setting:BlurPropertiesPanel.appearance,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:BlurPropertiesPanel.blurRadius,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:BlurPropertiesPanel.color,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:BlurPropertiesPanel.cornerRadius,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:BlurPropertiesPanel.feather,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:BlurPropertiesPanel.frostIntensity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:BlurPropertiesPanel.mode,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:BlurPropertiesPanel.pixelSize,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:BlurPropertiesPanel.shape,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:BlurPropertiesPanel.strength,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:BlurPropertiesPanel.tintOpacity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.arrowHeadSize,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.arrowThickness,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.backgroundType,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.blur,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.borderColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.borderWidth,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.color,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.colorLayerBackdropBlur,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.colorLayerCornerRadius,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.colorLayerOpacity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.colorLayerShadow,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.fillColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.gradient,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.image,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.itemOpacity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.removeBackground,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.shadowBlur,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.shadowColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.shapeCornerRadius,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.shapeFamily,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.shapePreset,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.shapeRotation,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CanvasPanel.showBeamLogo,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.video,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.watermark,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.watermarkBackgroundColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.watermarkBackgroundOpacity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.watermarkBackgroundPadding,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.watermarkBackgroundRadius,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.watermarkPosition,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.watermarkShadow,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.watermarkSize,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CanvasPanel.watermarkText,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,canvas,à établir
+property,setting:CaptionClipPanel.fontSize,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CaptionClipPanel.shadowBlur,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CaptionClipPanel.shadowColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CaptionClipPanel.shapeColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CaptionClipPanel.shapeOpacity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CaptionClipPanel.textAlignment,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CaptionClipPanel.textColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CaptionClipPanel.typography,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CaptionPanel.audioSource,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,caption,à établir
+property,setting:CaptionPanel.exportTranscript,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,caption,à établir
+property,setting:CaptionPanel.generateCaptions,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,caption,à établir
+property,setting:CaptionPanel.whisperModel,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,caption,à établir
+property,setting:ClipPropertiesPanel.cornerRadius,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.crop,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.direction,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.dropShadow,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.horizontal,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.mirrorHorizontally,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.mirrorVertically,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.placement,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.playbackSpeed,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.shadowBlur,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.shadowColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.shadowStyle,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.size,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ClipPropertiesPanel.vertical,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CursorPanel.autoHideCursor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.autoHideDelay,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.autoHideFadeDuration,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.clickRippleEffect,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.clickSpring,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.cursorColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CursorPanel.cursorMotion,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.cursorPack,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CursorPanel.cursorSize,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CursorPanel.cursorSmoothing,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.cursorStyle,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CursorPanel.direction,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CursorPanel.dropShadow,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CursorPanel.leftClick,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.motionBlur,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.motionPreset,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.rightClick,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.rippleColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.rippleDuration,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.rippleOpacity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.rippleSize,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.rippleStyle,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.rippleWidth,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.shadowBlur,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CursorPanel.shadowColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:CursorPanel.springIntensity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.springMassMultiplier,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.stopSpring,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.stopSpringStrength,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.waterRippleIntensity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.waterRippleSoftness,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:CursorPanel.waterRippleSpread,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,cursor,à établir
+property,setting:Elements.editText,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:Elements.shapeLibrary,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:Elements.smoothing,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:Elements.strokeColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:Elements.strokeWidth,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:Elements.textPadding,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:Elements.verticalAlignment,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:Highlight.highlightColor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:Highlight.highlightOpacity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:Highlight.opacity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ScreenshotComposition.name,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:TransformControls.alignment,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:TransformControls.height,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:TransformControls.lockAspectRatio,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:TransformControls.orientation,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:TransformControls.position,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:TransformControls.rotateLeft,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:TransformControls.rotateRight,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:TransformControls.rotation,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:TransformControls.width,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,clip,à établir
+property,setting:ZoomPanel.cameraFollow,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.followCursor,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.magnification,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.mode,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.motionBlur,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.motionBlurIntensity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.projection,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.responsiveness,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.safeZone,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.straightPaths,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.tiltHorizontal,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.tiltIntensity,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.tiltPreset,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.tiltVertical,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+property,setting:ZoomPanel.zoomLevel,apps/desktop/src/components/editor/search/editor-property-catalog.ts,engine/blood/editing,zoom,à établir
+tool,assets.import,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,assets.resolve,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,docs.read,apps/cli/src/tool-catalog.ts,apps/blood-mcp,offline,à établir
+tool,documents.redo,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,documents.snapshot,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,documents.transact,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,documents.undo,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,fonts.import,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,fonts.list,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,html.publish,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,html.source,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,instances.list,apps/cli/src/tool-catalog.ts,apps/blood-mcp,offline,à établir
+tool,projects.create,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,projects.list,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,projects.open,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,render.export,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,render.frame,apps/cli/src/tool-catalog.ts,apps/blood-mcp,live,à établir
+tool,tools.list,apps/cli/src/tool-catalog.ts,apps/blood-mcp,offline,à établir

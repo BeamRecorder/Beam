@@ -1,0 +1,17 @@
+namespace blood_geometry
+
+// Preserve off-screen coordinates for overscan and camera movement.
+pub fn normalize(rect: Rect, width: f64, height: f64) -> Option<Rect> {
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+        return .None
+    }
+    if !rect.x.is_finite() || !rect.y.is_finite() || !rect.width.is_finite() || !rect.height.is_finite() {
+        return .None
+    }
+    .Some(Rect {
+        x: rect.x / width,
+        y: rect.y / height,
+        width: rect.width / width,
+        height: rect.height / height,
+    })
+}

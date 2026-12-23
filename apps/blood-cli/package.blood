@@ -1,0 +1,5 @@
+Package {
+    name: "headless"
+    entry: "headless.main"
+    deps: [Dep { name: "beam_host" }, Dep { name: "beam_engine" }]
+}

@@ -1,0 +1,15 @@
+{"id":"open","command":"media-open"}
+{"id":"frame","command":"frame-enable"}
+{"id":"palette","command":"background-set","value":3}
+{"id":"radius","command":"radius-set","value":20}
+{"version":1,"id":"initial","method":"snapshot"}
+{"version":1,"id":"split","method":"transaction","transaction":{"version":1,"documentId":"media","actorId":"editor","operationId":"cut","expectedRevision":0,"commands":[{"type":"clip.split","payload":{"clipId":"clip-1","timeMs":2500}}]}}
+{"version":1,"id":"edit","method":"transaction","transaction":{"version":1,"documentId":"media","actorId":"editor","operationId":"edit-right","expectedRevision":1,"commands":[{"type":"clip.trim","payload":{"clipId":"split-0-0","edge":"end","timeMs":4500}},{"type":"clip.rate","payload":{"clipId":"split-0-0","rate":2}}]}}
+{"version":1,"id":"undo","method":"undo","expectedRevision":2}
+{"version":1,"id":"redo","method":"redo","expectedRevision":3}
+{"version":1,"id":"compose","method":"transaction","transaction":{"version":1,"documentId":"media","actorId":"motion","operationId":"compose","expectedRevision":4,"commands":[{"type":"clip.overlay","payload":{"clipId":"split-0-0"}},{"type":"clip.unlink","payload":{"clipId":"clip-1"}},{"type":"clip.enable","payload":{"clipId":"audio-1","enabled":false}}]}}
+{"version":1,"id":"final","method":"snapshot"}
+{"id":"export","command":"export-start"}
+{"id":"still","command":"static-open"}
+{"id":"time","command":"seek","value":3050}
+{"id":"png","command":"frame-render"}

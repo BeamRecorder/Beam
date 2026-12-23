@@ -1,0 +1,7 @@
+{"id":"open","command":"document-open","documentId":"montage","sourceDurationMs":5000}
+{"version":1,"id":"initial","method":"snapshot"}
+{"version":1,"id":"split","method":"transaction","transaction":{"version":1,"documentId":"montage","actorId":"editor","operationId":"cut","expectedRevision":0,"commands":[{"type":"clip.split","payload":{"clipId":"clip-1","timeMs":2500}}]}}
+{"version":1,"id":"edit","method":"transaction","transaction":{"version":1,"documentId":"montage","actorId":"editor","operationId":"edit-right","expectedRevision":1,"commands":[{"type":"clip.trim","payload":{"clipId":"split-0-0","edge":"end","timeMs":4500}},{"type":"clip.rate","payload":{"clipId":"split-0-0","rate":2}}]}}
+{"version":1,"id":"undo","method":"undo","expectedRevision":2}
+{"version":1,"id":"redo","method":"redo","expectedRevision":3}
+{"version":1,"id":"final","method":"snapshot"}

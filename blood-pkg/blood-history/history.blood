@@ -1,0 +1,26 @@
+namespace blood_history
+
+pub fn new<T>(max_states: u64) -> History<T> {
+    History<T> { limit: if max_states > 0 { max_states - 1 } else { 0 } }
+}
+
+pub fn record<T: std.Clone>(mut history: History<T>, previous: T) {
+    history.future.clear()
+    if history.limit == 0 { return }
+    if history.past.len() == history.limit {
+        let _ = history.past.try_remove(0)
+    }
+    history.past.push(previous.clone())
+}
+
+pub fn undo<T: std.Clone>(mut history: History<T>, current: T) -> Option<T> {
+    let .Some(previous) = history.past.try_pop() else { return .None }
+    history.future.push(current.clone())
+    .Some(move previous)
+}
+
+pub fn redo<T: std.Clone>(mut history: History<T>, current: T) -> Option<T> {
+    let .Some(next) = history.future.try_pop() else { return .None }
+    history.past.push(current.clone())
+    .Some(move next)
+}

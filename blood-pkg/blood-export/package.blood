@@ -1,0 +1,10 @@
+Package {
+    name: "blood_export"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "blood_renderer" },
+        Dep { name: "blood_audio" },
+        Dep { name: "blood_timeline" }
+    ]
+}

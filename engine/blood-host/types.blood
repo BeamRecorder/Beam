@@ -1,0 +1,36 @@
+namespace beam_host
+
+@derive(std.Json)
+struct Probe {
+    streams: Vec<Stream>,
+    format: Format,
+}
+
+@derive(std.Json)
+struct Stream { codec_type: str, width: u32 = 0, height: u32 = 0 }
+
+@derive(std.Json)
+struct Format { duration: str }
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct Media { pub width: u32, pub height: u32, pub duration_ms: f64, pub audio: bool }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Published {
+    file: str, bytes: u64, revision: u64, media: Media,
+}
+
+pub struct Host {
+    pub session: beam_engine.Session,
+    pub display: Option<str>,
+    pub input: Option<str>,
+    pub overlay: Option<str> = .None,
+    pub output: Option<str>,
+    pub still: Option<str> = .None,
+    pub media: Option<Media> = .None,
+}
+
+@derive(std.Json)
+struct Grabbed { file: str, bytes: u64, width: u32, height: u32 }

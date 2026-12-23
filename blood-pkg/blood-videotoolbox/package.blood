@@ -1,0 +1,9 @@
+Package {
+    name: "blood_videotoolbox"
+    version: "0.1.0"
+    caps: []
+    ffi: .Some { value: Ffi {
+        symbols: ["VTIsHardwareDecodeSupported"]
+        macos: Link { frameworks: ["VideoToolbox"] }
+    } }
+}

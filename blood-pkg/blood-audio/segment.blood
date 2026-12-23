@@ -1,0 +1,19 @@
+namespace blood_audio
+
+pub fn audio_segment(c: blood_timeline.Clip, index: u64) -> str {
+    let start = c.source_in_ms / 1000.0
+    let length = c.source_duration_ms / 1000.0
+    let rate = c.playback_rate
+    let samples = (c.timeline_duration_ms * 48.0).to_u64()
+    let delay = (c.timeline_start_ms * 48.0).to_u64()
+    let audio = "[0:a:0]aresample=48000:async=1:first_pts=0,atrim=start=${start}:duration=${length},asetpts=PTS-STARTPTS"
+    if rate < 0.5 {
+        audio.push(",atempo=0.5,atempo=${rate * 2.0}")
+    } else if rate > 2.0 {
+        audio.push(",atempo=2.0,atempo=${rate / 2.0}")
+    } else if rate != 1.0 {
+        audio.push(",atempo=${rate}")
+    }
+    audio.push(",apad,atrim=end_sample=${samples},adelay=${delay}S:all=1[a${index}];")
+    move audio
+}

@@ -1,0 +1,43 @@
+namespace beam_desktop
+
+@derive(Copy, Eq)
+pub enum Tool {
+    Photo, Video, Web, Display, Window, Area, Scroll, Timer, Close,
+    Editor, Back, Play, Start, End, Seek(f64), Tick, Zoom,
+    Static, Motion, Background(u8), Padding(f64), Radius(f64),
+    Split, Trim, Speed, Overlay, Unlink, Toggle, Undo, Redo, Export, Select(u8, f64),
+    Edge(u8, f64, bool, f64), Move(u8, f64, f64), Delete,
+}
+
+pub struct State {
+    skin: Skin,
+    peaks: Vec<u8>,
+    frames: Vec<ui.ImageId>,
+    secondary: Vec<ui.ImageId>,
+    host: beam_host.Host,
+    notice: str = "",
+    exporting: bool = false,
+    serial: u64 = 0,
+    snapshot: beam_engine.Reply,
+    pending: bool = false,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Payload {
+    clip_id: str,
+    time_ms: f64,
+    start_ms: f64,
+    edge: str = "end",
+    rate: f64,
+    enabled: bool,
+}
+
+pub struct Skin {
+    icons: blood_icons.Glyphs,
+    ruby: ui.ImageId,
+    play: ui.ImageId,
+    mode: ui.ImageId,
+    group: ui.ImageId,
+    hud: ui.ImageId,
+}

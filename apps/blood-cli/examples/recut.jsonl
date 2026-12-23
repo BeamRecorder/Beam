@@ -1,0 +1,3 @@
+{"id":"open","command":"media-open"}
+{"version":1,"id":"edit","method":"transaction","transaction":{"version":1,"documentId":"media","actorId":"cli","operationId":"keep-middle","expectedRevision":0,"commands":[{"type":"clip.trim","payload":{"clipId":"clip-1","edge":"end","timeMs":2500}},{"type":"clip.rate","payload":{"clipId":"clip-1","rate":1.25}}]}}
+{"id":"export","command":"export-start"}

@@ -1,0 +1,20 @@
+namespace blood_timeline
+
+// One media track, with source and timeline intervals measured in milliseconds.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Clip {
+    pub id: str,
+    pub kind: str = "video",
+    pub track_id: str = "video-1",
+    pub asset_id: str = "source",
+    pub group_id: str = "",
+    pub order: u32 = 0,
+    pub timeline_start_ms: f64,
+    pub timeline_duration_ms: f64,
+    pub source_in_ms: f64,
+    pub source_duration_ms: f64,
+    pub playback_rate: f64 = 1.0,
+    pub enabled: bool = true,
+    pub locked: bool = false,
+}

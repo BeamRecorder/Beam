@@ -1,0 +1,12 @@
+namespace blood_motion
+
+// Minimum-jerk curve with zero velocity and acceleration at both ends.
+pub fn cinematic_progress(progress: f64) -> f64 {
+    let t = progress.clamp(0.0, 1.0)
+    t * t * t * (10.0 + t * (-15.0 + 6.0 * t))
+}
+
+// A soft deceleration for the preview cursor.
+pub fn glide(progress: f64) -> f64 {
+    motion.ease_at(motion.Ease.glide(), progress.clamp(0.0, 1.0).to_f32()).to_f64()
+}

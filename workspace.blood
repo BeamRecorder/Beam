@@ -1,0 +1,10 @@
+Workspace {
+    members: [
+        "blood-pkg/*",
+        "engine/blood",
+        "engine/blood-host",
+        "apps/blood-beam",
+        "apps/blood-cli",
+        "apps/blood-playground",
+    ]
+}

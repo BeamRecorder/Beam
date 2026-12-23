@@ -1,0 +1,8 @@
+Package {
+    name: "blood_renderer"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "blood_color" }
+    ]
+}

@@ -1,0 +1,7 @@
+namespace blood_color
+
+pub fn gradient(index: u8) -> (u32, u32) {
+    let a: u32 = match index { 1 => 0x5d44c9, 2 => 0x144342, 3 => 0x19172e, _ => 0xf4a186 }
+    let b: u32 = match index { 1 => 0x88defb, 2 => 0xa5dfaf, 3 => 0xd683a4, _ => 0x94133b }
+    (a, b)
+}

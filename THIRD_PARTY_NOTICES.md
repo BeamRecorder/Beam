@@ -32,3 +32,7 @@ exclusively MPL-2.0 or describe Recordly as MIT-licensed.
 
 Other bundled resource notices remain in `public/THIRD_PARTY_NOTICES.md` and
 resource-specific notice files.
+
+## Blood desktop prototype
+
+The native icon library includes SVG geometry from Lucide, distributed under the [license and copyright notices bundled with the artwork](blood-pkg/blood-icons/LICENSE-Lucide). The [optical core](blood-pkg/blood-liquid-glass/README.md) is sourced from ExtraBinoss/Blood Liquid Glass and Glimpse. Independent publication of that material requires confirmation of redistribution rights.

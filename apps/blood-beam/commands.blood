@@ -1,0 +1,99 @@
+namespace beam_desktop
+
+fn track_name(index: u8) -> str {
+    match index { 1 => "video-2", 2 => "audio-1", _ => "video-1" }
+}
+
+fn action_result(response: str, success: str) -> str {
+    let root = std.json.Cursor.new(std.bytes.of_str(response))
+    try {
+        if root.field("ok")?.as_bool()? { return success.clone() }
+        root.field("error")?.field("message")?.as_str()?
+    } catch { std.json.Bad { .. } => "Invalid engine response" }
+}
+
+fn mutate(mut s: State, tool: Tool) -> str {
+    let head = s.host.session.head
+    let rev = head.revision
+    s.serial += 1
+    let id = "desktop-${s.serial}"
+    let method = match tool { .Undo => "undo", .Redo => "redo", _ => "transaction" }
+    let req = beam_engine.DocumentRequest {
+        version: 1, method: method.clone(), id: id.clone(), expected_revision: .Some(rev),
+    }
+    if method == "transaction" {
+        let scene = s.snapshot.scene
+        let pos = scene.position_ms.min(scene.duration_ms - 0.001)
+        let order = scene.track
+        let target = scene.position_ms
+        let edge = "end"
+        if tool is .Edge(lane, center, left, time) {
+            order = lane
+            pos = center
+            target = time
+            if left { edge = "start" }
+        }
+        if tool is .Move(lane, center, time) {
+            order = lane
+            pos = center
+            target = time
+        }
+        let .Some(clip) = blood_timeline.active(head.document.clips, track_name(order), pos) else {
+            return "Select a clip at the playhead"
+        }
+
+        let kind = match tool {
+            .Move(_, _, _) => "clip.move", .Delete => "clip.delete",
+            .Split => "clip.split", .Edge(_, _, _, _) | .Trim => "clip.trim", .Speed => "clip.rate",
+            .Overlay => "clip.overlay", .Unlink => "clip.unlink", .Toggle => "clip.enable",
+            _ => return "Unknown edit"
+        }
+        let payload = Payload {
+            clip_id: clip.id.clone(), time_ms: target, start_ms: target, edge, enabled: !clip.enabled,
+            rate: if clip.playback_rate == 1.0 { 2.0 } else { 1.0 },
+        }
+        let data = try { std.json.Value.parse(std.json.encode(payload))? }
+            catch { std.json.Bad { .. } => return "Invalid edit" }
+        req.transaction = .Some(beam_engine.Transaction {
+            version: 1, document_id: head.document_id.clone(), actor_id: "desktop",
+            operation_id: id.clone(), expected_revision: rev,
+            commands: [blood_composition.Edit { kind, payload: move data }],
+        })
+    }
+    let response = beam_engine.dispatch(mut s.host.session, std.bytes.of_str(std.json.encode(req)))
+    action_result(response, "")
+}
+
+fn perform_export(mut s: State) needs { std.sys.Fs, std.sys.Process } {
+    let motion = s.snapshot.scene.motion
+    let command = if motion { "export-start" } else { "frame-render" }
+    let req = beam_engine.Request { id: "desktop-export", command }
+    let response = beam_host.handle(mut s.host, std.bytes.of_str(std.json.encode(req)))
+    s.notice = action_result(response, if motion { "MP4 saved" } else { "PNG saved" })
+    s.exporting = false
+}
+
+fn frame_at(s: State, track: str) -> ui.ImageId {
+    let doc = s.host.session.head.document
+    let time = s.snapshot.scene.position_ms.min(s.snapshot.scene.duration_ms - 0.001)
+    let .Some(clip) = blood_timeline.active(doc.clips, track, time) else { return ui.ImageId.none() }
+    let .Some(source) = blood_timeline.source_time(clip, time) else { return ui.ImageId.none() }
+    if clip.asset_id == "overlay" {
+        let .Some(i) = blood_time.sample_index(source, doc.overlay_duration_ms, s.secondary.len()) else { return ui.ImageId.none() }
+        return s.secondary[i]
+    }
+    let .Some(index) = blood_time.sample_index(source, doc.source_duration_ms, s.frames.len()) else { return ui.ImageId.none() }
+    s.frames[index]
+}
+
+fn shortcuts(mut v: ui.View<Tool>) {
+    v.key(.Space, ui.Mods {}, .Play)
+    v.key(.Delete, ui.Mods {}, .Delete)
+    v.key(.Home, ui.Mods {}, .Start)
+    v.key(.End, ui.Mods {}, .End)
+    v.key(.Char { ch: 115 }, ui.Mods {}, .Split)
+    for mods in [ui.Mods { ctrl: true }, ui.Mods { cmd: true }] {
+        v.key(.Char { ch: 122 }, mods, .Undo)
+        v.key(.Char { ch: 122 }, ui.Mods { ctrl: mods.ctrl, cmd: mods.cmd, shift: true }, .Redo)
+    }
+}

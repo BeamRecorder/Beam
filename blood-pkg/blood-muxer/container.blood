@@ -1,0 +1,23 @@
+namespace blood_muxer
+
+pub fn output(format: str, video: str, audio: str, path: str) -> Option<Vec<str>> {
+    if path.starts_with("-") || path.contains("%") || !path.ends_with(".${format}") { return .None }
+    let args: Vec<str> = []
+    match format {
+        "mp4" | "mov" => {
+            if video != "h264" && video != "hevc" { return .None }
+            if audio != "" && audio != "aac" { return .None }
+            args.push("-movflags")
+            args.push("+faststart")
+        }
+        "webm" => {
+            if video != "vp9" && video != "av1" { return .None }
+            if audio != "" && audio != "opus" { return .None }
+        }
+        _ => return .None
+    }
+    args.push("-f")
+    args.push(format.clone())
+    args.push(path.clone())
+    .Some(move args)
+}

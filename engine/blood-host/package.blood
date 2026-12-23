@@ -1,0 +1,14 @@
+Package {
+    name: "beam_host"
+    deps: [
+        Dep { name: "blood_screenshot" },
+        Dep { name: "blood_renderer" },
+        Dep { name: "blood_muxer" },
+        Dep { name: "blood_encoder" },
+        Dep { name: "blood_storage" },
+        Dep { name: "blood_x11" },
+        Dep { name: "beam_engine" },
+        Dep { name: "blood_export" },
+        Dep { name: "blood_timeline" }
+    ]
+}

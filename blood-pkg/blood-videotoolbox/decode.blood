@@ -1,0 +1,15 @@
+namespace blood_videotoolbox
+
+pub extern service VideoToolbox {
+    fn hardware_decode(codec: u32) -> bool = "VTIsHardwareDecodeSupported"
+}
+
+// CMVideoCodecType four-character codes. Only call from an Apple host.
+pub fn supports_hardware_decode(codec: Codec) -> bool needs { VideoToolbox } {
+    let kind: u32 = match codec {
+        .H264 => 0x61766331,
+        .Hevc => 0x68766331,
+        .Av1 => 0x61763031,
+    }
+    VideoToolbox.hardware_decode(kind)
+}

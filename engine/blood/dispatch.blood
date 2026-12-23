@@ -1,0 +1,137 @@
+namespace beam_engine
+
+fn apply(mut s: Scene, request: Request) -> Option<str> {
+    match request.command {
+        "scene-get" => (),
+        "frame-enable" => s.styled = true,
+        "frame-disable" => s.styled = false,
+        "editor-open" => s.editor = true,
+        "track-select" => {
+            let .Some(n) = request.value else { return .Some("missing_value") }
+            if !n.is_finite() || n < 0.0 || n > 2.0 || n.floor() != n { return .Some("invalid_track") }
+            s.track = n.to_u8()
+        }
+        "static-open" => { s.editor = true; s.motion = false; s.playing = false }
+        "motion-open" => { s.editor = true; s.motion = true }
+        "background-set" | "padding-set" | "radius-set" => {
+            let .Some(n) = request.value else { return .Some("missing_value") }
+            let limit = match request.command { "background-set" => 3.0, "padding-set" => 80.0, _ => 40.0 }
+            if !n.is_finite() || n < 0.0 || n > limit || n.floor() != n { return .Some("invalid_value") }
+            match request.command {
+                "background-set" => s.palette = n.to_u8(),
+                "padding-set" => s.padding = n.to_u8(),
+                _ => s.radius = n.to_u8(),
+            }
+        }
+        "capture-open" => {
+            s.editor = false
+            s.playing = false
+        }
+        "session-close" => {
+            s.closed = true
+            s.playing = false
+        }
+        "capture-photo" => s.mode = "photo",
+        "capture-video" | "capture-web" => {
+            s.scrolling = false
+            s.mode = if request.command == "capture-video" { "video" } else { "web" }
+        }
+        "target-display" => s.target = "display",
+        "target-window" => s.target = "window",
+        "target-area" => s.target = "area",
+        "scroll-toggle" => {
+            s.mode = "photo"
+            s.scrolling = !s.scrolling
+        }
+        "timer-next" => s.delay_s = match s.delay_s { 0 => 3, 3 => 5, 5 => 10, _ => 0 }
+        "play" => {
+            if !s.motion || s.duration_ms <= 0.0 { return .Some("invalid-transition") }
+            if s.position_ms >= s.duration_ms { s.position_ms = 0.0 }
+            s.playing = true
+        }
+        "playback-pause" => s.playing = false,
+        "seek" | "advance" | "zoom-set" => {
+            let .Some(n) = request.value else { return .Some("missing_value") }
+            if !n.is_finite() || n < 0.0 { return .Some("invalid_value") }
+            if request.command == "zoom-set" {
+                if n < 1.0 || n > 8.0 { return .Some("invalid_zoom") }
+                s.zoom = n
+            } else if request.command == "seek" {
+                s.position_ms = n.min(s.duration_ms)
+            } else if s.playing {
+                s.position_ms = (s.position_ms + n).min(s.duration_ms)
+            }
+            if s.position_ms >= s.duration_ms { s.playing = false }
+        }
+        _ => return .Some("unknown_op")
+    }
+    .None
+}
+
+fn snapshot(s: Scene) -> Reply {
+    let progress = if s.duration_ms > 0.0 { s.position_ms / s.duration_ms } else { 0.0 }
+    let envelope = (progress.min(1.0 - progress) - 0.1) / 0.3
+    let scale = blood_camera.cinematic_scale(1.0, s.zoom, envelope) ?? 1.0
+    let cursor_x = 0.18 + 0.64 * blood_motion.glide(progress)
+    Reply { scene: s.clone(), scale, cursor_x }
+}
+
+pub fn success<T: std.Json + std.Clone>(id: str, result: T) -> str {
+    std.json.encode(Success<T> { request_id: id.clone(), result: result.clone() })
+}
+
+pub fn failure(id: str, code: str, message: str) -> str {
+    std.json.encode(Failure {
+        request_id: id.clone(),
+        error: Problem { code: code.clone(), message: message.clone() },
+    })
+}
+
+pub fn invalid_line() -> str {
+    failure("unknown", "invalid-json", "Expected one JSON command of at most 1 MiB")
+}
+
+fn execute(mut s: Scene, request: Request, json: [u8]) -> str fails { std.json.Bad } {
+    let id = request.id
+    match request.command {
+        "ffmpeg-arguments" => {
+            let config = std.json.decode_bytes<blood_ffmpeg.Config>(json)?
+            let .Some(args) = blood_ffmpeg.recording_arguments(config) else {
+                return failure(id, "invalid-configuration", "Invalid FFmpeg configuration")
+            }
+            success(id, args)
+        }
+        "frame-queue-capacity" => {
+            let size = std.json.decode_bytes<blood_recording.Dimensions>(json)?
+            let .Some(count) = blood_recording.frame_queue_capacity(size.width, size.height) else {
+                return failure(id, "invalid-configuration", "invalid recording frame size")
+            }
+            success(id, count)
+        }
+        "window-pixel-dimensions" => {
+            let size = std.json.decode_bytes<WindowSize>(json)?
+            let .Some(dims) = blood_recording.window_pixel_dimensions(size.width, size.height, size.scale) else {
+                return failure(id, "invalid-configuration", "macOS window capture requires valid pixel dimensions and display scale")
+            }
+            success(id, dims)
+        }
+        "webcam-layout" => {
+            let layout = std.json.decode_bytes<blood_webcam.Layout>(json)?
+            if layout.canvas_width <= 0.0 || layout.canvas_height <= 0.0 {
+                return failure(id, "invalid-configuration", "Canvas dimensions must be positive")
+            }
+            success(id, blood_webcam.compute_layout(layout))
+        }
+        "build-transcript" => {
+            let source = std.json.decode_bytes<Captions>(json)?
+            if source.duration_ms < 0.0 { return failure(id, "invalid-configuration", "Negative duration") }
+            success(id, blood_transcript.build(source.clips, source.duration_ms))
+        }
+        _ => {
+            if apply(mut s, request) is .Some(reason) {
+                return failure(id, "invalid-command", reason)
+            }
+            success(id, snapshot(s))
+        }
+    }
+}

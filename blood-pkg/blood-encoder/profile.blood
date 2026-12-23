@@ -1,0 +1,8 @@
+namespace blood_encoder
+
+pub fn h264(crf: u8, threads: u32) -> Option<Vec<str>> {
+    if crf > 51 || threads == 0 || threads > 64 { return .None }
+    let args: Vec<str> = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "${crf}",
+        "-pix_fmt", "yuv420p", "-threads", "${threads}"]
+    .Some(move args)
+}

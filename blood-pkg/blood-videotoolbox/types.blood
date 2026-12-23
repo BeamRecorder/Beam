@@ -1,0 +1,4 @@
+namespace blood_videotoolbox
+
+@derive(Copy)
+pub enum Codec { H264, Hevc, Av1 }

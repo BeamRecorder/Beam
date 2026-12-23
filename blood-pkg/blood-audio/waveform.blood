@@ -1,0 +1,34 @@
+namespace blood_audio
+
+// Signed amplitudes represented as unsigned 8-bit PCM centred at 128.
+// Retain one peak per 10 ms. No audio device is opened.
+pub fn waveform(input: str) -> Vec<u8> needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let path = std.path.join(std.sys.temp_dir(), "beam-wave")
+    let folder = blood_storage.begin(path)?
+    defer { let _ = blood_storage.discard(folder) }
+    let raw = std.path.join(folder, "audio.u8")
+    let command = std.sys.Command {
+        program: "ffmpeg", cwd: ".", stdout: .Null, stderr: .Inherit, timeout_ns: 15000000000u64,
+        args: ["-nostdin", "-loglevel", "error", "-n", "-protocol_whitelist", "file",
+            "-i", input.clone(), "-map", "0:a:0", "-vn", "-t", "60", "-ac", "1",
+            "-af", "aresample=8000:async=1:first_pts=0", "-ar", "8000", "-f", "u8", raw.clone()],
+    }
+    let result = std.sys.Process.run_status(command)?
+    if result.timed_out || result.status != .Code(0) { return [] }
+    let data = std.sys.Fs.read_regular_bounded(raw, 480000)?
+    let peaks: Vec<u8> = []
+    let peak = 0u8
+    let count = 0u64
+    for sample in data.view_of() {
+        let amplitude = if sample < 128 { 128u8 - sample } else { sample - 128u8 }
+        if amplitude > peak { peak = amplitude }
+        count += 1
+        if count == 80 {
+            peaks.push(peak)
+            peak = 0
+            count = 0
+        }
+    }
+    if count != 0 { peaks.push(peak) }
+    move peaks
+}

@@ -1,0 +1,24 @@
+namespace headless
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let host = beam_host.Host {
+        session: beam_engine.new_session("untitled", 0.0),
+        display: std.sys.Env.var("BEAM_X11_NUMBER"),
+        still: std.sys.Env.var("BEAM_STILL"),
+        overlay: std.sys.Env.var("BEAM_OVERLAY"),
+        input: std.sys.Env.var("BEAM_INPUT"), output: std.sys.Env.var("BEAM_OUTPUT"),
+    }
+    let reader = std.io.StdinLineReader.new(std.io.Options.bounded(1048576))
+    loop {
+        let next = try { reader.next_line_bytes()? } catch {
+            std.io.TooLong { .. } => {
+                std.sys.Stdio.write_out("${beam_engine.invalid_line()}\n")?
+                continue
+            }
+            _ => ?
+        }
+        let .Some(line) = next else { break }
+        let reply = beam_host.handle(mut host, line)
+        std.sys.Stdio.write_out("${reply}\n")?
+        if host.session.scene.closed { break }
+    }
+}

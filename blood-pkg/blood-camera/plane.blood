@@ -1,0 +1,15 @@
+namespace blood_camera
+
+// Scene plane in normalized coordinates before perspective projection.
+pub fn plane(view: View, source: blood_geometry.Rect, width: f64, height: f64) -> Option<blood_geometry.Rect> {
+    if !view.scale.is_finite() || view.scale <= 0.0 || !view.focus_x.is_finite() || !view.focus_y.is_finite() {
+        return .None
+    }
+    let rect = blood_geometry.normalize(source, width, height)?
+    .Some(blood_geometry.Rect {
+        x: 0.5 + (rect.x - view.focus_x) * view.scale,
+        y: 0.5 + (rect.y - view.focus_y) * view.scale,
+        width: rect.width * view.scale,
+        height: rect.height * view.scale,
+    })
+}

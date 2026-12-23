@@ -1,0 +1,135 @@
+namespace beam_engine
+
+pub fn new_session(id: str, source_ms: f64) -> Session {
+    let document = blood_composition.Document { source_duration_ms: source_ms }
+    if source_ms >= 40.0 {
+        document.clips.push(blood_timeline.Clip {
+            id: "clip-1", timeline_start_ms: 0.0, timeline_duration_ms: source_ms,
+            source_in_ms: 0.0, source_duration_ms: source_ms,
+        })
+    }
+    Session {
+        scene: Scene { duration_ms: source_ms },
+        head: Snapshot { document_id: id.clone(), revision: 0, document: move document },
+        history: blood_history.new<blood_composition.Document>(50),
+    }
+}
+
+fn rejected(id: Option<str>, code: str, reason: str) -> str {
+    std.json.encode(DocumentFailure {
+        id: id.clone(), error: Problem { code: code.clone(), message: reason.clone() },
+    })
+}
+
+fn remember(mut entries: Vec<Receipt>, id: str, fingerprint: str, response: str) {
+    if entries.len() >= 512 { let _ = entries.try_remove(0) }
+    entries.push(Receipt { id: id.clone(), fingerprint: fingerprint.clone(), response: response.clone() })
+}
+
+fn committed(mut s: Session, move document: blood_composition.Document) {
+    s.head.revision += 1
+    s.head.document = move document
+    s.scene.duration_ms = blood_timeline.duration(s.head.document.clips)
+    s.scene.position_ms = s.scene.position_ms.min(s.scene.duration_ms)
+    if s.scene.position_ms >= s.scene.duration_ms { s.scene.playing = false }
+}
+
+fn transact(mut s: Session, id: str, tx: Transaction) -> str {
+    if tx.document_id != s.head.document_id || tx.version != 1 || tx.operation_id == "" ||
+       tx.actor_id == "" || tx.commands.len() > 1000 || tx.expected_revision > 9007199254740991u64 {
+        return rejected(.Some(id.clone()), "invalid-request", "Invalid document transaction")
+    }
+    let fingerprint = std.json.encode(tx)
+    for receipt in s.applied {
+        if receipt.id == tx.operation_id {
+            if receipt.fingerprint != fingerprint {
+                return rejected(.Some(id.clone()), "invalid-request", "Operation id reused")
+            }
+            return event_reply(id, receipt.response)
+        }
+    }
+    let before = s.head.revision
+    if tx.expected_revision != before {
+        return rejected(.Some(id.clone()), "revision-conflict", "Revision conflict")
+    }
+    if tx.commands.len() > 0 {
+        let draft = s.head.document.clone()
+        let index = 0u64
+        for edit in tx.commands {
+            let result = try { blood_composition.edit_clip(mut draft, edit, "split-${before}-${index}")? }
+                catch { std.json.Bad { .. } => .Some("Invalid command payload") }
+            if result is .Some(reason) { return rejected(.Some(id.clone()), "invalid-request", reason) }
+            index += 1
+        }
+        draft.clips.sort_by_key(|clip| clip.order.to_u64() * 86400001u64 + clip.timeline_start_ms.to_u64())
+        blood_history.record(mut s.history, s.head.document)
+        committed(mut s, move draft)
+    }
+    let event = std.json.encode(Event {
+        document_id: tx.document_id.clone(), actor_id: tx.actor_id.clone(),
+        operation_id: tx.operation_id.clone(), previous_revision: before,
+        revision: s.head.revision, commands: tx.commands.clone(),
+    })
+    remember(mut s.applied, tx.operation_id, fingerprint, event)
+    event_reply(id, event)
+}
+
+// A retried transaction can have a different transport id. Only cache the event.
+fn event_reply(id: str, event: str) -> str {
+    let result = try { std.json.Value.parse(event)? }
+        catch { std.json.Bad { .. } => return rejected(.Some(id.clone()), "invalid-request", "Invalid event") }
+    std.json.encode(DocumentResult<std.json.Value> { id: id.clone(), result: move result })
+}
+
+fn snapshot_reply(s: Session, id: str) -> str {
+    std.json.encode(DocumentResult<Snapshot> { id: id.clone(), result: s.head.clone() })
+}
+
+fn receive(mut s: Session, json: [u8]) -> str {
+    let req = try { std.json.decode_bytes<DocumentRequest>(json)? }
+        catch { std.json.Bad { .. } => return rejected(.None, "invalid-request", "Invalid protocol envelope") }
+    if req.id == "" || req.version != 1 {
+        return rejected(.None, "invalid-request", "Invalid protocol envelope")
+    }
+    if req.method == "snapshot" { return snapshot_reply(s, req.id) }
+    if req.method == "transaction" {
+        let .Some(tx) = req.transaction else {
+            return rejected(.Some(req.id.clone()), "invalid-request", "Missing transaction")
+        }
+        return transact(mut s, req.id, tx)
+    }
+    if req.method != "undo" && req.method != "redo" {
+        return rejected(.Some(req.id.clone()), "invalid-request", "Unknown document method")
+    }
+    let fingerprint = std.json.encode(req)
+    for entry in s.restored {
+        if entry.id == req.id {
+            if entry.fingerprint == fingerprint { return entry.response.clone() }
+            return rejected(.Some(req.id.clone()), "invalid-request", "History request id reused")
+        }
+    }
+    if req.expected_revision != .Some(s.head.revision) {
+        return rejected(.Some(req.id.clone()), "revision-conflict", "Revision conflict")
+    }
+    let restored = if req.method == "undo" {
+        blood_history.undo(mut s.history, s.head.document)
+    } else {
+        blood_history.redo(mut s.history, s.head.document)
+    }
+    if restored is .Some(document) { committed(mut s, document.clone()) }
+    let response = snapshot_reply(s, req.id)
+    remember(mut s.restored, req.id, fingerprint, response)
+    move response
+}
+
+// Called only during media-open, before the document is visible to clients.
+pub fn attach_audio(mut session: Session) {
+    let .Some(audio) = session.head.document.clips.get_cloned(0) else { return }
+    session.head.document.clips[0].group_id = "av-1"
+    audio.id = "audio-1"
+    audio.kind = "audio"
+    audio.track_id = "audio-1"
+    audio.group_id = "av-1"
+    audio.order = 2
+    session.head.document.clips.push(move audio)
+}

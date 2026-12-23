@@ -1,0 +1,7 @@
+namespace blood_recording
+
+@derive(std.Json, Copy)
+pub struct Dimensions {
+    pub width: u32,
+    pub height: u32,
+}
