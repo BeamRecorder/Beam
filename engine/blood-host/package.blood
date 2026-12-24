@@ -1,14 +1,34 @@
 Package {
     name: "beam_host"
+    ffi: Ffi {}
     deps: [
+        Dep { name: "blood_annotations" }
+        Dep { name: "blood_hotkeys" }
+        Dep { name: "blood_teleprompter" }
+        Dep { name: "blood_editor_settings" }
+        Dep { name: "blood_cursor" }
+        Dep { name: "blood_library" }
+        Dep { name: "blood_cursor_packs" }
+        Dep { name: "blood_time" }
+        Dep { name: "blood_disk", allow_ffi: true }
+        Dep { name: "blood_capture_clock" },
+        Dep { name: "blood_microphone" }
+        Dep { name: "blood_audio_input", allow_ffi: true }
+        Dep { name: "blood_video_reader", allow_ffi: true }
+        Dep { name: "blood_webcam" },
+        Dep { name: "blood_camera_input", allow_ffi: true },
+        Dep { name: "blood_screen", allow_ffi: true }
+        Dep { name: "blood_recording" },
         Dep { name: "blood_screenshot" },
+        Dep { name: "blood_clipboard", allow_ffi: true }
         Dep { name: "blood_renderer" },
         Dep { name: "blood_muxer" },
         Dep { name: "blood_encoder" },
         Dep { name: "blood_storage" },
-        Dep { name: "blood_x11" },
+        Dep { name: "blood_ffmpeg_devices" },
         Dep { name: "beam_engine" },
         Dep { name: "blood_export" },
         Dep { name: "blood_timeline" }
+        Dep { name: "blood_composition" }
     ]
 }

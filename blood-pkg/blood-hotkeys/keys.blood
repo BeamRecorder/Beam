@@ -1,0 +1,93 @@
+namespace blood_hotkeys
+
+// Lower-case Latin keysyms and the corresponding X11 navigation keysyms.
+// Modifier bits are portable and deliberately independent of X11 masks.
+fn symbol(name: str) -> u32 {
+    if name.len == 1 {
+        let c = std.bytes.of_str(name)[0].to_u32()
+        if (c >= 97 && c <= 122) || (c >= 48 && c <= 57) { return c }
+    }
+    if name.starts_with("f") {
+        let n = try { std.num.parse_u32(std.text.strip_prefix(name,"f")?)? } catch {
+            std.NotFound {} | std.Malformed { .. } | std.Overflow { .. } => return 0
+        }
+        if n >= 1 && n <= 12 { return 0xffbd+n }
+    }
+    match name {
+        "home" => 0xff50, "end" => 0xff57, "backspace" => 0xff08,
+        "space" => 32, "enter" | "return" => 0xff0d, "escape" | "esc" => 0xff1b,
+        "left" | "arrowleft" => 0xff51, "up" | "arrowup" => 0xff52,
+        "right" | "arrowright" => 0xff53, "down" | "arrowdown" => 0xff54,
+        "delete" | "del" => 0xffff, "," => 44, "." => 46, _ => 0,
+    }
+}
+
+pub fn parse(keys: str, mac: bool) -> Option<Chord> {
+    if keys.len == 0 || keys.len > 128 { return .None }
+    let parts = std.text.split(std.text.lower(keys),"+")
+    let mask = 0u32
+    let key = 0u32
+    for part in parts {
+        let name = part.trim()
+        let bit = match name {
+            "shift" => 1u32, "ctrl" | "control" => 2u32, "option" | "alt" => 4u32,
+            "cmd" | "command" | "super" | "meta" => 8u32,
+            "cmdorctrl" | "commandorcontrol" | "mod" => if mac { 8u32 } else { 2u32 },
+            _ => 0u32,
+        }
+        if bit == 0 {
+            if key != 0 { return .None }
+            key = symbol(name)
+            if key == 0 { return .None }
+        } else {
+            if (mask & bit) != 0 { return .None }
+            mask = mask | bit
+        }
+    }
+    if key == 0 { return .None }
+    .Some(Chord { key,modifiers: mask })
+}
+
+fn windows(key: u32) -> u32 {
+    if key >= 97 && key <= 122 { return key-32 }
+    if key >= 0xffbe && key <= 0xffc9 { return key-0xffbe+112 }
+    match key {
+        0xff50 => 36, 0xff57 => 35, 0xff08 => 8,
+        0xff0d => 13, 0xff1b => 27, 0xff51 => 37, 0xff52 => 38, 0xff53 => 39, 0xff54 => 40,
+        0xffff => 46, 44 => 188, 46 => 190, _ => key,
+    }
+}
+
+// Carbon virtual key codes for the ANSI layout.
+fn carbon(key: u32) -> u32 {
+    if key >= 97 && key <= 122 {
+        let letters: [u32;26] = [0,11,8,2,14,3,5,4,34,38,40,37,46,45,31,35,12,15,1,17,32,9,13,7,16,6]
+        return letters[key.to_u64()-97]
+    }
+    if key >= 48 && key <= 57 {
+        let digits: [u32;10] = [29,18,19,20,21,23,22,26,28,25]
+        return digits[key.to_u64()-48]
+    }
+    if key >= 0xffbe && key <= 0xffc9 {
+        let function_keys: [u32;12] = [122,120,99,118,96,97,98,100,101,109,103,111]
+        return function_keys[key.to_u64()-0xffbe]
+    }
+    match key {
+        0xff50 => 115, 0xff57 => 119, 0xff08 => 51,
+        32 => 49, 0xff0d => 36, 0xff1b => 53, 0xff51 => 123, 0xff52 => 126,
+        0xff53 => 124, 0xff54 => 125, 0xffff => 117, 44 => 43, 46 => 47, _ => 0,
+    }
+}
+
+pub fn code(chord: Chord, platform: str) -> Code {
+    let mods = chord.modifiers
+    let key = match platform { "macos" => carbon(chord.key), "windows" => windows(chord.key), _ => chord.key }
+    Code { key, shift: (mods & 1) != 0, control: (mods & 2) != 0, alt: (mods & 4) != 0, meta: (mods & 8) != 0 }
+}
+
+pub fn valid(keys: str,modifier_only: bool) -> bool {
+    if keys == "" || keys.len > 128 { return false }
+    let mac = std.os.target() is .MacOs
+    if modifier_only { return parse("${keys}+K",mac).is_some() }
+    parse(keys,mac).is_some()
+}

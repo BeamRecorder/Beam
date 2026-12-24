@@ -6,7 +6,7 @@ fn layer(c: blood_timeline.Clip, n: u64, width: u32, height: u32, style: Option<
     let length = c.source_duration_ms / 1000.0
     let offset = c.timeline_start_ms / 1000.0
     let end = blood_timeline.end_ms(c) / 1000.0
-    let inset = c.order > 0
+    let inset = c.track_id != "video-1"
     let zoom = ""
     if style is .Some(frame) {
         if !inset { zoom = blood_renderer.zoom_filter(frame, offset, duration, width, height) }
@@ -25,7 +25,7 @@ pub fn plan(clips: Vec<blood_timeline.Clip>, source_ms: f64, overlay_ms: f64, au
     if clips.len() == 0 || clips.len() > 128 || !blur.is_finite() || blur < 0.0 || blur > 100.0 ||
         w < 6 || h < 6 || w > 16384 || h > 16384 { return .None }
     let ordered = clips.clone()
-    ordered.sort_by_key(|clip| clip.order.to_u64() * 86400001u64 + clip.timeline_start_ms.to_u64())
+    ordered.sort_by_key(|clip| blood_timeline.depth(clip).to_u64() * 4294967296u64 + clip.order.to_u64())
     let end = blood_timeline.duration(clips)
     let seconds = end / 1000.0
     let width = (w + 1) / 2 * 2

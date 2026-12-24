@@ -1,0 +1,49 @@
+namespace blood_transcript
+
+// Use the original exporter's key order and integer spelling for whole milliseconds.
+// JSON escaping stays in the SDK, including control characters in corrected captions.
+priv fn millis(mut output: str, value: f64) {
+    if value == 0.0 { output.push("0") }
+    else { std.text.push_f64_shortest_compact(mut output, value) }
+}
+
+priv fn timing(mut output: str, text: str, start: f64, end: f64) {
+    output.push("\"text\":")
+    output.push(std.json.encode(text))
+    output.push(",\"startMs\":")
+    millis(mut output, start)
+    output.push(",\"endMs\":")
+    millis(mut output, end)
+}
+
+priv fn compact(doc: Transcript) -> str {
+    let output = "{\"format\":\"beam-transcript\",\"schemaVersion\":1,\"timeUnit\":\"ms\",\"timelineDurationMs\":"
+    millis(mut output, doc.timeline_duration_ms)
+    output.push(",\"text\":")
+    output.push(std.json.encode(doc.text))
+    output.push(",\"segments\":[")
+    for i in 0u64..doc.segments.len() {
+        let s = doc.segments[i]
+        if i > 0 { output.push(",") }
+        output.push("{\"clipId\":")
+        output.push(std.json.encode(s.clip_id))
+        output.push(",\"sentenceId\":")
+        output.push(std.json.encode(s.sentence_id))
+        output.push(",\"captionLayerId\":")
+        output.push(std.json.encode(s.caption_layer_id))
+        output.push(",\"isAiGenerated\":")
+        output.push(if s.is_ai_generated { "true," } else { "false," })
+        timing(mut output, s.text, s.start_ms, s.end_ms)
+        output.push(",\"words\":[")
+        for j in 0u64..s.words.len() {
+            if j > 0 { output.push(",") }
+            let w = s.words[j]
+            output.push("{")
+            timing(mut output, w.text, w.start_ms, w.end_ms)
+            output.push("}")
+        }
+        output.push("]}")
+    }
+    output.push("]}")
+    move output
+}

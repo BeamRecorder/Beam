@@ -1,0 +1,61 @@
+/// Structured concurrency (`std.tasks`) keeps tasks in a lexical group. `all` joins one
+/// arm of each type into a tuple, `race` keeps the first value or typed failure while
+/// cancelling and joining siblings, and `race_ok` keeps the first success: failures do not
+/// cancel siblings, and if every arm fails it raises the first error in source order.
+/// `scope` bounds forked linear `Task<T, E>` handles, joined with `Task.join(move t)` or
+/// `Task.join_ok(move t)` for infallible `Task<T, NoError>`. Use `std.tasks.scope_token()` for
+/// cooperative cancellation; raw `Tasks` ops (such as `scope_enter` and `token`) are sealed
+/// outside `std.tasks`. Forked tasks take `Shareable` viewed captures and snapshot plain-bits
+/// values by value, rejecting moves of non-copy or linear outer locals (`worker_violation`) even
+/// when `Portable` (borrow if `Shareable`, transfer via a `Channel`, or call `x.share()` on
+/// `Shared<T>` inside `fork`), while returning `Portable` outcomes. They require `shareable extern
+/// service` for foreign calls and `Shareable` + `Portable` layer state; parallel callbacks
+/// (`par_map`, `par_for`, etc.) also require Blood services to be `shareable service` (or
+/// `std.tasks.Tasks`), and `shareable service` layers may `needs` only shareable services or
+/// `std.tasks.Tasks`. `std.os.Fd` and `std.os.DirFd` may be borrowed immutably into `fork`.
+/// `Tasks.Deterministic` pins seeded cooperative fiber scheduling in BIR VM
+/// tests (running inline natively), while `PoolTasks` runs multi-core work natively, including
+/// `par_map`, `par_for`, `par_map_dynamic`, and `par_for_chunks_mut` (which require only `Tasks`).
+namespace example.concurrency
+
+@derive(Copy)
+priv struct ArmError { code: u64 }
+
+priv fn conc_add(x: u64, y: u64) -> u64 needs { std.tasks.Tasks } {
+    let (a, b) = all { x * 2, y + 3 }
+    a + b
+}
+
+priv fn all_arms_fail() -> u64 needs { std.tasks.Tasks } fails { ArmError } {
+    race_ok {
+        {
+            // Virtual-time BIR VM sleep (no-op natively) so arm 1 fails first.
+            std.tasks.fiber_sleep(1_000_000u64)
+            fail ArmError { code: 7 }
+        },
+        { fail ArmError { code: 9 } },
+    }
+}
+
+test "all joins two arms deterministically" {
+    provide { std.tasks.Tasks.Deterministic } {
+        assert conc_add(10, 4) == 27
+    }
+}
+
+test "race_ok keeps the first success and raises the first error in source order" {
+    provide { std.tasks.Tasks.Deterministic } {
+        let winner: u64 = race_ok {
+            { fail ArmError { code: 1 } },
+            41,
+        }
+        assert winner == 41
+        let code = try {
+            let _ = all_arms_fail()?
+            0
+        } catch {
+            ArmError { code } => code
+        }
+        assert code == 7
+    }
+}

@@ -1,0 +1,16 @@
+namespace beam_engine
+
+priv fn timestamps(id: str, json: [u8]) -> str {
+    let source = try { std.json.decode_bytes<TimestampRequest>(json)? }
+        catch { std.json.Bad { .. } => return failure(id, "invalid-configuration", "Expected unsigned clock parameters") }
+    try {
+        let clock = blood_time.mapper(source.native_origin, source.session_origin_ns, source.native_rate)?
+        let times: Vec<u64> = []
+        for tick in source.ticks { times.push(blood_time.to_session_ns(mut clock, tick)?) }
+        success(id, times)
+    } catch {
+        blood_time.Error.ZeroRate => failure(id, "invalid-configuration", "native timestamp rate must be non-zero"),
+        blood_time.Error.BeforeOrigin => failure(id, "backend", "native timestamp moved before origin"),
+        blood_time.Error.Regression => failure(id, "backend", "non-monotonic mapped timestamp"),
+    }
+}

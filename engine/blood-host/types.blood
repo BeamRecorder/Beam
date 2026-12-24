@@ -10,7 +10,7 @@ struct Probe {
 struct Stream { codec_type: str, width: u32 = 0, height: u32 = 0 }
 
 @derive(std.Json)
-struct Format { duration: str }
+struct Format { duration: str = "" }
 
 @derive(std.Json, Copy)
 @std.Json(rename_all: "camelCase")
@@ -19,13 +19,35 @@ pub struct Media { pub width: u32, pub height: u32, pub duration_ms: f64, pub au
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")
 struct Published {
-    file: str, bytes: u64, revision: u64, media: Media,
+    durable: bool, file: str, bytes: u64, revision: u64, media: Media,
 }
 
 pub struct Host {
+    pub prompt: blood_teleprompter.Reader = blood_teleprompter.Reader {},
+    pub pointer: Option<blood_cursor_packs.Playback> = .None,
+    pub telemetry: Option<str> = .None, pub pack_id: Option<str> = .None,
+    pub preferences: str = "", pub resources: str = ".",
     pub session: beam_engine.Session,
+    pub document_path: Option<str> = .None,
+    pub camera_selection: bool = false,
+    pub mic_device: str = "",
+    pub mic_monitor: u64 = 0,
+    pub analyser: blood_microphone.Analyser = blood_microphone.analyser(),
+    pub monitor: u64 = 0,
+    pub mic_output: Option<str> = .None,
+    pub system_output: Option<str> = .None,
+    pub discovery: bool = false,
+    pub shots: Option<str> = .None,
+    pub instant_recordings: Option<str> = .None,
+    pub recordings: Option<str> = .None,
+    pub last_take: Option<CaptureStatus> = .None,
+    pub architecture: str = "unknown",
+    pub temp: str = ".",
     pub display: Option<str>,
-    pub input: Option<str>,
+    pub screen: Option<str> = .None,
+    pub window: Option<str> = .None,
+    pub camera: Option<str> = .None,
+    pub input: Option<str>, pub project_file: Option<str> = .None, pub restored_cuts: bool = false, pub style_unreadable: bool = false,
     pub overlay: Option<str> = .None,
     pub output: Option<str>,
     pub still: Option<str> = .None,
@@ -33,4 +55,68 @@ pub struct Host {
 }
 
 @derive(std.Json)
-struct Grabbed { file: str, bytes: u64, width: u32, height: u32 }
+struct Grabbed { durable: bool, file: str, bytes: u64, width: u32, height: u32 }
+
+pub struct Job {
+    priv id: str,
+    priv source: Input,
+    priv output: str,
+    priv segment: str = "",
+    priv root: str = "",
+    priv optional: bool = false,
+    priv area: blood_recording.Region,
+    priv photo: bool,
+    priv companion: Option<str> = .None,
+    priv camera_width: u32 = 0,
+    priv camera_height: u32 = 0,
+    priv mic_device: str = "",
+    priv microphone: bool = false,
+    priv system_audio: bool = false,
+
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Selection {
+    source: str = "",
+    camera: bool = false, camera_width: u32 = 640, camera_height: u32 = 480,
+    microphone: bool = false, system_audio: bool = false, backend: str = "native", target: str = "area", time_ms: u64 = 0 }
+
+enum Input {
+    Filtered(str, blood_screen.Filter), Portal(blood_screen.Selection), Video(str, u64), Camera(str), Screen(str, bool), Ffmpeg(blood_ffmpeg_devices.Source),
+}
+
+@derive(std.Json, Copy)
+struct Saved { revision: u64, durable: bool, staged: bool }
+
+@derive(std.Json)
+struct Stored { version: u64, snapshot: beam_engine.Snapshot }
+
+@derive(std.Json, Copy)
+struct CaptureOutcome { ok: bool }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct MultiCapture {
+    file: str, bytes: u64, width: u32, height: u32, durable: bool,
+    camera: bool, microphone: bool, system_audio: bool,
+}
+
+struct MuxInputs { video: str, camera: str, system: str, mic: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct LibraryQuery { project_id: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct ProjectSource { document: str, source: Option<str> }
+
+@derive(std.Json)
+struct SavedStyle {
+    version: u32 = 1,
+    canvas: blood_editor_settings.Canvas = blood_editor_settings.Canvas {},
+    cursor: blood_editor_settings.Cursor = blood_editor_settings.Cursor {},
+    zoom: f64 = 2.0,
+    marks: Vec<blood_annotations.Mark> = [],
+}

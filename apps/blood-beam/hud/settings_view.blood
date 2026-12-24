@@ -1,0 +1,130 @@
+namespace beam_desktop
+
+fn preference_search(move change: ui.FieldChange) -> PreferenceAction { .Search(move change) }
+
+fn section_name(i: u64) -> str {
+    match i {
+        0 => "General", 1 => "Appearance", 2 => "Accessibility", 3 => "Keyboard Shortcuts",
+        4 => "Recording", _ => "Video editor",
+    }
+}
+
+fn section_keywords(i: u64) -> str {
+    match i {
+        0 => "always on top", 1 => "large toolbar icons", 2 => "reduce motion tooltips",
+        3 => "keyboard escape enter arrows", 4 => "frame rate fps video bitrate keyframe interval countdown real cursor desktop taskbar recorder bar visibility always on top",
+        _ => "cursor packs",
+    }
+}
+
+fn preference_sidebar(mut v: ui.View<PreferenceAction>, s: PreferencesPanel) {
+    let background = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x323235, 1.0)), radius: 0.0 })
+    let search = v.style(key_box(7.0,0x444447,0x212123))
+    v.col("sidebar", ui.Box { style: background, w: .Fixed(210.0), h: .Fill, gap: 4.0 }.with_pad_xy(12.0, 20.0)) { mut v =>
+        v.row("search", ui.Box { style: search, w: .Fill, h: .Fixed(34.0), align: .Center, gap: 5.0 }.with_pad_xy(9.0, 0.0)) { mut v =>
+            v.image("icon", ui.Size { w: 15.0, h: 15.0 }, s.icons[21])
+            v.text_field("query", "Search settings...", s.field, ui.FieldSpec { w: .Fill, h: .Fixed(30.0), style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x212123,1.0)),font: ui.Font.sized(13.0,s.fonts.regular), color: .Some(ui.Color.from_rgb(blood_ui.INK, 1.0)) }) }, preference_search)
+        }
+        let q = std.text.lower(s.field.value.trim())
+        let found = false
+        for i in 0u64..6 {
+            let name = section_name(i)
+            if q != "" && !std.text.lower(name).contains(q) && !section_keywords(i).contains(q) { continue }
+            if q == "" && (i == 0 || i == 4) {
+                v.spacer("gap-${i}", .Fixed(1.0), .Fixed(15.0))
+                blood_ui.label(mut v, "group-${i}", if i == 0 { "Application" } else { "Tools" }, blood_ui.MUTED, 12.0)
+            }
+            found = true
+            let active = i == s.tab
+            let style = v.style(ui.Style { radius: 10.0, transition: .Curve(ui.motion.SNAP.enter), bg: .Some(ui.Color.from_rgb(0x46464a, if active { 1.0 } else { 0.0 })),
+                hover_bg: .Some(ui.Color.from_rgb(0x33343a, 0.75)) })
+            v.row(name, ui.Box { style, w: .Fill, h: .Fixed(42.0), align: .Center, gap: 8.0 }.with_pad_xy(10.0, 0.0)) { mut v =>
+                v.on_click(.Show(i))
+                let icon = match i { 0 => 25u64, 1 => 23u64, 2 => 29u64, 3 => 30u64, 4 => 1u64, _ => 26u64 }
+                let color = match i { 0 => 0xa1a1a6u32, 1 | 3 => 0x8b82f3u32, 4 => 0xcf5a99u32, _ => 0x3373d1u32 }
+                v.row("badge",ui.Box { style: v.style(studio_surface(color,6.0)),w: .Fixed(26.0),h: .Fixed(26.0),align: .Center,justify: .Center }) { mut v =>
+                    v.image("icon",ui.Size { w: 15.0,h: 15.0 },s.icons[icon])
+                }
+                preference_label(mut v,"title",name,blood_ui.INK,14.0,s.fonts.semibold)
+            }
+        }
+        if !found { blood_ui.label(mut v, "none", "No matching settings", blood_ui.MUTED, 12.0) }
+    }
+}
+
+fn preference_row(mut v: ui.View<PreferenceAction>, key: str, name: str, value: str) {
+    let row = studio_surface(0x2b2b2e,12.0)
+    if key != "" { row.hover_bg = .Some(ui.Color.from_rgb(0x2d3035, 1.0)) }
+    let style = v.style(row)
+    v.row(name, ui.Box { style, w: .Fill, h: .Fixed(54.0), align: .Center }.with_pad_xy(16.0, 0.0)) { mut v =>
+        if key != "" { v.on_click(.Change(key.clone())) }
+        blood_ui.label(mut v, "name", name, blood_ui.INK, 13.0)
+        v.spacer("space", .Fill, .Fixed(1.0))
+        if value == "On" || value == "Off" {
+            let on = value == "On"
+            let rail = v.style(ui.Style { radius: 12.0, transition: .Curve(ui.motion.SNAP.enter), bg: .Some(ui.Color.from_rgb(if on { blood_ui.BRAND } else { 0x484853 }, 1.0)) })
+            let dot = v.style(ui.Style { radius: 10.0, transition: .Curve(ui.motion.SNAP.enter), bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)) })
+            v.row("toggle", ui.Box { style: rail, w: .Fixed(44.0), h: .Fixed(24.0), align: .Center }) { mut v =>
+                v.spacer("offset", .Fixed(if on { 22.0 } else { 2.0 }), .Fixed(1.0))
+                v.rect("thumb", ui.Box { style: dot, w: .Fixed(20.0), h: .Fixed(20.0) })
+            }
+        } else { blood_ui.label(mut v, "value", value, 0xe4e4e9, 14.0) }
+    }
+}
+
+fn switch_text(on: bool) -> str { if on { "On" } else { "Off" } }
+
+fn draw_preferences(s: PreferencesPanel, mut v: ui.View<PreferenceAction>) {
+    v.key(.Escape, ui.Mods {}, if s.menu != "" { .Menu("") } else if s.shortcuts.listening != "" || s.shortcuts.context != "" { .Binding(.Cancel) } else { .Close })
+    let panel = v.style(studio_surface(0x212123, 6.0))
+    let o = s.options
+    v.col("preferences", ui.Box { style: panel, w: .Fill, h: .Fill }) { mut v =>
+        v.row("titlebar",ui.Box { style: v.style(studio_surface(0x2b2b2e,0.0)),w: .Fill,h: .Fixed(38.0),align: .Center,gap: 8.0 }.with_pad_xy(16.0,0.0)) { mut v =>
+            v.image("icon",ui.Size { w: 16.0,h: 16.0 },s.icons[22])
+            blood_ui.label(mut v,"name","Preferences",0xf4f4f5,12.0)
+            v.spacer("gap",.Fill,.Fixed(1.0))
+            v.row("close",ui.Box { w: .Fixed(26.0),h: .Fixed(26.0),align: .Center,justify: .Center }) { mut v =>
+                v.on_click(.Close)
+                v.image("icon",ui.Size { w: 14.0,h: 14.0 },s.icons[12])
+            }
+        }
+        v.row("settings", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            preference_sidebar(mut v, s)
+            if s.tab == 3 { shortcut_settings(mut v,s); return }
+            if s.tab == 4 { recording_settings(mut v,s); return }
+            v.col("page", ui.Box { w: .Fill, h: .Fill, gap: 12.0 }.with_pad_xy(28.0,28.0)) { mut v =>
+                blood_ui.label(mut v,"heading",section_name(s.tab),0xf4f4f5,24.0)
+                let description = match s.tab {
+                    0 => "Manage Beam windows and desktop visibility.",
+                    1 => "Adjust the appearance of the capture controls.",
+                    2 => "Adjust motion and tooltips.",
+                    3 => "Navigate the capture controls from your keyboard.",
+                    4 => "Choose capture quality, countdown and cursor visibility.",
+                    _ => "Choose the cursor used in your recordings.",
+                }
+                blood_ui.label(mut v,"description",description,0xa1a1a6,13.0)
+                v.spacer("space",.Fixed(1.0),.Fixed(8.0))
+                match s.tab {
+                    0 => {
+                        preference_row(mut v, "alwaysOnTop", "Always on top", switch_text(o.always_on_top))
+                        if std.os.target() is .MacOs {
+                            preference_row(mut v, "hideTaskbar", "Hide Dock during display recording", switch_text(o.hide_taskbar))
+                            preference_row(mut v, "hideDesktopIcons", "Hide desktop icons during display recording", switch_text(o.hide_desktop_icons))
+                        }
+                    }
+                    1 => preference_row(mut v, "largeIcons", "Large toolbar icons", switch_text(o.large_icons)),
+                    2 => {
+                        preference_row(mut v, "reduceMotion", "Reduce motion", switch_text(o.reduce_motion))
+                        preference_row(mut v, "showTooltips", "Show tooltips", switch_text(o.show_tooltips))
+                    }
+                    _ => pointer_grid(mut v,s),
+                }
+            }
+        }
+    }
+}
+
+fn preference_label(mut v: ui.View<PreferenceAction>,key: str,text: str,color: u32,size: f32,face: u8) {
+    let style = v.style(ui.Style { color: .Some(ui.Color.from_rgb(color,1.0)),font: ui.Font.sized(size,face) })
+    v.text(key,text,style)
+}

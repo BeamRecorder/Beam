@@ -1,0 +1,4 @@
+{"id":"pause","command":"map-timestamps","nativeOrigin":48000,"nativeRate":48000,"sessionOriginNs":0,"ticks":[48000,49584,96000,240000,241920]}
+{"id":"wgc","command":"frame-cadence","fps":60,"ticks":[0,69444,138889,208333,277778,347222,416667,486111,555556]}
+{"id":"saturate","command":"map-timestamps","nativeOrigin":0,"nativeRate":1,"sessionOriginNs":10,"ticks":[12,18446744073709551615]}
+{"id":"backward","command":"map-timestamps","nativeOrigin":0,"nativeRate":1000,"sessionOriginNs":0,"ticks":[20,19]}

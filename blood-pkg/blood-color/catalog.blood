@@ -1,0 +1,83 @@
+namespace blood_color
+
+// Keep indices 0–3 stable for scripts created before the Vue presets were added.
+pub fn fill(index: u8) -> Fill {
+    if wallpaper(index) is .Some(name) {
+        return Fill { id: "/wallpapers/image/${name}", index, angle: 0, stops: [] }
+    }
+    match index {
+        4 => Fill { id: "color:#111827", index, angle: 90, stops: [Stop { position: 0.0, color: 0x111827 }] },
+        5 => Fill { id: "color:#ffffff", index, angle: 90, stops: [Stop { position: 0.0, color: 0xffffff }] },
+        6 => Fill { id: "color:#0f766e", index, angle: 90, stops: [Stop { position: 0.0, color: 0x0f766e }] },
+        7 => Fill { id: "color:#1d4ed8", index, angle: 90, stops: [Stop { position: 0.0, color: 0x1d4ed8 }] },
+        8 => Fill { id: "color:#7c3aed", index, angle: 90, stops: [Stop { position: 0.0, color: 0x7c3aed }] },
+        9 => Fill { id: "color:#be123c", index, angle: 90, stops: [Stop { position: 0.0, color: 0xbe123c }] },
+        10 => Fill { id: "gradient:violet", index, angle: 135, stops: [
+            Stop { position: 0.0, color: 0x4f46e5 },
+            Stop { position: 1.0, color: 0xec4899 },
+        ] },
+        11 => Fill { id: "gradient:fire", index, angle: 135, stops: [
+            Stop { position: 0.0, color: 0x000000 },
+            Stop { position: 0.2, color: 0xff4500 },
+            Stop { position: 0.5, color: 0xff8c00 },
+            Stop { position: 1.0, color: 0xffff00 },
+        ] },
+        12 => Fill { id: "gradient:ocean", index, angle: 120, stops: [
+            Stop { position: 0.0, color: 0x001219 },
+            Stop { position: 0.4, color: 0x005f73 },
+            Stop { position: 0.7, color: 0x0a9396 },
+            Stop { position: 1.0, color: 0x94d2bd },
+        ] },
+        13 => Fill { id: "gradient:sunset", index, angle: 135, stops: [
+            Stop { position: 0.0, color: 0x312244 },
+            Stop { position: 0.3, color: 0xd90429 },
+            Stop { position: 0.6, color: 0xf72585 },
+            Stop { position: 1.0, color: 0xffb703 },
+        ] },
+        14 => Fill { id: "gradient:neon", index, angle: 135, stops: [
+            Stop { position: 0.0, color: 0x7209b7 },
+            Stop { position: 0.5, color: 0xb5179e },
+            Stop { position: 1.0, color: 0x4cc9f0 },
+        ] },
+        15 => Fill { id: "gradient:forest", index, angle: 135, stops: [
+            Stop { position: 0.0, color: 0x004b23 },
+            Stop { position: 0.3, color: 0x007200 },
+            Stop { position: 0.6, color: 0x38b000 },
+            Stop { position: 1.0, color: 0xccff33 },
+        ] },
+        16 => Fill { id: "gradient:gold", index, angle: 135, stops: [
+            Stop { position: 0.0, color: 0x582f0e },
+            Stop { position: 0.4, color: 0x7f4f24 },
+            Stop { position: 0.7, color: 0xb08968 },
+            Stop { position: 1.0, color: 0xede0d4 },
+        ] },
+        17 => Fill { id: "gradient:ice", index, angle: 135, stops: [
+            Stop { position: 0.0, color: 0xcaf0f8 },
+            Stop { position: 0.5, color: 0xade8f4 },
+            Stop { position: 1.0, color: 0x0077b6 },
+        ] },
+        18 => Fill { id: "gradient:vaporwave", index, angle: 135, stops: [
+            Stop { position: 0.0, color: 0xff71ce },
+            Stop { position: 0.25, color: 0x01cdfe },
+            Stop { position: 0.5, color: 0x05ffa1 },
+            Stop { position: 0.75, color: 0xb967ff },
+            Stop { position: 1.0, color: 0xfffb96 },
+        ] },
+        19 => Fill { id: "gradient:aurora", index, angle: 135, stops: [
+            Stop { position: 0.0, color: 0x011627 },
+            Stop { position: 0.4, color: 0x2ec4b6 },
+            Stop { position: 0.7, color: 0xe71d36 },
+            Stop { position: 1.0, color: 0xff9f1c },
+        ] },
+        _ => {
+            let (a, b) = gradient(index)
+            Fill { id: "beam-${index}", index, angle: 90, stops: [Stop { position: 0.0, color: a }, Stop { position: 1.0, color: b }] }
+        }
+    }
+}
+
+pub fn catalog() -> Vec<Fill> {
+    let fills: Vec<Fill> = []
+    for i in 0u64..69 { fills.push(fill(i.to_u8())) }
+    move fills
+}

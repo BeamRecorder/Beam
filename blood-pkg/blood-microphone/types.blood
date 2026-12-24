@@ -1,0 +1,18 @@
+namespace blood_microphone
+
+@derive(std.Json)
+pub struct Device { pub id: str, pub label: str, pub backend: str }
+
+@derive(Copy)
+pub struct Gain {
+    priv current: f64 = 1.0,
+    priv target: f64 = 1.0,
+    priv remaining: u32 = 0,
+}
+
+// Reuse one analyser per microphone stream. No allocation after initialization.
+pub struct Analyser {
+    priv real: Vec<f64> = [], priv imag: Vec<f64> = [],
+    priv window: Vec<f64> = [], priv reversed: Vec<u64> = [],
+    priv cosine: Vec<f64> = [], priv sine: Vec<f64> = [], priv magnitude: Vec<f64> = [],
+}

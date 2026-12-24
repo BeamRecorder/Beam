@@ -1,0 +1,9 @@
+Package {
+    name: "blood_v4l2"
+    version: "0.1.0"
+    caps: []
+    deps: [Dep { name: "blood_webcam" }]
+    ffi: .Some { value: Ffi {
+        symbols: ["open", "close", "ioctl", "mmap", "munmap", "poll", "memcpy"]
+    } }
+}

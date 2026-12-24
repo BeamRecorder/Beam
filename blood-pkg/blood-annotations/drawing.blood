@@ -1,0 +1,75 @@
+namespace blood_annotations
+
+pub fn valid(m: Mark) -> bool {
+    if m.tool != 1 && m.tool != 2 && m.tool != 4 && m.tool != 5 && m.tool != 8 { return false }
+    if !(m.x >= 0.0 && m.x <= 640.0 && m.u >= 0.0 && m.u <= 640.0 &&
+        m.y >= 0.0 && m.y <= 360.0 && m.v >= 0.0 && m.v <= 360.0) { return false }
+    let dx = (m.u-m.x).abs()
+    let dy = (m.v-m.y).abs()
+    if m.tool == 1 || m.tool == 4 { return dx >= 4.0 && dy >= 4.0 }
+    dx+dy >= 1.0
+}
+
+pub fn crop(marks: Vec<Mark>) -> Option<Mark> {
+    let n = marks.len()
+    while n > 0 {
+        n -= 1
+        if marks[n].tool == 1 { return .Some(marks[n]) }
+    }
+    .None
+}
+
+pub fn lines(m: Mark) -> Vec<Line> {
+    if !valid(m) { return [] }
+    let color = if m.tool == 1 { 0xffffffu32 } else if m.tool == 8 { 0xffdd38u32 } else { 0xf34c24u32 }
+    let width = if m.tool == 1 { 1.5f32 } else if m.tool == 8 { 12.0f32 } else { 3.5f32 }
+    let x = m.x
+    let y = m.y
+    let u = m.u
+    let v = m.v
+    if m.tool == 1 || m.tool == 4 {
+        return [Line { x, y, u, v: y, width, color }, Line { x: u, y, u, v, width, color },
+            Line { x: u, y: v, u: x, v, width, color }, Line { x, y: v, u: x, v: y, width, color }]
+    }
+    let result: Vec<Line> = [Line { x, y, u, v, width, color }]
+    if m.tool == 2 {
+        let dx = u-x
+        let dy = v-y
+        let ratio = (16.0/(dx*dx+dy*dy).sqrt()).min(0.55)
+        for side in [-0.52f32, 0.52] {
+            result.push(Line { x: u-(dx+side*dy)*ratio, y: v-(dy-side*dx)*ratio, u, v, width, color })
+        }
+    }
+    move result
+}
+
+// Composite onto the 640 by 360 RGBA plane at the end of the host's PAM.
+pub fn paint(mut data: Vec<u8>, marks: Vec<Mark>) {
+    if data.len() < 640*360*4 { return }
+    let base = data.len()-640*360*4
+    for m in marks {
+        if m.tool == 1 { continue }
+        for line in lines(m) {
+            let dx = line.u-line.x
+            let dy = line.v-line.y
+            let n = dx.abs().max(dy.abs()).ceil().to_u64()+1
+            let r = line.width*0.5
+            for i in 0u64..(n+1) {
+                let x = line.x+dx*i.to_f32()/n.to_f32()
+                let y = line.y+dy*i.to_f32()/n.to_f32()
+                for row in (y-r).max(0.0).to_u64()..(y+r).ceil().min(360.0).to_u64() {
+                    for col in (x-r).max(0.0).to_u64()..(x+r).ceil().min(640.0).to_u64() {
+                        let a = col.to_f32()+0.5-x
+                        let b = row.to_f32()+0.5-y
+                        if a*a+b*b > r*r { continue }
+                        let p = base+(row*640+col)*4
+                        data[p] = (line.color>>16).to_u8()
+                        data[p+1] = ((line.color>>8)&255).to_u8()
+                        data[p+2] = (line.color&255).to_u8()
+                        data[p+3] = 255
+                    }
+                }
+            }
+        }
+    }
+}

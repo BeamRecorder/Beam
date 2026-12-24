@@ -1,0 +1,4 @@
+{"id":"open","command":"media-open"}
+{"version":1,"id":"adjust","method":"transaction","transaction":{"version":1,"documentId":"media","actorId":"editor","operationId":"adjust","expectedRevision":0,"commands":[{"type":"clip.overlay","payload":{"clipId":"clip-1"}},{"type":"track.zIndex","payload":{"trackId":"video-1","zIndex":2}}]}}
+{"version":1,"id":"query","method":"snapshot"}
+{"version":1,"id":"back","method":"undo","expectedRevision":1}

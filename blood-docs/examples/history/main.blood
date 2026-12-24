@@ -1,0 +1,29 @@
+namespace example
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let current: Vec<u64> = [0]
+    let history = blood_history.new<Vec<u64>>(50)
+    for n in 1u64..53u64 {
+        let draft = current.clone()
+        draft.push(n)
+        draft.push(n * 10)
+        let _ = blood_history.commit(mut history, mut current, move draft)
+    }
+    let saved = blood_history.snapshot(history, current)
+    let journal = blood_history.restore(current, move saved, 50)
+    let count = 0u64
+    loop {
+        let .Some(previous) = blood_history.undo(mut journal, current) else { break }
+        current = move previous
+        count += 1
+    }
+    let copy = current.clone()
+    let _ = blood_history.commit(mut journal, mut current, move copy)
+    let kept = blood_history.can_redo(journal)
+    let branch = current.clone()
+    branch.push(999)
+    let _ = blood_history.commit(mut journal, mut current, move branch)
+    let after = blood_history.can_redo(journal)
+    std.sys.Stdio.write_out("undo=${count} redoAfterDuplicate=${kept} redoAfterBranch=${after}\n")?
+    0
+}

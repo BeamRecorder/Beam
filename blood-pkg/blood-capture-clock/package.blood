@@ -1,0 +1,5 @@
+Package {
+    name: "blood_capture_clock"
+    version: "0.1.0"
+    caps: []
+}

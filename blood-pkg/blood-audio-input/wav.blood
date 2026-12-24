@@ -1,0 +1,101 @@
+namespace blood_audio_input
+
+// IEEE float WAV. One millisecond is exactly 48 stereo frames.
+priv fn header(size: u32) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.with_capacity(44)
+    b.push_str("RIFF")
+    b.push_u32_le(size + 36)
+    b.push_str("WAVEfmt ")
+    b.push_u32_le(16)
+    b.push_u16_le(3)
+    b.push_u16_le(2)
+    b.push_u32_le(48000)
+    b.push_u32_le(384000)
+    b.push_u16_le(8)
+    b.push_u16_le(32)
+    b.push_str("data")
+    b.push_u32_le(size)
+    move b
+}
+
+priv fn pump(handle: u64, fd: std.os.Fd, size: u32, system: bool, control: blood_capture_clock.Control) -> bool
+    needs { Inputs, std.sys.Fs } fails { std.sys.IoError } {
+    let prefix = header(size)
+    std.sys.Fs.write_all(fd, prefix.view_of())?
+    let limit = size.to_u64()
+    let written = 0u64
+    let gain = blood_microphone.gain(blood_capture_clock.muted(control))
+    let bytes = Vec.zeroed_u8(1920)
+    while written < limit {
+        if blood_capture_clock.cancelled(control) { return false }
+        if blood_capture_clock.stopping(control) {
+            let duration = blood_capture_clock.duration_ns(control)
+            if duration > 10800000000000 { break }
+            let target = duration * 48000 / 1000000000 * 8
+            if target > written + 19200 { return false }
+            if target < limit { limit = target }
+            if written >= limit { break }
+        }
+        let remaining = limit - written
+        let paused = blood_capture_clock.paused(control)
+        let n = if remaining < 1920 { remaining } else { 1920u64 }
+        let block = bytes.slice_mut(0, n)
+        if Inputs.read(handle, mut block) != 0 { return false }
+        if paused || blood_capture_clock.paused(control) { continue }
+        if !system && !blood_microphone.apply(mut gain, blood_capture_clock.muted(control), mut block) { return false }
+        blood_capture_clock.meter(control, system, peak(block))
+        std.sys.Fs.write_all(fd, bytes.view_of()[0..n])?
+        written += n
+    }
+    if written == 0 || limit == 0 { return false }
+    if written > limit {
+        std.sys.Fs.truncate(fd, limit + 44)?
+        written = limit
+    }
+    if written != size.to_u64() {
+        let corrected = header(written.to_u32())
+        if std.sys.Fs.write_at(fd, 0, corrected.view_of())? != 44 { return false }
+    }
+    true
+}
+
+pub fn record(path: str, system: bool, duration_ms: u32, device: str) -> bool
+    needs { Inputs, std.sys.Fs } fails { std.sys.IoError } {
+    let control = blood_capture_clock.new(1)
+    defer blood_capture_clock.close(move control)
+    control.start.count_down()
+    record_synced(path, system, duration_ms, device, control)?
+}
+
+pub fn record_synced(path: str, system: bool, duration_ms: u32, device: str, control: blood_capture_clock.Control) -> bool
+    needs { Inputs, std.sys.Fs } fails { std.sys.IoError } {
+    if duration_ms == 0 || duration_ms > 10800000 { return false }
+    let handle = Inputs.open(if system { 1u32 } else { 0u32 }, device)
+    if handle == 0 { control.ready.count_down(); return false }
+    defer { Inputs.close(handle) }
+    control.ready.count_down()
+    let scratch = Vec.zeroed_u8(1920)
+    while !control.start.try_wait() {
+        if blood_capture_clock.cancelled(control) { return false }
+        let block = scratch.slice_mut(0, 1920)
+        if Inputs.read(handle, mut block) != 0 { return false }
+    }
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), .CreateNew, 384u32)?
+    let complete = try { pump(handle, fd, duration_ms * 384, system, control)? } catch {
+        e => { std.sys.Fs.close(move fd)?; std.sys.Fs.remove(path)?; fail e }
+    }
+    std.sys.Fs.close(move fd)?
+    if !complete { std.sys.Fs.remove(path)? }
+    complete
+}
+
+pub fn peak(data: [u8]) -> f32 {
+    let highest = 0.0f32
+    let i = 0u64
+    while i + 4 <= data.len {
+        let v = std.f32.from_bits(std.bytes.load_u32_le(data, i))
+        if v.is_finite() && v.abs() > highest { highest = v.abs() }
+        i += 4
+    }
+    highest.min(1.0f32)
+}

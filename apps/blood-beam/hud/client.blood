@@ -1,0 +1,114 @@
+namespace beam_desktop
+
+// One in-flight JSON line. No device handle crosses the process boundary.
+fn exchange(mut child: std.sys.PipeChild, line: str) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    child.write_all(std.bytes.of_str("${line}\n"))?
+    let bytes = std.bytes.Bytes.new()
+    loop {
+        if child.read_within(mut bytes, 150000000000)? == 0 || bytes.len() > 4194304 {
+            fail std.sys.io(.Invalid, "capture response")
+        }
+        let data = bytes.view_of()
+        if data[data.len-1] == 10 {
+            return try { std.text.from_utf8_slice(data)? } catch { std.Malformed { .. } => fail std.sys.io(.Invalid, "UTF-8") }
+        }
+    }
+}
+
+fn hud_request(command: str) -> str {
+    std.json.encode(beam_engine.Request { id: "hud", command: command.clone() })
+}
+
+fn refresh_sources(mut h: Hud, mut child: std.sys.PipeChild) needs { std.sys.Process } fails { std.sys.IoError } {
+    let want = if h.target == "window" { "window" } else { "display" }
+    let previous = if h.index < h.sources.len() && h.sources[h.index].kind == want { h.sources[h.index].id.clone() } else { "" }
+    h.sources = []
+    h.index = 0
+    let response = exchange(mut child, hud_request("discover"))?
+    let items = try { std.json.decode<beam_engine.Success<HudCatalog>>(response)?.result.sources }
+        catch { std.json.Bad { .. } => { h.notice = "Check screen access"; return } }
+    h.sources = move items
+    h.index = h.sources.len()
+    for i in 0u64..h.sources.len() {
+        let item = h.sources[i]
+        if item.kind == want && (item.id == previous || (previous == "" && want == "display")) { h.index = i; return }
+    }
+    h.notice = "Choose a source"
+}
+
+fn accepted(mut h: Hud, response: str) -> bool {
+    let reply = try { std.json.decode<HudReply>(response)? } catch {
+        std.json.Bad { .. } => { h.notice = "Invalid capture response"; return false }
+    }
+    if reply.ok { return true }
+    h.notice = if reply.error is .Some(e) { e.code.clone() } else { "Capture failed" }
+    false
+}
+
+fn start_hud(mut h: Hud, mut child: std.sys.PipeChild)
+    needs { std.sys.Process, std.sys.Random, std.sys.Clock } fails { std.sys.IoError } {
+    if h.index >= h.sources.len() { h.notice = "Choose a source first"; return }
+    let source = h.sources[h.index].id.clone()
+    let crop: Option<Fraction> = if h.target == "area" { .Some(h.crop) } else { .None }
+    if !h.video {
+        let line = std.json.encode(HudPhoto { copy: h.quick, source: move source, crop, cursor: h.cursor })
+        let reply = exchange(mut child,line)?
+        if accepted(mut h,reply) {
+            h.notice = "Screenshot saved"
+            if h.quick {
+                let copied = try { std.json.decode<beam_engine.Success<SnipCopy>>(reply)?.result.copied }
+                    catch { std.json.Bad { .. } => false }
+                h.notice = if copied { "Screenshot copied" } else { "Saved · copy unavailable" }
+                close_snip(mut h)
+            }
+        }
+        return
+    }
+    let id = try { std.Uuid.v7()?.text() } catch { std.os.Errno { .. } => fail std.sys.io(.Invalid, "project") }
+    let separate = source.starts_with("x11:") && h.options.separate_cursor
+    let instant = h.quick || h.instant
+    let config = HudConfig {
+        teleprompter: if h.prompt_enabled { .Some(h.prompt.document.clone()) } else { .None },
+        instant,
+        hide_taskbar: source.starts_with("sck:display:") && h.options.hide_taskbar,
+        hide_desktop_icons: source.starts_with("sck:display:") && h.options.hide_desktop_icons,
+        camera_id: if h.camera && h.camera_id != "" { .Some(h.camera_id.clone()) } else { .None },
+        microphone_id: if h.mic && h.mic_id != "" { .Some(h.mic_id.clone()) } else { .None },
+        project_id: move id, microphone: h.mic, camera: h.camera, crop,
+        screen: HudScreen { mode: if source.starts_with("portal:") { "portal" } else { "source" },
+            kind: if h.target == "window" { "window" } else { "monitor" }, source_id: move source },
+        recording: HudRecording { output_root: if instant { h.instant_root.clone() } else { h.root.clone() }, target_fps: h.options.target_fps,
+            video_bitrate_bps: h.options.video_bitrate_bps, keyframe_interval_seconds: h.options.keyframe_interval_seconds },
+        cursor: HudMode { mode: if h.cursor { "embedded" } else if separate { "separate" } else { "disabled" } },
+        system_audio: if h.system { .Some(HudMode { mode: "default-output" }) } else { .None },
+    }
+    if !accepted(mut h, exchange(mut child, std.json.encode(HudPrepare { config: move config }))?) { return }
+    h.active = accepted(mut h, exchange(mut child, hud_request("start"))?)
+    h.since = std.sys.Clock.now()
+    h.elapsed = 0
+    h.seconds = 0
+    h.paused = false
+    h.muted = false
+}
+
+fn live_command(mut h: Hud, mut child: std.sys.PipeChild, name: str) needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    let at = std.sys.Clock.now()
+    let command = if name == "mute" { if h.muted { "microphone-unmute" } else { "microphone-mute" } } else { name.clone() }
+    let reply = exchange(mut child, hud_request(command))?
+    if !accepted(mut h, reply) {
+        if name != "mute" { h.active = false }
+        return
+    }
+    match name {
+        "mute" => h.muted = !h.muted,
+        "pause" => { h.elapsed += at - h.since; h.paused = true }
+        "resume" => { h.since = std.sys.Clock.now(); h.paused = false }
+        "stop" => {
+            h.active = false
+            let stable = try { std.json.decode<beam_engine.Success<SavedCapture>>(reply)?.result.durable }
+                catch { std.json.Bad { .. } => false }
+            h.notice = if stable { "Recording saved" } else { "Saved · disk sync unconfirmed" }
+        }
+        _ => ()
+    }
+}

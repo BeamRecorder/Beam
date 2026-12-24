@@ -1,0 +1,65 @@
+namespace beam_host
+
+fn resolve_target(host: Host, id: str, mut area: blood_recording.Region) -> Option<Input> needs { blood_screen.Screens } {
+    let display = granted_display(host)?
+    let targets = blood_screen.Screens.list(display)?
+    for target in targets {
+        if target.id != id { continue }
+        let window = is_window(id)
+        if id.starts_with("portal:") { return .Some(.Screen("portal", window)) }
+        let b = target.bounds
+        if area.x.to_u64() + area.width.to_u64() > b.width.to_u64() ||
+            area.y.to_u64() + area.height.to_u64() > b.height.to_u64() { return .None }
+        if id.starts_with("x11:window:") {
+            let xid = try { std.text.strip_prefix(id, "x11:window:")? } catch { std.NotFound {} => return .None }
+            return .Some(.Screen("${display}:${xid}", true))
+        }
+        if id.starts_with("x11:monitor:") {
+            if b.x < 0 || b.y < 0 || b.x > 32767 || b.y > 32767 { return .None }
+            area.x += b.x.to_u32()
+            area.y += b.y.to_u32()
+            return .Some(.Screen(display.clone(), false))
+        }
+        return .Some(.Screen(id.clone(), window))
+    }
+    .None
+}
+
+fn preview(host: Host, id: str, line: [u8]) -> str
+    needs { blood_video_reader.Native, std.sys.Clock, blood_screen.Screens, blood_camera_input.Cameras, std.sys.Process, std.sys.Fs }
+    fails { std.sys.IoError } {
+    let req = try { std.json.decode_bytes<PreviewRequest>(line)? } catch {
+        std.json.Bad { .. } => return beam_engine.failure(id, "invalid-configuration", "Invalid preview request")
+    }
+    if req.max_width == 0 || req.max_width > 640 || req.max_height == 0 || req.max_height > 360 {
+        return beam_engine.failure(id, "invalid-configuration", "Maximum preview size is 640 by 360")
+    }
+    let .Some(display) = granted_display(host) else { return beam_engine.failure(id, "permission-denied", "Discovery disabled") }
+    let .Some(targets) = blood_screen.Screens.list(display) else { return beam_engine.failure(id, "capture-error", "Cannot enumerate screens") }
+    for target in targets {
+        if target.id != req.source { continue }
+        if target.id.starts_with("portal:") { return beam_engine.failure(id, "unsupported-operation", "Select a source in the portal") }
+        let area = blood_recording.Region { width: target.bounds.width, height: target.bounds.height, cursor: false }
+        let .Some(source) = resolve_target(host, target.id, mut area) else { break }
+        let folder = blood_storage.begin(std.path.join(host.temp, "beam-thumb"))?
+        defer { let _ = blood_storage.discard(folder) }
+        let png = std.path.join(folder, "frame.png")
+        let jpeg = std.path.join(folder, "frame.jpg")
+        let control = blood_capture_clock.new(1)
+        defer blood_capture_clock.close(move control)
+        let reply = grab(id, source, png, area, true, control)?
+        let ok = try { std.json.decode<CaptureOutcome>(reply)?.ok } catch { std.json.Bad { .. } => false }
+        if !ok { return move reply }
+        let w = if req.max_width < area.width { req.max_width } else { area.width }
+        let h = if req.max_height < area.height { req.max_height } else { area.height }
+        let filter = "scale=${w}:${h}:force_original_aspect_ratio=decrease"
+        if run("ffmpeg", ["-nostdin", "-loglevel", "error", "-n", "-i", png.clone(), "-vf", filter.clone(),
+            "-frames:v", "1", "-threads", "1", "-q:v", "5", "-update", "1", jpeg.clone()], 10).is_none() {
+            return beam_engine.failure(id, "capture-error", "Cannot encode preview")
+        }
+        let data = blood_storage.read(jpeg, 786408)?
+        let image = std.enc.base64_str(data.view_of(), .Standard)
+        return beam_engine.success(id, Thumbnail { source_id: target.id.clone(), thumbnail: "data:image/jpeg;base64,${image}" })
+    }
+    beam_engine.failure(id, "source-not-found", "Unknown screen source")
+}

@@ -1,0 +1,36 @@
+namespace beam_desktop
+
+fn key_label(key: str) -> str {
+    let mac = std.os.target() is .MacOs
+    match std.text.lower(key) {
+        "commandorcontrol" | "cmdorctrl" | "mod" => if mac { "⌘" } else { "Ctrl" },
+        "command" | "cmd" | "meta" | "super" => "⌘",
+        "control" | "ctrl" => if mac { "⌃" } else { "Ctrl" },
+        "alt" | "option" => if mac { "⌥" } else { "Alt" },
+        "shift" => if mac { "⇧" } else { "Shift" },
+        "left" | "arrowleft" => "←", "right" | "arrowright" => "→",
+        "up" | "arrowup" => "↑", "down" | "arrowdown" => "↓",
+        "enter" | "return" => "↵", "escape" | "esc" => "Esc", "backspace" => "⌫",
+        "plus" => "+", _ => key.clone(),
+    }
+}
+
+fn shortcut_chips<Msg>(mut v: ui.View<Msg>,keys: str,face: u8,size: f32) {
+    let small = size <= 10.0
+    let height = if small { 18.0f32 } else { 24.0f32 }
+    let font = ui.Font.sized(size,face)
+    let ink = v.style(ui.Style { font,color: .Some(ui.Color.from_rgb(0xf4f4f5,1.0)) })
+    let plus = v.style(ui.Style { font: ui.Font.sized(10.0,face),color: .Some(ui.Color.from_rgb(0x818188,1.0)) })
+    let chip = v.style(key_box(4.0,0x555558,0x2b2b2e))
+    let i = 0u64
+    for part in std.text.split(keys,"+") {
+        if part == "" { continue }
+        if i > 0 { v.text("plus-${i}","+",plus) }
+        let name = key_label(part)
+        let width = (v.measure_text(name,font)+if small { 10.0 } else { 14.0 }).round().max(height)
+        v.row("key-${i}",ui.Box { style: chip,w: .Fixed(width),h: .Fixed(height),align: .Center,justify: .Center }) { mut v =>
+            v.text("name",name,ink)
+        }
+        i += 1
+    }
+}

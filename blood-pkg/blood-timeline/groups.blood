@@ -1,0 +1,64 @@
+namespace blood_timeline
+
+pub fn linked(a: Clip, b: Clip) -> bool {
+    a.id == b.id || (a.group_id != "" && a.group_id == b.group_id)
+}
+
+// Validate the whole group before moving anything. The anchor may be later
+// than its audio partner. Clamping individual starts would destroy sync.
+pub fn move_group(mut clips: Vec<Clip>, id: str, start_ms: f64) -> Option<str> {
+    if !start_ms.is_finite() { return .Some("Invalid timeline position") }
+    let .Some(index) = at(clips, id) else { return .Some("Unknown clip") }
+    let anchor = clips[index].clone()
+    let first = anchor.timeline_start_ms
+    for clip in clips {
+        if linked(anchor, clip) {
+            if clip.locked { return .Some("Group contains a locked clip") }
+            first = first.min(clip.timeline_start_ms)
+        }
+    }
+    let delta = ((start_ms + 0.5).floor() - anchor.timeline_start_ms).max(-first)
+    for clip in clips {
+        if !linked(anchor, clip) { continue }
+        if end_ms(clip) + delta > 86400000.0 { return .Some("Move beyond timeline limit") }
+        for other in clips {
+            if other.track_id != clip.track_id || linked(anchor, other) { continue }
+            let start = clip.timeline_start_ms
+            let stop = end_ms(clip)
+            let overlap = start + delta < end_ms(other) && stop + delta > other.timeline_start_ms
+            let crosses = (stop <= other.timeline_start_ms && stop + delta > other.timeline_start_ms) ||
+                (start >= end_ms(other) && start + delta < end_ms(other))
+            if overlap || (clip.kind == "video" && crosses) { return .Some("Move blocked by another clip") }
+        }
+    }
+    for i in 0u64..clips.len() {
+        if linked(anchor, clips[i]) { clips[i].timeline_start_ms += delta }
+    }
+    .None
+}
+
+// Visibility and mute belong to one lane. Locks protect linked media too.
+pub fn set_track(mut clips: Vec<Clip>, track: str, change: TrackChange) -> Option<str> {
+    let (lock, value) = match change { .Lock(v) => (true, v), .Enable(v) => (false, v) }
+    let found = false
+    for clip in clips {
+        if clip.track_id != track { continue }
+        found = true
+        if !lock && clip.locked && clip.enabled != value { return .Some("Track contains a locked clip") }
+    }
+    if !found { return .Some("Unknown track") }
+    for i in 0u64..clips.len() {
+        if !lock {
+            if clips[i].track_id == track { clips[i].enabled = value }
+            continue
+        }
+        let included = clips[i].track_id == track
+        if !included && clips[i].group_id != "" {
+            for member in clips {
+                if member.track_id == track && linked(member, clips[i]) { included = true; break }
+            }
+        }
+        if included { clips[i].locked = value }
+    }
+    .None
+}

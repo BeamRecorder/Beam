@@ -1,0 +1,40 @@
+namespace blood_library
+
+// Flat PNGs produced by the original Blood HUD have a monotonic timestamp
+// in their name. Keep the path returned by screen-snapshot valid.
+pub fn screenshot(base: str, name: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let stamp = try {
+        std.text.parse_u64(std.text.strip_suffix(std.text.strip_prefix(name, "Beam-")?, ".png")?)?
+    } catch { std.Malformed {} | std.Overflow {} | std.NotFound {} => return }
+    if name != "Beam-${stamp}.png" || !directory(base) { return }
+    let source = std.path.join(base, name)
+    let info = std.sys.Fs.lstat(source)?
+    if info.kind != .File || info.modified.ns < 0 { fail std.sys.io(.Invalid, source) }
+    let ms = info.modified.ns.to_u64()/1000000
+    let id = std.Uuid.v7_from(ms, stamp >> 62, stamp & 0x3fffffffffffffff).text()
+    let path = std.path.join(base, id)
+    let doc = std.path.join(path, "screenshot.json")
+    if directory(path) && std.sys.Fs.exists(doc)? { return }
+    let fd = std.sys.Fs.open(source, .ReadNonBlockNoFollow)?
+    let header = std.bytes.Bytes.new()
+    let n = try { std.sys.Fs.read_at(fd, 0, 24, mut header)? } catch {
+        e => { std.sys.Fs.close(move fd)?; fail e }
+    }
+    std.sys.Fs.close(move fd)?
+    let data = header.view_of()
+    if n != 24 || std.bytes.load_u32_be(data, 0) != 0x89504e47 || std.bytes.load_u32_be(data, 4) != 0x0d0a1a0a ||
+        std.bytes.load_u32_be(data, 8) != 13 || std.bytes.load_u32_be(data, 12) != 0x49484452 { fail std.sys.io(.Invalid, source) }
+    let width = std.bytes.load_u32_be(data, 16)
+    let height = std.bytes.load_u32_be(data, 20)
+    if width == 0 || height == 0 || width > 16384 || height > 16384 || width*height > 67108864 { fail std.sys.io(.Invalid, source) }
+    let utc = std.time.format_rfc3339(info.modified)
+    let meta = Screenshot { id: id.clone(), name: "Screenshot ${utc}", width, height, created_at: utc.clone(), updated_at: utc.clone() }
+    let folder = make(base, id)?
+    alias(source, std.path.join(folder, "source.png"))?
+    let staging = blood_storage.begin(doc)?
+    defer { let _ = blood_storage.discard(staging) }
+    let file = std.path.join(staging, "screenshot.json")
+    let _ = blood_storage.save(file, std.json.encode(meta))?
+    let _ = blood_storage.publish(file, doc)?
+    project(folder, "screenshot")?
+}

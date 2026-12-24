@@ -1,0 +1,12 @@
+namespace blood_clipboard
+
+pub extern service Native {
+    priv fn publish(bytes: [u8]) -> i32 = "blood_clipboard_png";
+}
+
+pub fn copy_png(bytes: [u8]) -> bool needs { Native } {
+    if bytes.len < 33 || bytes.len > 268435456 { return false }
+    if std.bytes.load_u32_be(bytes,0) != 0x89504e47 || std.bytes.load_u32_be(bytes,4) != 0x0d0a1a0a ||
+        std.bytes.load_u32_be(bytes,12) != 0x49484452 { return false }
+    Native.publish(bytes) == 1
+}

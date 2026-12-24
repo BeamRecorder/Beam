@@ -1,7 +1,7 @@
 namespace beam_host
 
-fn grab(id: str, display: u32, output: str, area: blood_x11.Region, photo: bool) -> str
-    needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+fn grab(id: str, source: Input, output: str, area: blood_recording.Region, photo: bool, control: blood_capture_clock.Control) -> str
+    needs { blood_video_reader.Native, std.sys.Clock, blood_screen.Screens, blood_camera_input.Cameras, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let suffix = if photo { ".png" } else { ".mp4" }
     if !output.ends_with(suffix) || output.starts_with("-") || output.contains("%") {
         return beam_engine.failure(id, "invalid-configuration", "Choose a local ${suffix} destination")
@@ -12,11 +12,34 @@ fn grab(id: str, display: u32, output: str, area: blood_x11.Region, photo: bool)
     let folder = blood_storage.begin(output)?
     defer { let _ = blood_storage.discard(folder) }
     let staged = std.path.join(folder, "capture${suffix}")
-    let .Some(args) = blood_x11.arguments(display, area, photo, staged) else {
-        return beam_engine.failure(id, "invalid-configuration", "Invalid area or capture duration")
-    }
-    if run("ffmpeg", move args, 90).is_none() {
-        return beam_engine.failure(id, "capture-error", "X11 capture failed or timed out")
+    try {
+        match source {
+            .Filtered(device, filter) => blood_screen.Screens.record_filtered(device, area, filter, staged, control)?,
+            .Portal(selection) => blood_screen.Screens.segment(selection, area, photo, staged, control)?,
+            .Video(path, time) => provide { Still(path, area, time) } {
+                blood_recording.encode(area, true, staged)?
+            }
+            .Camera(device) => blood_camera_input.Cameras.record(device, area, photo, staged, control)?,
+            .Screen(device, window) => blood_screen.Screens.record(device, area, window, photo, staged, control)?,
+            .Ffmpeg(device) => {
+                let .Some(args) = blood_ffmpeg_devices.arguments(device, area, photo, staged) else {
+                    return beam_engine.failure(id, "invalid-configuration", "Invalid capture parameters")
+                }
+                if run("ffmpeg", move args, 90).is_none() {
+                    return beam_engine.failure(id, "capture-error", "Video capture failed or timed out")
+                }
+            }
+        }
+    } catch {
+        std.sys.IoError { .. } => return beam_engine.failure(id, "encoder-error", "Cannot encode frames"),
+        blood_webcam.CaptureError.Unavailable => return beam_engine.failure(id, "device-unavailable", "Source unavailable"),
+        blood_webcam.CaptureError.Denied => return beam_engine.failure(id, "permission-denied", "Access refused"),
+        blood_webcam.CaptureError.Busy => return beam_engine.failure(id, "device-busy", "Source in use"),
+        blood_webcam.CaptureError.Unsupported => return beam_engine.failure(id, "unsupported-mode", "Unsupported source or format"),
+        blood_webcam.CaptureError.Timeout => return beam_engine.failure(id, "capture-timeout", "No frame received in time"),
+        blood_webcam.CaptureError.Lost => return beam_engine.failure(id, "device-lost", "Stream interrupted"),
+        blood_webcam.CaptureError.InvalidFrame => return beam_engine.failure(id, "invalid-frame", "Frame layout rejected"),
+        blood_webcam.CaptureError.Cancelled => return beam_engine.failure(id, "cancelled", "Source selection cancelled"),
     }
     let stat = std.sys.Fs.stat(staged)?
     if stat.len == 0 { return beam_engine.failure(id, "capture-error", "Empty capture") }
@@ -33,29 +56,100 @@ fn grab(id: str, display: u32, output: str, area: blood_x11.Region, photo: bool)
             return beam_engine.failure(id, "capture-error", "Unreadable capture")
         }
         if media.width != area.width || media.height != area.height ||
-            (media.duration_ms - area.duration_ms.to_f64()).abs() > 150.0 {
+            (!blood_capture_clock.stopping(control) && (media.duration_ms - area.duration_ms.to_f64()).abs() > 150.0) {
             return beam_engine.failure(id, "capture-error", "Unexpected capture dimensions or duration")
         }
     }
-    blood_storage.publish(staged, output)?
-    beam_engine.success(id, Grabbed {
+    if blood_capture_clock.cancelled(control) { return beam_engine.failure(id, "cancelled", "Capture discarded") }
+    let durable = blood_storage.publish(staged, output)?
+    beam_engine.success(id, Grabbed { durable,
         file: output.clone(), bytes: stat.len, width: area.width, height: area.height,
     })
 }
 
-fn capture(host: Host, id: str, line: [u8], photo: bool) -> str needs { std.sys.Process, std.sys.Fs } {
-    let .Some(number) = host.display else {
-        return beam_engine.failure(id, "permission-denied", "Set BEAM_X11_NUMBER to grant an X11 display")
+pub fn prepare_capture(host: Host, id: str, line: [u8], command: str) -> std.Result<Job, str> needs { blood_screen.Screens } {
+    let photo = command == "video-frame" || command.ends_with("-screenshot")
+    let .Some(output) = host.output else { return .Err(beam_engine.failure(id, "missing-output", "Set BEAM_OUTPUT")) }
+    let area = try { std.json.decode_bytes<blood_recording.Region>(line)? } catch {
+        std.json.Bad { .. } => return .Err(beam_engine.failure(id, "invalid-configuration", "Invalid capture parameters"))
     }
-    let display = try { std.num.parse_u32(number)? } catch {
-        std.Malformed { .. } => return beam_engine.failure(id, "invalid-configuration", "Expected numeric X11 display"),
-        std.Overflow { .. } => return beam_engine.failure(id, "invalid-configuration", "X11 display number too large")
+    let choice = try { std.json.decode_bytes<Selection>(line)? } catch {
+        std.json.Bad { .. } => return .Err(beam_engine.failure(id, "invalid-configuration", "Invalid backend"))
     }
-    let .Some(output) = host.output else { return beam_engine.failure(id, "missing-output", "Set BEAM_OUTPUT") }
-    let area = try { std.json.decode_bytes<blood_x11.Region>(line)? } catch {
-        std.json.Bad { .. } => return beam_engine.invalid_line()
+    if choice.backend != "native" && choice.backend != "ffmpeg" {
+        return .Err(beam_engine.failure(id, "invalid-configuration", "Expected native or ffmpeg"))
     }
-    try { grab(id, display, output, area, photo)? } catch {
-        std.sys.IoError { .. } => beam_engine.failure(id, "storage-error", "Unable to stage or publish capture")
+    if area.duration_ms > 60000 || area.fps != 30 || !blood_recording.valid(area, photo, output) || !output.ends_with(if photo { ".png" } else { ".mp4" }) ||
+        (choice.target != "area" && choice.target != "screen" && choice.target != "window") ||
+        (choice.target == "screen" && (area.x != 0 || area.y != 0)) ||
+        (command.starts_with("camera-") && (area.x != 0 || area.y != 0 || choice.target == "window")) {
+        return .Err(beam_engine.failure(id, "invalid-configuration", "Invalid capture target or dimensions"))
     }
+    if choice.camera {
+        if host.camera.is_none() || photo || !command.starts_with("screen-record") || choice.backend != "native" ||
+            choice.camera_width == 0 || choice.camera_height == 0 || choice.camera_width > 8192 || choice.camera_height > 8192 ||
+            choice.camera_width % 2 != 0 || choice.camera_height % 2 != 0 {
+            return .Err(beam_engine.failure(id, "invalid-configuration", "Expected a granted camera and native screen recording"))
+        }
+    }
+    if choice.microphone || choice.system_audio {
+        if photo || choice.backend != "native" || command.starts_with("x11-") {
+            return .Err(beam_engine.failure(id, "invalid-configuration", "Audio requires native recording"))
+        }
+        if (choice.microphone && host.mic_output.is_none()) || (choice.system_audio && host.system_output.is_none()) {
+            return .Err(beam_engine.failure(id, "permission-denied", "Grant each requested native audio input"))
+        }
+    }
+    if command == "video-frame" {
+        if area.x != 0 || area.y != 0 || choice.target != "area" || choice.backend != "native" ||
+            choice.time_ms > 86400000 || area.width.to_u64() * area.height.to_u64() > 33554432 {
+            return .Err(beam_engine.failure(id, "invalid-configuration", "Invalid frame request"))
+        }
+        let .Some(input) = host.input else { return .Err(beam_engine.failure(id, "missing-input", "Set BEAM_INPUT")) }
+        return .Ok(Job { id: id.clone(), source: .Video(input.clone(), choice.time_ms * 1000),
+            area, photo, output: output.clone() })
+    }
+    let selected = if choice.source == "" { select_input(host, command, choice) } else {
+        if !command.starts_with("screen-") || choice.backend != "native" || (choice.target == "window") != is_window(choice.source) {
+            return .Err(beam_engine.failure(id, "invalid-configuration", "Source and target must match"))
+        }
+        resolve_target(host, choice.source, mut area)
+    }
+    let .Some(source) = selected else {
+        return .Err(beam_engine.failure(id, "permission-denied", "Grant the requested source and backend in the host"))
+    }
+    .Ok(Job { id: id.clone(), source: move source, area, photo,
+        companion: if choice.camera { host.camera.clone() } else { .None },
+        camera_width: choice.camera_width, camera_height: choice.camera_height,
+        mic_device: host.mic_device.clone(), microphone: choice.microphone, system_audio: choice.system_audio, output: output.clone() })
+}
+
+pub fn run_capture(job: Job, control: blood_capture_clock.Control) -> str needs { blood_audio_input.Inputs, std.tasks.Tasks, blood_video_reader.Native, std.sys.Clock, blood_screen.Screens, blood_camera_input.Cameras, std.sys.Process, std.sys.Fs } {
+    try {
+        if job.companion.is_some() || job.microphone || job.system_audio { return multitrack(job, control)? }
+        grab(job.id, job.source, job.output, job.area, job.photo, control)?
+    } catch {
+        std.sys.IoError { kind, .. } => storage_failure(job.id, kind)
+    }
+}
+
+fn capture(host: Host, id: str, line: [u8], command: str) -> str needs { blood_audio_input.Inputs, std.tasks.Tasks, blood_video_reader.Native, std.sys.Clock, blood_screen.Screens, blood_camera_input.Cameras, std.sys.Process, std.sys.Fs } {
+    match prepare_capture(host, id, line, command) {
+        .Ok(job) => {
+            let control = controls(job)
+            defer blood_capture_clock.close(move control)
+            run_capture(job, control)
+        }
+        .Err(reason) => reason.clone(),
+    }
+}
+
+pub fn controls(job: Job) -> blood_capture_clock.Control {
+    let tracks = if job.system_audio && job.microphone { 2u64 }
+        else if job.microphone || job.system_audio { 1u64 } else { 0u64 }
+    blood_capture_clock.new(tracks + if job.companion.is_some() { 2u64 } else { 1u64 })
+}
+
+pub fn interactive(job: Job) -> bool {
+    match job.source { .Screen(_, _) | .Camera(_) => !job.photo, _ => false }
 }

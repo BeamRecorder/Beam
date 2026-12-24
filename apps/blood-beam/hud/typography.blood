@@ -1,0 +1,15 @@
+namespace beam_desktop
+
+fn hud_fonts(mut w: ui.Window, root: str) -> HudFonts needs { ui.WindowHost } {
+    let path = std.path.join(root,"apps/blood-beam/fonts")
+    let faces = HudFonts {}
+    if w.font(16u8,std.path.join(path,"HankenGrotesk-Regular.ttf"),0u8) { faces.regular = 16u8 }
+    if w.font(17u8,std.path.join(path,"HankenGrotesk-SemiBold.ttf"),2u8) { faces.semibold = 17u8 }
+    if w.font(18u8,std.path.join(path,"HankenGrotesk-Bold.ttf"),3u8) { faces.bold = 18u8 }
+    faces
+}
+
+fn hud_label(mut v: ui.View<HudAction>, key: str, text: str, color: u32, size: f32, face: u8) {
+    let style = v.style(ui.Style { color: .Some(ui.Color.from_rgb(color,1.0)),font: ui.Font.sized(size,face) })
+    v.text(key,text,style)
+}

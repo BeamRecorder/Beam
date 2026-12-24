@@ -5,12 +5,16 @@ pub fn new<T>(max_states: u64) -> History<T> {
 }
 
 pub fn record<T: std.Clone>(mut history: History<T>, previous: T) {
+    store_previous(mut history, previous.clone())
+}
+
+priv fn store_previous<T>(mut history: History<T>, move previous: T) {
     history.future.clear()
     if history.limit == 0 { return }
     if history.past.len() == history.limit {
         let _ = history.past.try_remove(0)
     }
-    history.past.push(previous.clone())
+    history.past.push(move previous)
 }
 
 pub fn undo<T: std.Clone>(mut history: History<T>, current: T) -> Option<T> {
@@ -23,4 +27,36 @@ pub fn redo<T: std.Clone>(mut history: History<T>, current: T) -> Option<T> {
     let .Some(next) = history.future.try_pop() else { return .None }
     history.past.push(current.clone())
     .Some(move next)
+}
+
+pub fn can_undo<T>(history: History<T>) -> bool { history.past.len() > 0 }
+
+pub fn can_redo<T>(history: History<T>) -> bool { history.future.len() > 0 }
+
+// Only a validated, changed draft becomes one history entry. The current head
+// stays outside the journal, so abandoning a draft cannot disturb either stack.
+pub fn commit<T: std.Storable + std.Eq>(mut history: History<T>, mut current: T, move draft: T) -> bool {
+    if current == draft { return false }
+    let previous = std.mem.replace(mut current, move draft)
+    store_previous(mut history, move previous)
+    true
+}
+
+pub fn snapshot<T: std.Clone>(history: History<T>, current: T) -> Snapshot<T> {
+    let states = history.past.clone()
+    states.push(current.clone())
+    Snapshot<T> { version: 1, undo: move states, redo: history.future.clone() }
+}
+
+// v1 stores the active head as the last undo state. A stale archive must
+// never substitute another document or retain a previous project's redo.
+pub fn restore<T: std.Clone + std.Eq>(current: T, move saved: Snapshot<T>, max_states: u64) -> History<T> {
+    let history = new<T>(max_states)
+    let size = saved.undo.len()
+    if saved.version != 1 || size == 0 || size + saved.redo.len() > max_states ||
+        saved.undo[size - 1] != current { return move history }
+    let _ = saved.undo.try_pop()
+    history.past = move saved.undo
+    history.future = move saved.redo
+    move history
 }

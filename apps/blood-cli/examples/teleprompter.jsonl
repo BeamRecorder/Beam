@@ -1,0 +1,6 @@
+{"id":"draft","command":"teleprompter-set","document":{"schemaVersion":1,"text":"Bonjour Beam\nDeuxième ligne","scrollSpeed":42}}
+{"id":"play","command":"teleprompter-play"}
+{"id":"advance","command":"teleprompter-advance","elapsedMs":1500}
+{"id":"pause","command":"teleprompter-pause"}
+{"id":"next","command":"teleprompter-next"}
+{"id":"previous","command":"teleprompter-previous"}

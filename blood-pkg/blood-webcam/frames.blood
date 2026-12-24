@@ -1,0 +1,48 @@
+namespace blood_webcam
+
+// A backend lends a session-scoped device. Consumers reuse their own byte buffer.
+// Capturing a frame never implies an encoder, file or UI.
+pub service Frames {
+    fn format() -> Format;
+    fn read(mut destination: [u8]) -> Sample fails { CaptureError };
+}
+
+pub fn device_index(path: str) -> Option<u32> {
+    if !path.starts_with("/dev/video") || path.len() < 11 || path.len() > 15 { return .None }
+    let n = 0u32
+    for i in 10u64..path.len() {
+        let c = path.byte(i)
+        if c < 48 || c > 57 { return .None }
+        n = n * 10 + c.to_u32() - 48
+    }
+    if n > 65535 || path != "/dev/video${n}" { return .None }
+    .Some(n)
+}
+
+pub fn check_status(code: i32) fails { CaptureError } {
+    match code {
+        0 => (), 2 => fail .Denied, 3 => fail .Busy, 4 => fail .Unsupported,
+        8 => fail .Cancelled, 5 => fail .Timeout, 6 => fail .Lost, 7 => fail .InvalidFrame,
+        _ => fail .Unavailable,
+    }
+}
+
+// Native enumeration is a bounded sequence of UTF-8 id/name pairs.
+pub fn devices(bytes: [u8], backend: str) -> Vec<Device> fails { CaptureError } {
+    let result: Vec<Device> = []
+    let start = 0u64
+    let id = ""
+    for i in 0u64..bytes.len {
+        if bytes[i] != 0 { continue }
+        if i == start { fail .InvalidFrame }
+        let value = try { std.text.from_utf8_slice(bytes[start..i])? }
+            catch { std.Malformed { .. } => fail CaptureError.InvalidFrame }
+        if id == "" { id = move value } else {
+            result.push(Device { id: id.clone(), label: move value, backend: backend.clone() })
+            id = ""
+        }
+        start = i + 1
+    }
+    if start != bytes.len || id != "" { fail .InvalidFrame }
+    move result
+}

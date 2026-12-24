@@ -2,9 +2,9 @@
 
 [Plan](../README.md) · [Index des paquets](../PAQUETS.md) · [Contrat de livraison](../ARCHITECTURE.md#livraison)
 
-Les coordonnées, le temps et la sélection doivent rester cohérents pendant les gestes, en aperçu et à l’export. Seule la mise en page de Shotbase sert de référence visuelle.
+Les coordonnées, le temps et la sélection doivent rester cohérents pendant les gestes, en aperçu et à l’export. Reprendre la mise en page de Beam Vue avec la barre supérieure unifiée Static et Motion.
 
-[Commandes d’auteur](../../docs/architecture/authoring-protocol.md) · [Static](../shotbase/static.md) · [Motion](../shotbase/motion.md) · [Timeline](../shotbase/web/107.webp)
+[Commandes d’auteur](../../docs/architecture/authoring-protocol.md) · [Static](../INTERFACE.md#static) · [Motion](../INTERFACE.md#motion) · [Timeline](../INTERFACE.md#timeline)
 
 ## blood-composition
 
@@ -17,12 +17,16 @@ Les coordonnées, le temps et la sélection doivent rester cohérents pendant le
 
 ## blood-timeline
 
-**À prévoir** — time, composition.
+**En cours** — [résultats Linux](../PARITE.md#blood-timeline) — time, composition.
 
-- [ ] Séparer temps source, temps du montage, vitesse, pistes, index et conversion pixel ↔ temps.
-- [ ] Porter sélection multiple, aimantation, glisser, couper, rogner, supprimer avec décalage, détacher, dupliquer, réordonner et keyframes.
+- [x] Conserver les décalages des clips liés lors du déplacement et refuser le franchissement d’un voisin vidéo.
+- [x] Verrouiller les clips liés et activer ou couper une piste indépendamment, depuis la timeline ou par [transaction JSON](../../blood-pkg/blood-timeline/README.md).
+- [x] Séparer temps source, temps du montage, vitesse, pistes, index et conversion pixel ↔ temps.
+- [x] Aimanter déplacements et rognages aux clips, bornes du montage et tête de lecture. Fermer un espace partagé en préservant les décalages audio.
+- [x] Exposer le détachement et la commande de volume du clip audio, y compris à l’export.
+- [ ] Porter sélection multiple, suppression avec décalage, duplication, réordonnancement, pistes supplémentaires et keyframes.
 - [ ] Rejouer les gestes via JSON sur un long projet, annuler chaque geste en une étape et retrouver la frame sous la tête de lecture.
-- [ ] Livrer `blood-pkg/blood-timeline/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
+- [x] Livrer `blood-pkg/blood-timeline/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
 
 ## blood-transitions
 

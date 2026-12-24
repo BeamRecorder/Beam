@@ -5,3 +5,48 @@ pub struct Dimensions {
     pub width: u32,
     pub height: u32,
 }
+
+@derive(Copy)
+pub struct Pressure {
+    blocked_since: Option<u64> = .None,
+    progress: u64 = 0,
+}
+
+@derive(Copy)
+pub enum Admission { Ready, Wait, Stalled }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Timing {
+    pub fps: u32,
+    pub ticks: Vec<u64>,
+}
+
+@derive(Copy)
+pub struct Cadence {
+    deadline: Option<u64> = .None,
+    last: Option<u64> = .None,
+    fps: u64,
+}
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct Region {
+    pub width: u32,
+    pub height: u32,
+    pub x: u32 = 0,
+    pub y: u32 = 0,
+    pub cursor: bool = true,
+    pub separate_pointer: bool = false,
+    pub duration_ms: u32 = 0,
+    pub fps: u32 = 30,
+    pub bitrate: u64 = 12000000,
+    pub keyframe_seconds: u32 = 2,
+
+}
+
+@derive(Copy, Eq)
+pub enum State {
+    Idle, Discovering, Preparing, Armed, Recording, Paused, Stopping,
+    Finalizing, Completed, Degraded, Failed, Recoverable,
+}

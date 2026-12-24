@@ -1,0 +1,9 @@
+namespace beam_desktop
+
+struct LibraryPanel {
+    items: Vec<blood_library.Entry>, results: Vec<u64> = [], search: ui.TextField,
+    first: u64 = 0, selected: Option<u64> = .None, opened: Option<str> = .None,
+    icons: Vec<ui.ImageId>,
+}
+
+enum LibraryAction { Search(ui.FieldChange), Select(u64), Previous, Next, Open, Close }

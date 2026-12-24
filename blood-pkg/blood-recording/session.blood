@@ -1,0 +1,20 @@
+namespace blood_recording
+
+// packages/capture/src/session/state.rs. Failure during finalization retains the media.
+pub fn can_cancel(state: State) -> bool { state == .Armed || state == .Failed }
+
+pub fn transition(state: State, next: State) -> Option<State> {
+    let allowed = match state {
+        .Idle => next == .Discovering || next == .Preparing,
+        .Discovering => next == .Idle || next == .Preparing || next == .Failed,
+        .Preparing => next == .Armed || next == .Failed,
+        .Armed => next == .Recording || next == .Stopping || next == .Failed,
+        .Recording => next == .Paused || next == .Stopping || next == .Degraded || next == .Failed,
+        .Degraded => next == .Paused || next == .Recording || next == .Stopping || next == .Failed,
+        .Paused => next == .Recording || next == .Stopping || next == .Failed,
+        .Stopping => next == .Finalizing || next == .Recoverable,
+        .Finalizing => next == .Completed || next == .Recoverable,
+        .Completed | .Failed | .Recoverable => false,
+    }
+    if allowed { .Some(next) } else { .None }
+}

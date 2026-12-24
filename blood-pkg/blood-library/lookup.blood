@@ -1,0 +1,124 @@
+namespace blood_library
+
+fn normalized(path: str) -> Option<str> {
+    if path.len == 0 || path.len > 4096 || !std.path.OsPath.from_str(path).is_absolute() { return .None }
+    for byte in std.bytes.of_str(path) { if byte < 32 { return .None } }
+    .Some(std.path.normalize(path))
+}
+
+fn unique(mut paths: Vec<str>, path: str) {
+    let .Some(clean) = normalized(path) else { return }
+    for p in paths {
+        if p == clean || (std.os.target() is .Windows && std.text.lower(p) == std.text.lower(clean)) { return }
+    }
+    paths.push(move clean)
+}
+
+fn roots_for(user: str, history: bool) -> Vec<str> needs { std.sys.Fs } {
+    let roots = preferences(user)
+    let paths: Vec<str> = []
+    if roots.directory is .Some(selected) { unique(mut paths, selected) }
+    unique(mut paths, user)
+    if history {
+        for old in roots.recent {
+            if paths.len() >= 66 { break }
+            unique(mut paths, old)
+        }
+    }
+    move paths
+}
+
+fn regular(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.lstat(path)?.kind == .File } catch { std.sys.IoError { .. } => false }
+}
+
+fn describe(folder: str, mode: str) -> Option<Entry> needs { std.sys.Fs } {
+    let shot = mode == "screenshot"
+    let path = std.path.join(folder, if shot { "screenshot.json" } else { "project.json" })
+    let head = try {
+        let data = blood_storage.read(path, 16777216)?
+        std.json.decode_bytes<Header>(data.view_of())?
+    } catch { std.sys.IoError { .. } | std.json.Bad { .. } => return .None }
+    let id = if shot { head.id.clone() } else { head.project_id.clone() }
+    if id == "" { return .None }
+    let incomplete = shot && !regular(std.path.join(folder, "source.png"))
+    if !shot && pending_screen(folder, id).is_some() { incomplete = true }
+    for s in head.sessions {
+        if !leaf(s.relative_path) { return .None }
+        let dir = std.path.join(folder, s.relative_path)
+        if !directory(dir) || !regular(std.path.join(dir, "manifest.json")) { incomplete = true; continue }
+        let screen = std.path.join(dir, "screen")
+        if !directory(screen) { incomplete = true; continue }
+        let files = try { std.sys.Fs.list(screen)? } catch { std.sys.IoError { .. } => { incomplete = true; continue } }
+        let recorded = for f in files { if f.name.ends_with(".mp4") && regular(std.path.join(screen, f.name)) { break true } } else { false }
+        if !recorded { incomplete = true }
+    }
+    .Some(Entry { id: move id, mode: mode.clone(), name: head.name.clone(), document: move path, schema_version: head.schema_version, incomplete })
+}
+
+pub fn list(user: str) -> Vec<Entry> needs { std.sys.Fs } {
+    let result: Vec<Entry> = []
+    for root in roots_for(user, true) {
+        let projects = std.path.join(root, "projects")
+        if !directory(root) || !directory(projects) { continue }
+        for mode in ["studio", "instant", "screenshot", ""] {
+            let base = std.path.join(projects, mode)
+            if !directory(base) { continue }
+            let items = try { std.sys.Fs.list(base)? } catch { std.sys.IoError { .. } => continue }
+            for item in items {
+                let folder = std.path.join(base, item.name)
+                if !directory(folder) { continue }
+                let .Some(entry) = describe(folder, if mode == "" { "studio" } else { mode }) else { continue }
+                let exists = for prev in result { if prev.id == entry.id { break true } } else { false }
+                if !exists { result.push(move entry) }
+            }
+        }
+    }
+    move result
+}
+
+// Resolve only a local media leaf. No URL, HTML, or absolute path in a
+// legacy composition is executed or passed through to a decoder.
+pub fn source(document: str) -> Option<str> needs { std.sys.Fs } {
+    let folder = try { std.path.parent_in(std.path.host_flavor(), document)? } catch { std.NotFound {} => return .None }
+    if !directory(folder) || !regular(document) { return .None }
+    if document == std.path.join(folder, "screenshot.json") {
+        let file = std.path.join(folder, "source.png")
+        if regular(file) { return .Some(move file) }
+        return .None
+    }
+    if document != std.path.join(folder, "project.json") { return .None }
+    let bytes = try { blood_storage.read(document, 16777216)? } catch { std.sys.IoError { .. } => return .None }
+    let data = try { std.json.decode_bytes<Project>(bytes.view_of())? } catch { std.json.Bad { .. } => return .None }
+    let n = data.sessions.len()
+    while n > 0 {
+        n -= 1
+        let sid = data.sessions[n].relative_path
+        if !leaf(sid) { continue }
+        let session = std.path.join(folder, sid)
+        let screen = std.path.join(session, "screen")
+        if !directory(session) || !directory(screen) { continue }
+        if !regular(std.path.join(session, "manifest.json")) && !regular(std.path.join(session, "manifest.partial.json")) { continue }
+        let files = try { std.sys.Fs.list(screen)? } catch { std.sys.IoError { .. } => continue }
+        let names: Vec<str> = []
+        for f in files {
+            if leaf(f.name) && f.name.ends_with(".mp4") && regular(std.path.join(screen, f.name)) { names.push(f.name.clone()) }
+        }
+        names.sort()
+        if names.len() > 0 { return .Some(std.path.join(screen, names[0])) }
+    }
+    if pending_screen(folder, data.project_id) is .Some(recovered) { return .Some(move recovered) }
+    let media = std.path.join(folder, "media")
+    if !directory(media) { return .None }
+    let legacy = try { std.json.decode_bytes<Legacy>(bytes.view_of())? } catch { std.json.Bad { .. } => return .None }
+    let editor = legacy.editor?
+    let composition = editor.composition?
+    for asset in composition.assets {
+        let .Some(name) = asset.file_name else { continue }
+        if !leaf(name) || (asset.kind != "image" && asset.kind != "video") { continue }
+        if !name.ends_with(".png") && !name.ends_with(".mp4") && !name.ends_with(".webm") { continue }
+        let file = std.path.join(media, name)
+        if regular(file) { return .Some(move file) }
+    }
+    .None
+}

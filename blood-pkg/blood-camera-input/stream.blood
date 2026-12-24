@@ -1,0 +1,17 @@
+namespace blood_camera_input
+
+// Device selection is identical for preview and recording. No encoder or file is opened here.
+pub fn stream(id: str, width: u32, height: u32, limit: u32) -> u32
+    needs { blood_avfoundation.Native, blood_media_foundation.Native, blood_v4l2.Linux, blood_webcam.Receiver }
+    fails { blood_webcam.CaptureError } {
+    if limit == 0 { fail blood_webcam.CaptureError.Unsupported }
+    match std.os.target() {
+        .Linux => {
+            let .Some(index) = blood_webcam.device_index(id) else { fail blood_webcam.CaptureError.Unsupported }
+            provide { blood_v4l2.Camera(index, width, height) } { blood_webcam.deliver(limit)? }
+        }
+        .MacOs => provide { blood_avfoundation.Camera(id, width, height) } { blood_webcam.deliver(limit)? },
+        .Windows => provide { blood_media_foundation.Camera(id, width, height) } { blood_webcam.deliver(limit)? },
+        .Wasm => fail blood_webcam.CaptureError.Unsupported,
+    }
+}

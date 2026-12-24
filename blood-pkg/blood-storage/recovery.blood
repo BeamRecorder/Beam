@@ -1,0 +1,30 @@
+namespace blood_storage
+
+// Called only for an explicitly managed document, under its persistent
+// sibling lock. Both the document and its draft use the same lock.
+pub fn cleanup_locked(path: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = parent(path)?.display_safe()
+    let leaf = try { std.path.file_name_in(std.path.host_flavor(), path)? } catch {
+        std.NotFound {} => fail std.sys.io(.Invalid, path)
+    }
+    let removed = 0u64
+    let live = ".${leaf}.blood-tmp-"
+    let staged = ".${leaf}.beam-draft.blood-tmp-"
+    for item in std.sys.Fs.list(dir)? {
+        let suffix = try {
+            if item.name.starts_with(live) { std.text.strip_prefix(item.name, live)? }
+            else { std.text.strip_prefix(item.name, staged)? }
+        } catch { std.NotFound {} => continue }
+        let pair = std.text.split(suffix, "-")
+        if pair.len() != 2 { continue }
+        let (pid, nonce) = try { (std.text.parse_u64(pair[0])?, std.text.parse_u64(pair[1])?) } catch {
+            std.Malformed {} | std.Overflow {} => continue
+        }
+        if pid == 0 || pid > 2147483647 || suffix != "${pid}-${nonce}" { continue }
+        let file = std.path.join(dir, item.name)
+        if std.sys.Fs.lstat(file)?.kind != .File { continue }
+        std.sys.Fs.remove(file)?
+        removed += 1
+    }
+    removed
+}

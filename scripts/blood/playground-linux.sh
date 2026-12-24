@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build from the repository root on Fedora with Blood 0.0.20 and wgpu-native v29.
+# Build from the repository root on Fedora with Blood dev and wgpu-native v29.
 set -euo pipefail
 gpu=$(realpath "${1:?Pass the wgpu-native SDK directory containing include and lib}")
 test -r "$gpu/include/webgpu/webgpu.h"
 test -r "$gpu/lib/libwgpu_native.so"
 export BEAM_CLANG=$(command -v clang-22)
 test -x "$BEAM_CLANG"
-export BEAM_UI_ROOT="$PWD/.blood/pkgs/7d73194d0170ff0dfd9c5ce9f749f7bdbdfc2f1be353820c39cc56daa152d930/linux"
+export BEAM_UI_ROOT="$PWD/.blood/pkgs/79fd8ea1c43ae8a84b7460171a0663f04070c2f962789da906e4bd549969ab8a/linux"
 test -f "$BEAM_UI_ROOT/ui_linux.h"
 adapter=$(mktemp -d)
 trap 'rm -f "$adapter/clang-22"; rmdir "$adapter"' EXIT

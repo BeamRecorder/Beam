@@ -1,0 +1,85 @@
+namespace beam_desktop
+
+fn studio_surface(color: u32, radius: f32) -> ui.Style {
+    ui.Style { bg: .Some(ui.Color.from_rgb(color, 1.0)), radius }
+}
+
+fn action_style(active: bool) -> ui.Style {
+    ui.Style { radius: 6.0, bg: .Some(ui.Color.from_rgb(0xcf4a1d, if active { 1.0 } else { 0.0 })),
+        hover_bg: .Some(ui.Color.from_rgb(if active { 0xe45b29 } else { 0x3b3b3e }, 1.0)),
+        transition: .Curve(ui.motion.MORPH.enter) }
+}
+
+fn dock_button(mut v: ui.View<Tool>, name: str, icon: ui.ImageId, active: bool, action: Tool) {
+    v.row(name, ui.Box { style: v.style(action_style(active)), w: .Fixed(36.0), h: .Fixed(36.0), align: .Center, justify: .Center }) { mut v =>
+        v.describe(0u8, name)
+        v.on_click(action)
+        v.image("icon", ui.Size { w: 18.0, h: 18.0 }, icon)
+    }
+}
+
+fn nav_button(mut v: ui.View<Tool>, name: str, icon: ui.ImageId, active: bool, action: Tool) {
+    v.col(name, ui.Box { style: v.style(action_style(active)), w: .Fixed(80.0), h: .Fixed(48.0), gap: 3.0, align: .Center, justify: .Center }) { mut v =>
+        v.describe(0u8, name)
+        v.on_click(action)
+        v.image("icon", ui.Size { w: 18.0, h: 18.0 }, icon)
+        blood_ui.label(mut v, "name", name, if active { 0xffffff } else { 0xd4d4d8 }, 11.0)
+    }
+}
+
+fn navigation(mut v: ui.View<Tool>, s: beam_engine.Scene, i: blood_icons.Glyphs) {
+    let tab = if s.properties { s.inspector } else { 99u8 }
+    v.col("rail", ui.Box { style: v.style(studio_surface(0x212123, 6.0)), w: .Fixed(92.0), h: .Fill, gap: 4.0, align: .Center }.with_pad_all(6.0)) { mut v =>
+        nav_button(mut v, "Canvas", i.ic_monitor, tab == 0, .Panel(0))
+        nav_button(mut v, "Clip", i.ic_film, tab == 2, .Panel(2))
+        v.rect("divide", ui.Box { style: v.style(studio_surface(0x38383c, 0.0)), w: .Fixed(72.0), h: .Fixed(1.0) })
+        nav_button(mut v, "Zoom", i.ic_zoom_in, tab == 3, .Panel(3))
+        nav_button(mut v, "Cursor", i.ic_pointer, tab == 1, .Panel(1))
+        nav_button(mut v, "Audio", i.ic_volume_2, tab == 5, .Panel(5))
+        v.spacer("gap", .Fill, .Fill)
+        nav_button(mut v, "Properties", i.ic_panel_left, false, .Properties)
+    }
+}
+
+fn static_dock(mut v: ui.View<Tool>, s: beam_engine.Scene, i: blood_icons.Glyphs) {
+    let bar = v.style(blood_ui.surface(10.0))
+    v.row("dock", ui.Box { style: bar, w: .Fixed(402.0), h: .Fixed(50.0), gap: 2.0, justify: .Center, align: .Center }) { mut v =>
+        dock_button(mut v, "Select", i.ic_pointer, s.tool == 0, .StaticTool(0))
+        dock_button(mut v, "Crop", i.ic_crop, s.tool == 1, .StaticTool(1))
+        separator(mut v, "insert")
+        dock_button(mut v, "Arrow", i.ic_arrow_right, s.tool == 2, .StaticTool(2))
+        dock_button(mut v, "Shapes", i.ic_shapes, s.tool == 4, .StaticTool(4))
+        dock_button(mut v, "Pencil", i.ic_pencil, s.tool == 5, .StaticTool(5))
+        dock_button(mut v, "Canvas", i.ic_paintbrush, false, .Panel(0))
+        dock_button(mut v, "Highlight", i.ic_highlighter, s.tool == 8, .StaticTool(8))
+        separator(mut v, "history")
+        dock_button(mut v, "Properties", i.ic_panel_left, s.properties, .Properties)
+        dock_button(mut v, "Undo", i.ic_undo_2, false, .StaticUndo)
+        dock_button(mut v, "Redo", i.ic_redo_2, false, .StaticRedo)
+    }
+}
+
+fn annotation_layer(mut v: ui.View<Tool>, s: beam_engine.Scene) {
+    let tool = s.tool
+    v.stack("annotations", ui.Box { w: .Fixed(640.0), h: .Fixed(360.0) }) { mut v =>
+        if tool != 0 {
+            v.on_drag(|e: ui.DragEvent| -> Option<Tool> {
+                if !(e.kind is .End) { return .None }
+                let m = blood_annotations.Mark { tool, x: (e.start_x-e.rect.x).clamp(0.0,640.0), y: (e.start_y-e.rect.y).clamp(0.0,360.0),
+                    u: e.ratio_x()*640.0, v: e.ratio_y()*360.0 }
+                if !blood_annotations.valid(m) { return .None }
+                .Some(.Mark(m))
+            })
+        }
+        v.canvas_static("drawing", ui.Size { w: 640.0, h: 360.0 }) { mut c =>
+            let crop = blood_annotations.crop(s.marks)
+            for m in s.marks {
+                if m.tool == 1 && crop != .Some(m) { continue }
+                for l in blood_annotations.lines(m) {
+                    let st = ui.canvas.StrokeStyle { width: l.width, ink: ui.Color.from_rgb(l.color, 1.0) }
+                    stroke(mut c, st, l.x, l.y, l.u, l.v)
+                }
+            }
+        }
+    }
+}

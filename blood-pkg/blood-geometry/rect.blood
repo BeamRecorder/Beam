@@ -15,3 +15,37 @@ pub fn normalize(rect: Rect, width: f64, height: f64) -> Option<Rect> {
         height: rect.height / height,
     })
 }
+
+priv fn positive(r: Rect) -> bool {
+    r.width > 0.0 && r.height > 0.0 && (r.x + r.width).is_finite() && (r.y + r.height).is_finite()
+}
+
+pub fn intersection(a: Rect, b: Rect) -> Option<Rect> {
+    if !positive(a) || !positive(b) { return .None }
+    let x = a.x.max(b.x)
+    let y = a.y.max(b.y)
+    let width = (a.x + a.width).min(b.x + b.width) - x
+    let height = (a.y + a.height).min(b.y + b.height) - y
+    if width <= 0.0 || height <= 0.0 { return .None }
+    .Some(Rect { x, y, width, height })
+}
+
+// Match ScreenRegion.pixel_rect and normalize_crop. Right and bottom are exclusive.
+priv fn axis(origin: f64, length: f64, extent: u32, even: bool) -> (u32, u32) {
+    let size = extent.to_f64()
+    let start = (origin * size + 0.5).floor().min(size - 1.0)
+    let end = ((origin + length) * size + 0.5).floor().clamp(start + 1.0, size)
+    if !even { return (start.to_u32(), (end - start).to_u32()) }
+    let dimension = (end - start).to_u32() & 0xfffffffeu32
+    let width = if dimension < 2 { 2u32 } else { dimension }
+    let x = start.to_u32()
+    (if x > extent - width { extent - width } else { x }, width)
+}
+
+pub fn crop(r: Rect, width: u32, height: u32, even: bool) -> Option<Crop> {
+    if !positive(r) || r.x < 0.0 || r.y < 0.0 || r.x + r.width > 1.0 || r.y + r.height > 1.0 ||
+        width == 0 || height == 0 || (even && (width < 2 || height < 2)) { return .None }
+    let x = axis(r.x, r.width, width, even)
+    let y = axis(r.y, r.height, height, even)
+    .Some(Crop { x: x.0, y: y.0, width: x.1, height: y.1 })
+}

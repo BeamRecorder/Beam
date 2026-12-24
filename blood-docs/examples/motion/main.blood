@@ -1,0 +1,23 @@
+namespace example
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let s = blood_motion.Spring { duration: 0.6, bounce: 0.15 }
+    let start = blood_motion.Axis { position: 0.0 }
+    let first = blood_motion.begin(s, 0.0, start, 1.0)
+    let next = blood_motion.retarget(first, s, 0.25, 0.5)
+    let reduced = blood_motion.Spring { duration: 0.6, bounce: 0.15, reduced: true }
+    let still = blood_motion.begin(reduced, 0.0, start, 1.0)
+    let values: Vec<blood_motion.Axis> = []
+    for t in [0.125f64, 0.25, 0.5, 0.25, 0.125, 0.5] {
+        values.push(blood_motion.sample(if t < 0.25 { first } else { next }, t))
+    }
+    values.push(blood_motion.sample(first, 0.25))
+    values.push(blood_motion.sample(still, 0.125))
+    std.sys.Stdio.write_out("${std.json.encode(values)}\n")?
+    for amount in [0.0f64, 0.4285714285714286, 1.0] {
+        let smoothing = blood_motion.Smoothing { amount, mass: 1.0 }
+        let axis = blood_motion.follow(start, 0.75, 0.75, 0.016, smoothing)
+        std.sys.Stdio.write_out("${std.json.encode(axis)}\n")?
+    }
+    0
+}

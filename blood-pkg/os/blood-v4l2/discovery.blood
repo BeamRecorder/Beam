@@ -1,0 +1,20 @@
+namespace blood_v4l2
+
+// Sysfs enumeration does not open a video stream. Hide ancillary metadata nodes.
+pub fn discover() -> Vec<blood_webcam.Device> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let devices: Vec<blood_webcam.Device> = []
+    let dir = "/sys/class/video4linux"
+    if !std.sys.Fs.exists(dir)? { return move devices }
+    let entries = std.sys.Fs.list(dir)?
+    for entry in entries {
+        let path = "/dev/${entry.name}"
+        if blood_webcam.device_index(path).is_none() || !std.sys.Fs.exists(path)? { continue }
+        let base = "${dir}/${entry.name}"
+        let label = try {
+            if std.sys.Fs.read_text("${base}/index")?.trim() != "0" { continue }
+            std.sys.Fs.read_text("${base}/name")?.trim()
+        } catch { std.Malformed { .. } | std.sys.IoError { .. } => continue }
+        devices.push(blood_webcam.Device { id: move path, label: move label, backend: "v4l2" })
+    }
+    move devices
+}

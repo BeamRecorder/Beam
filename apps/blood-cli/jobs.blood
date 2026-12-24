@@ -1,0 +1,148 @@
+namespace headless
+
+fn read_line(mut reader: std.io.StdinLineReader) -> Option<Vec<u8>> needs { std.sys.Stdio } fails { std.sys.IoError } {
+    loop {
+        try { return reader.next_line_bytes()? } catch {
+            std.io.TooLong { .. } => std.sys.Stdio.write_out("${beam_engine.invalid_line()}\n")?,
+            _ => ?
+        }
+    }
+}
+
+fn request(line: [u8]) -> Option<beam_engine.Request> {
+    try {
+        if std.json.Cursor.new(line).get_field("method")?.is_some() { return .None }
+        .Some(std.json.decode_bytes<beam_engine.Request>(line)?)
+    } catch { std.json.Bad { .. } => .None }
+}
+
+priv fn is_job(command: str) -> bool {
+    command == "screen-record-async" || command == "camera-record-async"
+}
+
+priv fn poll_job(mut host: beam_host.Host, mut reader: std.io.StdinLineReader, id: str, done: std.sync.Latch, control: blood_capture_clock.Control, interactive: bool)
+    -> Option<str> needs { blood_clipboard.Native, std.tasks.Tasks, blood_audio_input.Inputs, std.sys.Stdio, blood_video_reader.Native, std.sys.Clock, blood_screen.Screens, blood_camera_input.Cameras, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let accepted = beam_engine.success(id, JobState { job_id: id.clone(), state: "accepted" })
+    std.sys.Stdio.write_out("${accepted}\n")?
+    loop {
+        let .Some(line) = read_line(mut reader)? else { return .None }
+        let bytes = line.view_of()
+        let req = request(bytes)
+        let reply = ""
+        if req is .Some(r) {
+            if interactive && !done.try_wait() && (r.command == "microphone-mute" || r.command == "microphone-unmute") {
+                blood_capture_clock.mute(control, r.command == "microphone-mute")
+                reply = beam_engine.success(r.id, blood_capture_clock.muted(control))
+            } else if interactive && !done.try_wait() && (r.command == "pause" || r.command == "resume" ||
+                r.command == "stop" || r.command == "discard" || r.command == "status") {
+                let allowed = match r.command {
+                    "pause" => blood_capture_clock.pause(control),
+                    "resume" => blood_capture_clock.resume(control),
+                    "stop" => blood_capture_clock.stop(control),
+                    "discard" => { blood_capture_clock.cancel(control); true }
+                    _ => true,
+                }
+                if !allowed {
+                    reply = beam_engine.failure(r.id, "invalid-transition", "Invalid capture state")
+                } else if r.command == "stop" || r.command == "discard" {
+                    return .Some(r.id.clone())
+                } else {
+                    reply = beam_engine.success(r.id, JobState { job_id: id.clone(), state: blood_capture_clock.status(control) })
+                }
+            } else if r.command == "capture-poll" || r.command == "capture-wait" {
+                let key: Option<str> = try { .Some(std.json.decode_bytes<JobRequest>(bytes)?.job_id) }
+                    catch { std.json.Bad { .. } => .None }
+                if key.is_none() {
+                    reply = beam_engine.failure(r.id, "invalid-configuration", "Expected a string jobId")
+                } else if key != .Some(id.clone()) {
+                    reply = beam_engine.failure(r.id, "unknown-job", "Expected active jobId")
+                } else if r.command == "capture-wait" || done.try_wait() {
+                    return .Some(r.id.clone())
+                } else {
+                    reply = beam_engine.success(r.id, JobState { job_id: id.clone(), state: "pending" })
+                }
+            } else if r.command == "start-microphone-preview" || r.command == "start-system-audio-preview" ||
+                is_job(r.command) || r.command.ends_with("-record") || r.command.ends_with("-screenshot") ||
+                r.command == "export-start" || r.command == "video-frame" || r.command == "frame-render" || r.command == "media-open" {
+                reply = beam_engine.failure(r.id, "busy", "Collect the active capture first")
+            }
+        }
+        if reply == "" { reply = dispatch(mut host, bytes) }
+        std.sys.Stdio.write_out("${reply}\n")?
+        if host.session.scene.closed { return .None }
+    }
+}
+
+fn dispatch(mut host: beam_host.Host, line: [u8]) -> str needs { blood_clipboard.Native, std.tasks.Tasks, blood_audio_input.Inputs, blood_video_reader.Native, std.sys.Clock, blood_screen.Screens, blood_camera_input.Cameras, std.sys.Process, std.sys.Fs } {
+    if request(line) is .Some(r) {
+        if r.command == "microphone-discover" || r.command == "start-microphone-preview" ||
+           r.command == "stop-microphone-preview" || r.command == "microphone-preview-level" ||
+           r.command == "microphone-preview-spectrum" ||
+           r.command == "start-system-audio-preview" || r.command == "stop-system-audio-preview" || r.command == "system-audio-preview-level" ||
+           r.command == "microphone-record" || r.command == "system-audio-record" {
+            return audio(mut host, r, line)
+        }
+        if r.command == "screen-record" || r.command == "x11-record" || r.command == "camera-record" {
+            stop_monitor(mut host)
+            stop_microphone(mut host)
+        }
+        if r.command == "status" {
+            if host.last_take is .Some(previous) { return beam_engine.success(r.id, previous) }
+        }
+        if r.command == "commands-list" { return beam_host.commands(r.id, true) }
+        if r.command == "capture-poll" || r.command == "capture-wait" {
+            return beam_engine.failure(r.id, "unknown-job", "No active capture")
+        }
+    }
+    beam_host.handle(mut host, line)
+}
+
+priv fn serve(mut host: beam_host.Host, mut reader: std.io.StdinLineReader)
+    needs { std.sys.Random, blood_disk.Native, blood_clipboard.Native, std.tasks.Tasks, blood_audio_input.Inputs, std.sys.Stdio, blood_video_reader.Native, std.sys.Clock, blood_screen.Screens, blood_camera_input.Cameras, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    defer { stop_monitor(mut host); stop_microphone(mut host) }
+    loop {
+        let .Some(line) = read_line(mut reader)? else { break }
+        let bytes = line.view_of()
+        if request(bytes) is .Some(r) {
+            if r.command == "prepare" {
+                let reply = session(mut host, mut reader, r.id, bytes)?
+                if reply != "" { std.sys.Stdio.write_out("${reply}\n")? }
+                continue
+            }
+            if is_job(r.command) && r.id != "" {
+                let prepared = beam_host.prepare_capture(host, r.id, bytes, r.command)
+                let .Ok(job) = prepared else {
+                    if prepared is .Err(message) { std.sys.Stdio.write_out("${message}\n")? }
+                    continue
+                }
+                stop_monitor(mut host)
+                stop_microphone(mut host)
+                let done = std.sync.Latch.new(1)
+                let control = beam_host.controls(job)
+                defer blood_capture_clock.close(move control)
+                let result = scope {
+                    let task = fork {
+                        let outcome = beam_host.run_capture(job, control)
+                        done.count_down()
+                        move outcome
+                    }
+                    let query: std.Result<Option<str>, std.sys.IoError> = try { .Ok(poll_job(mut host, mut reader, r.id, done, control, beam_host.interactive(job))?) }
+                        catch { std.sys.IoError { kind, path } => .Err(std.sys.IoError { kind, path }) }
+                    if blood_capture_clock.paused(control) { let _ = blood_capture_clock.stop(control) }
+                    let response = task.join_ok()
+                    (move query, move response)
+                }
+                let wait_id = match result.0 { .Ok(v) => v.clone(), .Err(err) => fail err.clone() }
+                let .Some(id) = wait_id else { break }
+                let final = try { std.json.Value.parse(result.1)? }
+                    catch { std.json.Bad { .. } => return }
+                let reply = beam_engine.success(id, final)
+                std.sys.Stdio.write_out("${reply}\n")?
+                continue
+            }
+        }
+        let reply = dispatch(mut host, bytes)
+        std.sys.Stdio.write_out("${reply}\n")?
+        if host.session.scene.closed { break }
+    }
+}

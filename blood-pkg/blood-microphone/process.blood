@@ -1,0 +1,47 @@
+namespace blood_microphone
+
+pub fn devices(bytes: [u8], backend: str) -> Option<Vec<Device>> {
+    let result: Vec<Device> = []
+    let start = 0u64
+    let id = ""
+    for i in 0u64..bytes.len {
+        if bytes[i] != 0 { continue }
+        if i == start { return .None }
+        let value = try { std.text.from_utf8_slice(bytes[start..i])? } catch { std.Malformed { .. } => return .None }
+        if id == "" { id = move value } else {
+            result.push(Device { id: id.clone(), label: move value, backend: backend.clone() })
+            id = ""
+        }
+        start = i + 1
+    }
+    if start != bytes.len || id != "" { return .None }
+    .Some(move result)
+}
+
+// The original Web Audio recorder ramps both channels together over 15 ms.
+pub fn gain(muted: bool) -> Gain {
+    let value = if muted { 0.0 } else { 1.0 }
+    Gain { current: value, target: value }
+}
+
+pub fn apply(mut state: Gain, muted: bool, mut bytes: [u8]) -> bool {
+    if bytes.len % 8 != 0 { return false }
+    let target = if muted { 0.0 } else { 1.0 }
+    if state.target != target { state.target = target; state.remaining = 720 }
+    if state.remaining == 0 && target == 1.0 { return true }
+    let i = 0u64
+    while i < bytes.len {
+        if state.remaining > 0 {
+            state.current += (state.target - state.current) / state.remaining.to_f64()
+            state.remaining -= 1
+        }
+        for channel in 0u64..2 {
+            let at = i + channel * 4
+            let sample = std.f32.from_bits(std.bytes.load_u32_le(bytes, at)).to_f64()
+            let output = if sample.is_finite() { sample * state.current } else { 0.0 }
+            std.bytes.store_u32_le_slice(mut bytes, at, output.to_f32().to_bits())
+        }
+        i += 8
+    }
+    true
+}

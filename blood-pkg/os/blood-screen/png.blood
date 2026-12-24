@@ -1,0 +1,25 @@
+namespace blood_screen
+
+// Screen and Selected both deliver tightly packed BGRA8.
+fn save_png(path: str) needs { blood_webcam.Frames, std.sys.Fs }
+    fails { blood_webcam.CaptureError, std.sys.IoError } {
+    let fmt = blood_webcam.Frames.format()
+    let count = fmt.width.to_u64() * fmt.height.to_u64()
+    if fmt.pixel != .Bgra || count == 0 || count > 16777216 || fmt.capacity != count * 4 {
+        fail blood_webcam.CaptureError.Unsupported
+    }
+    let pixels = Vec.zeroed_u8(fmt.capacity)
+    let sample = blood_webcam.Frames.read(mut pixels)?
+    if sample.size != fmt.capacity { fail blood_webcam.CaptureError.InvalidFrame }
+    for i in 0u64..count {
+        let p = i * 4
+        let blue = pixels[p]
+        pixels[p] = pixels[p+2]
+        pixels[p+2] = blue
+    }
+    let png = try { image.png_encode(image.Image { w: fmt.width, h: fmt.height, pixels: move pixels })? }
+        catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => fail blood_webcam.CaptureError.InvalidFrame }
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), .CreateNew, 384u32)?
+    try { std.sys.Fs.write_all(fd, png.view_of())? } catch { e => { std.sys.Fs.close(move fd)?; fail e } }
+    std.sys.Fs.close(move fd)?
+}

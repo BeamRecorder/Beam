@@ -6,42 +6,140 @@ fn wallpaper(index: u8) -> ui.Gradient {
 }
 
 fn adjust(mut v: ui.View<Tool>, name: str, n: u8, padding: bool) {
-    let lo = n.to_f64() - 4.0
-    let hi = n.to_f64() + 4.0
-    v.row(name, ui.Box { align: .Center, gap: 5.0 }) { mut v =>
-        blood_ui.label(mut v, "title", name, 0x604650, 12.0)
-        v.spacer("gap", .Fill, .Fixed(1.0))
-        blood_ui.chip(mut v, "less", "−", 25.0, false, if padding { .Padding(lo.max(0.0)) } else { .Radius(lo.max(0.0)) })
-        blood_ui.label(mut v, "value", "${n}", 0x242530, 12.0)
-        blood_ui.chip(mut v, "more", "+", 25.0, false, if padding { .Padding(hi.min(80.0)) } else { .Radius(hi.min(40.0)) })
+    let limit = if padding { 80.0 } else { 40.0 }
+    let value = n.to_f64()
+    v.row(name, ui.Box { h: .Fixed(28.0), align: .Center, gap: 10.0 }) { mut v =>
+        v.row("key", ui.Box { w: .Fixed(70.0) }) { mut v => blood_ui.label(mut v, "title", name, 0xe4e4e7, 13.0) }
+        v.stack("slider", ui.Box { w: .Fixed(148.0), h: .Fixed(24.0), align: .Center, justify: .Center }) { mut v =>
+            v.on_drag(|e: ui.DragEvent| -> Option<Tool> {
+                let x = (e.ratio_x().to_f64()*limit).round()
+                .Some(if padding { Tool.Padding(x) } else { Tool.Radius(x) })
+            })
+            v.col("center-slider", ui.Box { h: .Fixed(24.0), justify: .Center }) { mut v =>
+            v.row("rail", ui.Box { style: v.style(studio_surface(0x424245, 2.0)), w: .Fixed(148.0), h: .Fixed(4.0), align: .Center }) { mut v =>
+                v.rect("fill", ui.Box { style: v.style(studio_surface(0xcf4a1d, 2.0)), w: .Fixed((value/limit*136.0).to_f32()), h: .Fixed(4.0) })
+                v.rect("thumb", ui.Box { style: v.style(studio_surface(0xfafafa, 6.0)), w: .Fixed(12.0), h: .Fixed(12.0) })
+            }
+            }
+        }
+        v.row("field", ui.Box { style: v.style(studio_surface(0x2b2b2e, 6.0)), w: .Fixed(50.0), h: .Fixed(28.0), align: .Center, justify: .Center }) { mut v =>
+            blood_ui.label(mut v, "value", "${n} px", 0xf4f4f5, 12.0)
+        }
     }
 }
 
-fn inspector(s: beam_engine.Scene, notice: str, icons: blood_icons.Glyphs, mut v: ui.View<Tool>) {
-    let panel = v.style(blood_liquid_glass.panel())
-    v.col("inspector", ui.Box { w: .Fixed(208.0), h: .Fill, style: panel, gap: 16.0 }.with_pad_all(14.0)) { mut v =>
-        section(mut v, "Background", icons.ic_palette)
-        adjust(mut v, "Padding", s.padding, true)
-        blood_ui.label(mut v, "fills", "Gradient", 0x686b76, 12.0)
-        v.row("swatches", ui.Box { gap: 6.0 }) { mut v =>
-            for index in [0u8, 1u8, 2u8, 3u8] {
-                let swatch = v.style(ui.Style {
-                    gradient: .Some(wallpaper(index)), radius: 8.0,
-                    border: .Some(ui.Color.from_rgb(0xc41842, 1.0)),
-                    border_w: if index == s.palette { 3.0 } else { 0.0 },
-                })
-                v.row("gradient-${index}", ui.Box { w: .Fixed(40.0), h: .Fixed(35.0), style: swatch }) { mut v =>
-                    v.on_click(.Background(index))
-                    v.describe(0u8, "Gradient ${index}")
+fn swatches(mut v: ui.View<Tool>, skin: Skin, selected: u8, first: u64, count: u64) {
+    for row in 0u64..((count+4)/5) {
+        v.row("swatches-${first}-${row}", ui.Box { gap: 6.0, h: .Fixed(48.0) }) { mut v =>
+            for col in 0u64..5 {
+                let i = first+row*5+col
+                if i >= first+count { break }
+                let swatch = v.style(ui.Style { radius: 7.0, clip_children: true,
+                    bg: .Some(ui.Color.from_rgb(if i == selected.to_u64() { blood_ui.ACCENT } else { 0x393a3c }, 1.0)),
+                    hover_opacity: .Some(0.82), transition: .Curve(ui.motion.MORPH.enter) })
+                v.row("fill-${i}", ui.Box { style: swatch, w: .Fixed(52.0), h: .Fixed(48.0), align: .Center, justify: .Center }) { mut v =>
+                    if !skin.fills[i].is_none() { v.on_click(.Background(i.to_u8())) }
+                    v.describe(0u8, blood_color.fill(i.to_u8()).id)
+                    let tile = v.style(ui.Style { radius: 5.0, clip_children: true })
+                    v.row("tile", ui.Box { style: tile, w: .Fixed(48.0), h: .Fixed(44.0) }) { mut v =>
+                        v.image("sample", ui.Size { w: 48.0, h: 44.0 }, skin.fills[i])
+                    }
                 }
             }
         }
-        section(mut v, "Frame", icons.ic_settings)
-        adjust(mut v, "Radius", s.radius, false)
-        if notice != "" { blood_ui.label(mut v, "notice", notice, 0xa43f20, 11.0) }
-        if s.motion {
-            section(mut v, "Motion", icons.ic_film)
-            blood_ui.chip(mut v, "zoom", "Zoom   ×${s.zoom}", 178.0, false, .Zoom)
+    }
+}
+
+fn inspector(s: beam_engine.Scene, notice: str, skin: Skin, clips: Vec<blood_timeline.Clip>, mut v: ui.View<Tool>) {
+    let icons = skin.icons
+    let tab = if s.motion { s.inspector } else { 0u8 }
+    let panel = v.style(studio_surface(0x212123, if s.motion { 6.0 } else { 0.0 }))
+    let title = match tab { 1 => "Cursor", 2 => "Clip", 3 => "Zoom", 5 => "Audio", _ => "Canvas" }
+    v.col("inspector", ui.Box { w: .Fixed(if s.motion { 356.0 } else { 320.0 }), h: .Fill, style: panel, gap: 11.0 }.with_pad_all(16.0)) { mut v =>
+        v.row("heading", ui.Box { h: .Fixed(24.0), align: .Center }) { mut v =>
+            blood_ui.label(mut v, "name", title, 0xfafafa, 14.0)
+            v.spacer("gap", .Fill, .Fixed(1.0))
+            control(mut v, "Hide properties", icons.ic_panel_left, .Properties)
+        }
+        v.rect("rule", ui.Box { style: v.style(studio_surface(0x38383c, 0.0)), w: .Fill, h: .Fixed(1.0) })
+        if tab == 0 {
+            section(mut v, "Background", icons.ic_palette)
+            v.row("background-tabs", ui.Box { gap: 4.0, h: .Fixed(30.0) }) { mut v =>
+                blood_ui.chip(mut v, "image", "Image", 88.0, s.background_tab == 0, .BackgroundTab(0))
+                blood_ui.chip(mut v, "color", "Color", 88.0, s.background_tab == 1, .BackgroundTab(1))
+                blood_ui.chip(mut v, "gradient", "Gradient", 96.0, s.background_tab == 2, .BackgroundTab(2))
+            }
+            if s.background_tab == 0 {
+                let first = 20+s.wallpaper_page.to_u64()*15
+                swatches(mut v, skin, s.palette, first, if first > 54 { 69-first } else { 15 })
+                v.row("pages", ui.Box { h: .Fixed(26.0), align: .Center, justify: .Center, gap: 12.0 }) { mut v =>
+                    control(mut v, "Previous", icons.ic_skip_back, .WallpaperPage((s.wallpaper_page+3)%4))
+                    blood_ui.label(mut v, "page", "${s.wallpaper_page+1} / 4", 0xa1a1a6, 12.0)
+                    control(mut v, "Next", icons.ic_skip_forward, .WallpaperPage((s.wallpaper_page+1)%4))
+                }
+            } else if s.background_tab == 1 {
+                swatches(mut v, skin, s.palette, 4, 6)
+            } else {
+                swatches(mut v, skin, s.palette, 10, 10)
+                swatches(mut v, skin, s.palette, 0, 4)
+            }
+            adjust(mut v, "Padding", s.padding, true)
+            adjust(mut v, "Radius", s.radius, false)
+        } else if tab == 1 {
+            section(mut v, "Cursor", icons.ic_settings)
+            blood_ui.chip(mut v, "enable", if s.cursor.enabled { "Hide cursor" } else { "Show cursor" }, 178.0, s.cursor.enabled, .CursorEnabled(!s.cursor.enabled))
+            let size = s.cursor.size.to_f64()
+            v.row("size", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
+                blood_ui.label(mut v, "title", "Size", blood_ui.MUTED, 12.0)
+                v.spacer("gap", .Fill, .Fixed(1.0))
+                blood_ui.chip(mut v, "minus", "−", 28.0, false, .CursorSize((size-4.0).max(16.0)))
+                blood_ui.label(mut v, "value", "${s.cursor.size}", blood_ui.INK, 13.0)
+                blood_ui.chip(mut v, "plus", "+", 28.0, false, .CursorSize((size+4.0).min(384.0)))
+            }
+        } else if tab == 3 {
+            section(mut v, "Scale", icons.ic_zoom_in)
+            v.row("amount", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                blood_ui.chip(mut v, "less", "−", 36.0, false, .ZoomValue((s.zoom-0.25).max(1.0)))
+                blood_ui.label(mut v, "zoom", "× ${s.zoom}", blood_ui.INK, 13.0)
+                blood_ui.chip(mut v, "more", "+", 36.0, false, .ZoomValue((s.zoom+0.25).min(8.0)))
+            }
+        } else {
+            if tab == 5 || s.track == 2 {
+                let time = s.position_ms.min(s.duration_ms - 0.001)
+                if blood_timeline.active(clips, "audio-1", time) is .Some(clip) {
+                    volume_control(mut v, clip)
+                    blood_ui.chip(mut v, "mute", if clip.enabled { "Mute track" } else { "Unmute track" }, 178.0, false, .TrackEnable(2, !clip.enabled))
+                } else { blood_ui.label(mut v, "empty", "No audio at the playhead", blood_ui.MUTED, 12.0) }
+            } else {
+                let front = blood_timeline.track_depth(clips, "video-2", 1) >= blood_timeline.track_depth(clips, "video-1", 0)
+                let has_second = for clip in clips { if clip.track_id == "video-2" { break true } } else { false }
+                if has_second {
+                    let layer = blood_timeline.track_depth(clips, "video-2", 1)
+                    if layer < 65535 {
+                        blood_ui.chip(mut v, "layer", if front { "Bring V1 to front" } else { "Send V1 back" }, 178.0, false, .Layer(0, if front { layer+1 } else { 0 }))
+                    }
+                }
+                blood_ui.chip(mut v, "duplicate", "Duplicate", 178.0, false, .Duplicate)
+                blood_ui.chip(mut v, "delete", "Ripple delete", 178.0, false, .Ripple)
+                blood_ui.chip(mut v, "unlink", "Detach", 178.0, false, .Unlink)
+                blood_ui.chip(mut v, "split", "Split", 178.0, false, .Split)
+                blood_ui.chip(mut v, "speed", "Toggle 1× / 2×", 178.0, false, .Speed)
+            }
+        }
+        if notice != "" { blood_ui.label(mut v, "notice", notice, 0xff9a86, 11.0) }
+    }
+}
+
+fn volume_control(mut v: ui.View<Tool>, clip: blood_timeline.Clip) {
+    v.row("volume", ui.Box { align: .Center, gap: 5.0 }) { mut v =>
+        blood_ui.label(mut v, "name", "Volume", blood_ui.MUTED, 12.0)
+        v.spacer("gap", .Fill, .Fixed(1.0))
+        if !clip.locked {
+            blood_ui.chip(mut v, "less", "−", 25.0, false, .Volume((clip.volume-5.0).max(0.0)))
+        }
+        blood_ui.label(mut v, "value", "${clip.volume.round().to_u32()}%", blood_ui.INK, 12.0)
+        if !clip.locked {
+            blood_ui.chip(mut v, "more", "+", 25.0, false, .Volume((clip.volume+5.0).min(200.0)))
         }
     }
 }

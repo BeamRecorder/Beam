@@ -2,5 +2,5 @@ Package {
     name: "blood_motion"
     version: "0.1.0"
     caps: []
-    deps: [Dep { name: "motion", source: .Blood }]
+    deps: [Dep { name: "motion", source: .Git { url: "https://github.com/anomalyco/blood.git", rev: "eb05554ef412b3f28ac1a83e6b825ce3909313fc", path: "pkg/motion" } }]
 }

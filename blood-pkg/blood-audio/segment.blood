@@ -14,6 +14,7 @@ pub fn audio_segment(c: blood_timeline.Clip, index: u64) -> str {
     } else if rate != 1.0 {
         audio.push(",atempo=${rate}")
     }
+    if c.volume != 100.0 { audio.push(",volume=${c.volume / 100.0}") }
     audio.push(",apad,atrim=end_sample=${samples},adelay=${delay}S:all=1[a${index}];")
     move audio
 }

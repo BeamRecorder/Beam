@@ -1,0 +1,15 @@
+namespace beam_host
+
+priv layer Still(path: str, area: blood_recording.Region, time_us: u64): blood_webcam.Frames
+    needs { blood_video_reader.Native, std.sys.Fs } {
+    fn format() -> blood_webcam.Format {
+        blood_webcam.Format { width: area.width, height: area.height, pixel: .Rgba,
+            capacity: area.width.to_u64() * area.height.to_u64() * 4, stride: area.width * 4 }
+    }
+    fn read(mut destination: [u8]) -> blood_webcam.Sample fails { blood_webcam.CaptureError } {
+        let valid = try { blood_video_reader.frame(path, area.width, area.height, time_us, mut destination)? }
+            catch { std.sys.IoError { .. } => fail blood_webcam.CaptureError.Unavailable }
+        if !valid { fail blood_webcam.CaptureError.InvalidFrame }
+        blood_webcam.Sample { size: destination.len, sequence: 0, timestamp_ns: .Some(time_us * 1000) }
+    }
+}

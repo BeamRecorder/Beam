@@ -1,0 +1,65 @@
+namespace blood_library
+
+@derive(std.Json)
+struct Roots { directory: Option<str> = .None, recent: Vec<str> = [] }
+
+@derive(std.Json)
+struct Directories { projects: Roots = Roots {} }
+
+@derive(std.Json)
+struct Preferences { directories: Directories = Directories {} }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Session { relative_path: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Project { project_id: str, sessions: Vec<Session> = [] }
+
+@derive(std.Json)
+struct Layout {
+    version: u32 = 3, mode: str, document: str, sessions: Vec<str> = [],
+    raw: str = "raw_footage", sidecars: str = "sidecar", settings: str = "settings",
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Screenshot {
+    schema_version: u32 = 1, id: str, name: str, width: u32, height: u32,
+    created_at: str, updated_at: str, state: Option<str> = .None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Entry {
+    pub id: str, pub mode: str, pub name: str, pub document: str,
+    pub schema_version: u32, pub incomplete: bool = false,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Header { id: str = "", project_id: str = "", name: str = "", schema_version: u32, sessions: Vec<Session> = [] }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Asset { kind: str = "", file_name: Option<str> = .None }
+
+@derive(std.Json)
+struct Composition { assets: Vec<Asset> = [] }
+
+@derive(std.Json)
+struct Editor { composition: Option<Composition> = .None }
+
+@derive(std.Json)
+struct Legacy { editor: Option<Editor> = .None }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Checkpoint { project_id: str, session_id: str, tracks: Vec<PendingTrack> }
+
+@derive(std.Json)
+struct PendingTrack { kind: str, segments: Vec<PendingSegment> = [] }
+
+@derive(std.Json)
+struct PendingSegment { path: str, complete: bool = false }

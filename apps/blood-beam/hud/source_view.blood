@@ -1,0 +1,128 @@
+namespace beam_desktop
+
+fn filter_sources(mut s: SourcePicker) {
+    let q = std.text.lower(s.field.value.trim())
+    s.results = []
+    for i in 0u64..s.cards.len() {
+        if q == "" || s.cards[i].query.contains(q) { s.results.push(i) }
+    }
+    s.first = 0
+    s.active = .None
+}
+
+fn on_source(mut s: SourcePicker, move e: SourceEvent, move cmds: ui.Cmds<SourceEvent>) -> ui.Cmds<SourceEvent> {
+    let n = s.results.len()
+    match e {
+        .Cancel => s.done = true,
+        .Search(change) => {
+            if s.field.apply_change(change) is .Changed { filter_sources(mut s) }
+        }
+        .Choose(index) => { s.picked = .Some(index); s.done = true }
+        .Hover(index) => s.active = .Some(index),
+        .Leave => s.active = .None,
+        .Scroll(forward) => {
+            if forward && s.first+s.capacity < n { s.first += 1 }
+            if !forward && s.first > 0 { s.first -= 1 }
+            s.active = .None
+        }
+        .Accept => {
+            if n > 0 && s.active.is_some() {
+                s.picked = .Some(s.results[s.active.unwrap_or(s.first)])
+                s.done = true
+            }
+        }
+        _ => {
+            if n == 0 { return move cmds }
+            let at = match e {
+                .First => 0u64,
+                .Last => n-1,
+                .Previous => (s.active.unwrap_or(0)+n-1)%n,
+                _ => (s.active.unwrap_or(n-1)+1)%n,
+            }
+            s.active = .Some(at)
+            if at < s.first { s.first = at }
+            if at >= s.first+s.capacity { s.first = at+1-s.capacity }
+        }
+    }
+    move cmds
+}
+
+fn source_card(mut v: ui.View<SourceEvent>, s: SourcePicker, pos: u64) {
+    let index = s.results[pos]
+    let c = s.cards[index]
+    let chosen = c.id == s.selected
+    let hot = s.active == .Some(pos)
+    let face = v.style(ui.Style { radius: 11.0, bg: .Some(ui.Color.from_rgb(if hot { 0x393a40 } else { 0x28282f }, 0.96)),
+        border: .Some(ui.Color.from_rgb(if hot || chosen { blood_ui.ACCENT } else { 0x404048 }, 0.96)), border_w: 1.0 })
+    let tile = v.style(ui.Style { radius: 7.0, clip_children: true, bg: .Some(ui.Color.from_rgb(0x100f10, 0.94)) })
+    v.col(c.id, ui.Box { style: face, w: .Fixed(112.0), h: .Fixed(104.0), gap: 5.0 }.with_pad_all(6.0)) { mut v =>
+        v.describe(0u8, c.title)
+        v.on_click(.Choose(index))
+        v.row("thumbnail", ui.Box { style: tile, w: .Fixed(100.0), h: .Fixed(64.0), align: .Center, justify: .Center }) { mut v =>
+            if c.image.is_none() {
+                v.image("symbol", ui.Size { w: 25.0, h: 25.0 }, s.icons[if s.windows { 3u64 } else { 2u64 }])
+            } else {
+                let w = (64.0*c.aspect).min(100.0)
+                v.image("frame", ui.Size { w, h: w/c.aspect }, c.image)
+            }
+        }
+        v.row("label", ui.Box { align: .Center, gap: 5.0 }) { mut v =>
+            v.image("kind", ui.Size { w: 14.0, h: 14.0 }, s.icons[if chosen { 20u64 } else if s.windows { 3u64 } else { 2u64 }])
+            v.col("names", ui.Box { w: .Fixed(80.0), gap: 1.0 }) { mut v =>
+                blood_ui.label(mut v, "name", c.title, 0xfffafa, 11.0)
+                blood_ui.label(mut v, "detail", c.detail, 0xbfb8bc, 10.0)
+            }
+        }
+    }
+    v.on_input(|move e: ui.InputEvent| -> ui.Reply<SourceEvent> {
+        match e.kind {
+            .Move | .Focus => .Send(.Hover(pos)),
+            .Leave => .Send(.Leave),
+            _ => .Pass,
+        }
+    })
+}
+
+fn search_edit(move change: ui.FieldChange) -> SourceEvent { .Search(move change) }
+
+fn draw_sources(s: SourcePicker, mut v: ui.View<SourceEvent>) {
+    v.key(.Escape, ui.Mods {}, .Cancel)
+    v.key(.Enter, ui.Mods {}, .Accept)
+    v.key(.Left, ui.Mods {}, .Previous)
+    v.key(.Right, ui.Mods {}, .Next)
+    v.key(.Up, ui.Mods {}, .Previous)
+    v.key(.Down, ui.Mods {}, .Next)
+    v.key(.Home, ui.Mods {}, .First)
+    v.key(.End, ui.Mods {}, .Last)
+    let sheet = v.style(dark_panel(16.0))
+    let search = v.style(blood_ui.input())
+    v.col("sources", ui.Box { w: .Fill, h: .Fill }.with_pad_all(16.0)) { mut v =>
+        v.col("picker", ui.Box { style: sheet, w: .Fill, h: .Fill, align: .Center, gap: 10.0 }.with_pad_xy(8.0, 4.0)) { mut v =>
+            v.row("header", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, gap: 8.0 }.with_pad_xy(6.0, 0.0)) { mut v =>
+                blood_ui.label(mut v, "heading", if s.windows { "Select a window" } else { "Select a screen" }, 0xfff9f8, 12.0)
+                v.spacer("space", .Fill, .Fixed(1.0))
+                v.row("filter", ui.Box { style: search, w: .Fixed(180.0), h: .Fixed(32.0), align: .Center, gap: 5.0 }.with_pad_xy(9.0, 0.0)) { mut v =>
+                    v.image("search", ui.Size { w: 15.0, h: 15.0 }, s.icons[21])
+                    v.text_field("query", "Search windows or screens…", s.field, ui.FieldSpec { w: .Fill, h: .Fixed(30.0), style: v.style(ui.Style { font: ui.Font { size_pt: 13.0 }, color: .Some(ui.Color.from_rgb(blood_ui.INK, 1.0)) }) }, search_edit)
+                }
+                v.row("close", ui.Box { w: .Fixed(28.0), h: .Fixed(30.0), align: .Center, justify: .Center }) { mut v =>
+                    v.on_click(.Cancel)
+                    v.image("x", ui.Size { w: 17.0, h: 17.0 }, s.icons[12])
+                }
+            }
+            v.row("cards", ui.Box { w: .Fill, h: .Fixed(104.0), gap: 8.0, align: .Center, justify: .Center }) { mut v =>
+                if s.results.len() == 0 { blood_ui.label(mut v, "empty", "No sources match your search.", 0xcbbdc2, 13.0) }
+                for i in s.first..source_end(s) { source_card(mut v, s, i) }
+            }
+            v.on_input(|move e: ui.InputEvent| -> ui.Reply<SourceEvent> {
+                if e.kind is .Wheel { dx, dy, .. } { return .Send(.Scroll(dx+dy > 0.0)) }
+                .Pass
+            })
+        }
+    }
+}
+
+fn source_end(s: SourcePicker) -> u64 {
+    let end = s.first+s.capacity
+    if end > s.results.len() { s.results.len() } else { end }
+}

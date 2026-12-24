@@ -1,0 +1,115 @@
+namespace beam_desktop
+
+fn bind_hud_key(mut w: ui.Window, keys: str, id: u32) -> blood_x11_hotkeys.Registration
+    needs { ui.WindowHost,blood_x11_hotkeys.Native } {
+    let mac = std.os.target() is .MacOs
+    if blood_hotkeys.parse(keys,mac) is .Some(chord) && chord.modifiers != 0 {
+        if std.os.target() is .Linux { return blood_x11_hotkeys.register(chord.key,chord.modifiers) }
+        let code = blood_hotkeys.code(chord,if mac { "macos" } else { "windows" })
+        let mods = ui.Mods { cmd: if mac { code.meta } else { code.control }, shift: code.shift,
+            opt: code.alt,ctrl: if mac { code.control } else { code.meta } }
+        let _ = w.register_hotkey(id,code.key,mods)
+    }
+    blood_x11_hotkeys.register(0,0)
+}
+
+fn release_hud_key(mut w: ui.Window, move r: blood_x11_hotkeys.Registration, id: u32)
+    needs { ui.WindowHost,blood_x11_hotkeys.Native } {
+    blood_x11_hotkeys.unregister(move r)
+    if !(std.os.target() is .Linux) && w.is_open() { let _ = w.unregister_hotkey(id) }
+}
+
+fn hud_key_action(h: Hud, pause: bool) -> HudAction {
+    let phase = if h.active { if h.paused { "paused" } else { "recording" } }
+        else if h.remaining > 0 { "countdown" } else if h.preparing { "preparing" } else { "idle" }
+    let action = if pause { "hud.playPause" } else { "hud.startStopRecording" }
+    HudAction { command: beam_host.shortcut_command(action,phase) }
+}
+
+fn pump_launcher(mut w: ui.Window, mut scene: ui.Scene<HudAction>, mut h: Hud, record: blood_x11_hotkeys.Registration,snip: blood_x11_hotkeys.Registration)
+    needs { ui.WindowHost,blood_x11_hotkeys.Native } {
+    if !blood_x11_hotkeys.active(record) && !blood_x11_hotkeys.active(snip) {
+        w.run_with(mut scene,mut h,16u64,draw_hud,on_hud)
+        return
+    }
+    let empty = ui.engine.HostEvent { kind: 0u32,mods: 0u32,a: 0,b: 0,t_ns: 0u64 }
+    let events = std.buf.filled<ui.engine.HostEvent>(16u64,empty)
+    while w.is_open() && h.action == "" {
+        let quick = blood_x11_hotkeys.pressed(snip)
+        if quick || blood_x11_hotkeys.pressed(record) {
+            let action = if quick { snip_key_action(h) } else { hud_key_action(h,false) }
+            ui.dispatch_with(mut scene,mut h,move action,draw_hud,on_hud)
+            if h.action != "" { break }
+        }
+        let kind = scene.step_host_with(h,mut w,draw_hud)
+        if !(kind is ui.engine.FrameKind.Idle) { let _ = w.present(mut scene,kind,scene.wants_frame()) }
+        let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events,0u64,16u64)
+        if !w.poll_inputs_with(16u64,mut into,mut scene,mut h,ui.OutlineText {},draw_hud,on_hud) { break }
+    }
+}
+
+fn run_hud_scene(mut w: ui.Window,mut h: Hud,mut scene: ui.Scene<HudAction>,mut child: std.sys.PipeChild,watch: blood_x11_panel.Watch)
+    needs { ui.WindowHost,blood_x11_hotkeys.Native,blood_x11_panel.Native,std.sys.Env,std.sys.Fs,std.sys.Clock,std.sys.Process }
+    fails { std.sys.IoError } {
+    let rows = beam_host.shortcut_rows(h.preferences)
+    let keys = beam_host.global_capture_keys(rows)
+    for row in rows { if row.id == "quickSnip.toggle" { h.snip_keys = row.keys.clone(); break } }
+    h.local_keys = if h.active || h.preparing { [] } else { capture_keys(rows,if h.quick { "snip" } else { "idle" }) }
+    let snip = bind_hud_key(mut w,if h.active || h.preparing || (!h.quick && h.remaining > 0) { "" } else { h.snip_keys.clone() },3)
+    defer release_hud_key(mut w,move snip,3)
+    let record = bind_hud_key(mut w,if h.quick { if h.active { h.snip_keys.clone() } else { "" } } else { keys.record.clone() },1)
+    defer release_hud_key(mut w,move record,1)
+    if h.active {
+        let pause = bind_hud_key(mut w,keys.pause,2)
+        defer release_hud_key(mut w,move pause,2)
+        run_live(mut w,mut h,mut scene,mut child,watch,record,pause)?
+    } else if h.video && !h.collapsed && h.remaining == 0 && (h.mic || (h.system && std.os.target() is .Linux)) {
+        preview_hud(mut w,mut h,mut scene,record,snip)
+    } else { pump_launcher(mut w,mut scene,mut h,record,snip) }
+}
+
+fn run_picker_scene(mut w: ui.Window,mut scene: ui.Scene<HudAction>,mut p: AreaPicker,root: str)
+    needs { ui.WindowHost,blood_x11_hotkeys.Native,std.sys.Fs } {
+    let rows = beam_host.shortcut_rows(root)
+    let keys = beam_host.global_capture_keys(rows)
+    p.hud.local_keys = capture_keys(rows,"selecting")
+    let record = bind_hud_key(mut w,if p.hud.quick { p.hud.snip_keys.clone() } else { keys.record.clone() },1)
+    defer release_hud_key(mut w,move record,1)
+    if !blood_x11_hotkeys.active(record) {
+        w.run_with(mut scene,mut p,16u64,draw_picker,on_picker)
+        return
+    }
+    let empty = ui.engine.HostEvent { kind: 0u32,mods: 0u32,a: 0,b: 0,t_ns: 0u64 }
+    let events = std.buf.filled<ui.engine.HostEvent>(16u64,empty)
+    while w.is_open() && p.hud.action == "" {
+        if blood_x11_hotkeys.pressed(record) && !p.dragging {
+            let action = HudAction { command: if p.hud.remaining > 0 { "cancel-timer" } else { "take" } }
+            ui.dispatch_with(mut scene,mut p,move action,draw_picker,on_picker)
+            if p.hud.action != "" { break }
+        }
+        let kind = scene.step_host_with(p,mut w,draw_picker)
+        if !(kind is ui.engine.FrameKind.Idle) { let _ = w.present(mut scene,kind,scene.wants_frame()) }
+        let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events,0u64,16u64)
+        if !w.poll_inputs_with(16u64,mut into,mut scene,mut p,ui.OutlineText {},draw_picker,on_picker) { break }
+    }
+}
+
+fn capture_keys(rows: Vec<beam_host.ShortcutRow>,phase: str) -> Vec<CaptureKey> needs { blood_x11_hotkeys.Native } {
+    let shifted = blood_x11_hotkeys.shifted_symbols()
+    let bindings: Vec<CaptureKey> = []
+    for row in rows {
+        if row.scope != "application" || row.keys == "" { continue }
+        let command = beam_host.shortcut_command(row.id,phase)
+        if command == "" { continue }
+        let .Some((key,mods)) = local_binding(row.keys,shifted) else { continue }
+        bindings.push(CaptureKey { key,mods,command: move command })
+    }
+    move bindings
+}
+
+fn bind_capture_keys(mut v: ui.View<HudAction>,h: Hud) {
+    if h.active || h.remaining > 0 { return }
+    for binding in h.local_keys {
+        v.key(binding.key,binding.mods,HudAction { command: binding.command.clone() })
+    }
+}

@@ -1,0 +1,8 @@
+{"id":"read","command":"hud-shortcuts-get"}
+{"id":"prepare","command":"hud-shortcut-resolve","action":"hud.startStopRecording","phase":"idle"}
+{"id":"stop","command":"hud-shortcut-resolve","action":"hud.startStopRecording","phase":"paused"}
+{"id":"resume","command":"hud-shortcut-resolve","action":"hud.playPause","phase":"paused"}
+{"id":"photo","command":"hud-shortcut-resolve","action":"capture.screenshot","phase":"idle"}
+{"id":"region","command":"hud-shortcut-resolve","action":"capture.region","phase":"idle"}
+{"id":"confirm","command":"hud-shortcut-resolve","action":"capture.confirm","phase":"selecting"}
+{"id":"preferences","command":"hud-shortcut-resolve","action":"app.settings","phase":"idle"}

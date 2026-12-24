@@ -1,0 +1,14 @@
+namespace example
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let frame: Vec<u8> = [0,0,10,255, 0,0,20,255, 0,0,30,255, 0,0,40,255]
+    let .Some(image) = blood_webcam.preview_rgba(2, 2, "bgra", frame.view_of()) else { fail std.sys.io(.Invalid, "preview") }
+    if !blood_webcam.mirror_rgba(mut image, 2, 2, blood_webcam.Mirror { horizontal: true, vertical: true }) { fail std.sys.io(.Invalid, "mirror") }
+    std.sys.Stdio.write_out("red=${image[0]},${image[4]},${image[8]},${image[12]}\n")?
+    for zoom in [1.0f64, 2.0] {
+        let bounds = blood_webcam.compute_layout(blood_webcam.Layout {
+            canvas_width: 1920.0, canvas_height: 1080.0, applied_zoom_scale: zoom,
+        })
+        std.sys.Stdio.write_out("zoom=${zoom} ${std.json.encode(bounds)}\n")?
+    }
+}

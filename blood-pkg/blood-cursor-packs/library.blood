@@ -1,0 +1,61 @@
+namespace blood_cursor_packs
+
+fn simple_name(value: str) -> bool {
+    if value.len == 0 || value.len > 128 { return false }
+    for ch in std.bytes.of_str(value) {
+        if (ch >= 48 && ch <= 57) || (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) || ch == 45 || ch == 95 { continue }
+        return false
+    }
+    true
+}
+
+// Only resolve an asset within its own pack. A URL never becomes a filesystem path.
+pub fn resolve(pack: Pack, role: str, directory: str, builtin: bool) -> Option<Asset> {
+    for cursor in pack.cursors {
+        if cursor.id != role { continue }
+        let fmt = cursor.format
+        if fmt != "png" && fmt != "svg" { return .None }
+        let prefix = if builtin { "/cursorPacks/assets/" } else { "project-media://cursor/${pack.id}/" }
+        let leaf = try { std.text.strip_prefix(cursor.url, prefix)? } catch { std.NotFound {} => return .None }
+        let stem = if builtin {
+            try { std.text.strip_suffix(leaf, ".${fmt}")? } catch { std.NotFound {} => return .None }
+        } else { leaf.clone() }
+        if !simple_name(stem) { return .None }
+        let size = cursor.intrinsic_size
+        let point = cursor.hotspot
+        if size.width <= 0.0 || size.height <= 0.0 || point.x < 0.0 || point.y < 0.0 ||
+            point.x > size.width || point.y > size.height { return .None }
+        return .Some(Asset { id: pack.id.clone(), name: pack.name.clone(), format: fmt.clone(),
+            path: std.path.join(directory, "${stem}.${fmt}"), x: (point.x/size.width).to_f32(),
+            y: (point.y/size.height).to_f32(), aspect: (size.width/size.height).to_f32() })
+    }
+    .None
+}
+
+pub fn defaults(manifest: str, public_dir: str, imported: str) -> Vec<Asset> needs { std.sys.Fs } {
+    let list: Vec<Asset> = []
+    list.push(Asset { id: "builtin:macos", name: "macOS", path: std.path.join(public_dir, "macOsSvgCursors/default.svg"),
+        format: "svg", x: 0.3125, y: 0.21875, aspect: 1.0 })
+    let packs = try {
+        let bytes = std.sys.Fs.read_regular_bounded_nofollow(manifest, 4194304)?
+        std.json.decode_bytes<Vec<Pack>>(bytes.view_of())?
+    } catch { std.sys.IoError { .. } | std.json.Bad { .. } => [] }
+    let dir = std.path.join(public_dir, "cursorPacks/assets")
+    for pack in packs {
+        if resolve(pack, pack.default_cursor_id, dir, true) is .Some(asset) { list.push(move asset) }
+    }
+    if imported == "" { return move list }
+    let entries = try { std.sys.Fs.list(imported)? } catch { std.sys.IoError { .. } => return move list }
+    for entry in entries {
+        if !simple_name(entry.name) { continue }
+        let folder = std.path.join(imported, entry.name)
+        let pack = try {
+            if std.sys.Fs.lstat(folder)?.kind != .Dir { continue }
+            let bytes = std.sys.Fs.read_regular_bounded_nofollow(std.path.join(folder, "pack.json"), 2097152)?
+            std.json.decode_bytes<Pack>(bytes.view_of())?
+        } catch { std.sys.IoError { .. } | std.json.Bad { .. } => continue }
+        if pack.id != entry.name { continue }
+        if resolve(pack, pack.default_cursor_id, folder, false) is .Some(asset) { list.push(move asset) }
+    }
+    move list
+}

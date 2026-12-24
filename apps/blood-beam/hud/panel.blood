@@ -1,0 +1,276 @@
+namespace beam_desktop
+
+fn on_hud(mut h: Hud, move event: HudAction, move cmds: ui.Cmds<HudAction>) -> ui.Cmds<HudAction> {
+    let name = event.command
+    if name == "reveal" { return move cmds }
+    if name == "hint" { h.hint = event.generation; h.hint_x = event.dx; return move cmds }
+    if name == "animate" {
+        if h.phase < 10 {
+            h.phase += 1
+            if h.phase < 10 { cmds.after(std.time.millis(16), HudAction { command: "animate" }) }
+        }
+        return move cmds
+    }
+    if name == "countdown" {
+        if h.remaining == 0 || event.generation != h.generation { return move cmds }
+        h.remaining -= 1
+        if h.remaining == 0 {
+            h.action = std.json.encode(HudAction { command: "take" })
+            cmds.quit()
+        } else { cmds.after(std.time.millis(1000), HudAction { command: "countdown", generation: h.generation }) }
+        return move cmds
+    }
+    if h.remaining > 0 && name != "cancel-timer" && name != "close" { return move cmds }
+    h.notice = ""
+    match name {
+        "snip-dismiss" => (),
+        "ask-restart" => h.confirming = true,
+        "keep" => h.confirming = false,
+        "cancel-timer" => {
+            h.remaining = 0
+            if !h.area_map && (h.mic || h.system) {
+                h.action = std.json.encode(event)
+                cmds.quit()
+            }
+        }
+        "cursor" => h.cursor = !h.cursor,
+        "camera" => {
+            if h.can_camera { h.camera = !h.camera } else { h.notice = "No camera selected" }
+        }
+        "microphone" => {
+            if h.can_mic { h.mic = !h.mic } else { h.notice = "Microphone unavailable" }
+        }
+        "system-audio" => {
+            if h.can_system { h.system = !h.system } else { h.notice = "System audio unavailable" }
+        }
+        "timer-next" => h.delay = match h.delay { 0 => 3, 3 => 5, 5 => 10, _ => 0 },
+        "area-set" => if event.crop is .Some(rect) { h.crop = rect },
+        "take" if h.target == "area" && !h.area_map && !h.preparing && !h.quick => {
+            h.action = std.json.encode(HudAction { command: "draw-area" })
+            cmds.quit()
+            return move cmds
+        }
+        "take" if h.delay > 0 => {
+            h.generation += 1
+            h.remaining = h.delay
+            cmds.after(std.time.millis(1000), HudAction { command: "countdown", generation: h.generation })
+        }
+        _ => {
+            h.action = std.json.encode(event)
+            if !h.active { cmds.quit() }
+            return move cmds
+        }
+    }
+    if !h.options.reduce_motion && name != "area-set" && h.phase == 10 {
+        h.phase = 0
+        cmds.after(std.time.millis(16), HudAction { command: "animate" })
+    }
+    move cmds
+}
+
+fn operate(mut w: ui.Window, mut h: Hud, mut child: std.sys.PipeChild, watch: blood_x11_panel.Watch)
+    needs { ui.WindowHost, blood_video_reader.Native, blood_x11_panel.Native, blood_x11_hotkeys.Native, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Random } fails { std.sys.IoError } {
+    refresh_sources(mut h, mut child)?
+    let countdown = false
+    let launcher_position: Option<(f32,f32)> = .None
+    let old_w = 672.0f32
+    let old_h = 268.0f32
+    loop {
+        let _ = w.set_window_level(if h.quick || h.options.always_on_top { .Floating } else { .Normal })
+        let width = hud_width(h)
+        let height = hud_height(h)
+        if width != old_w || height != old_h {
+            place_hud(mut w, old_w, old_h, width, height)
+            if h.quick && old_w == 672.0 && w.window_display() is .Some(display) {
+                let r = display.visible_rect()
+                let y = if display.top_left_origin() { r.y+r.h-height-16.0 } else { r.y+16.0 }
+                let _ = w.set_panel_origin(r.x+((r.w-width)*0.5).max(0.0),y.max(r.y))
+            }
+            old_w = width
+            old_h = height
+        }
+        if !h.active && !h.preparing && !h.quick && launcher_position is .Some(saved) {
+            let _ = w.set_panel_origin(saved.0,saved.1)
+            launcher_position = .None
+        }
+        let scene = ui.Scene.new<HudAction>(width, height)
+        h.hint = 0
+        h.action = ""
+        h.phase = 10
+        if countdown {
+            countdown = false
+            ui.dispatch_with(mut scene,mut h,HudAction { command: "take" },draw_hud,on_hud)
+        }
+        let was_active = h.active
+        run_hud_scene(mut w,mut h,mut scene,mut child,watch)?
+        if was_active && !h.active && w.is_open() { if h.quick { close_snip(mut h) }; continue }
+        sync_quick_controls(mut h)
+        if !w.is_open() || h.action == "" { break }
+        let e = try { std.json.decode<HudAction>(h.action)? } catch { std.json.Bad { .. } => break }
+        let take = e.command == "take"
+        match e.command {
+            "close" => break,
+            "snip-open" => {
+                launcher_position = w.panel_origin()
+                open_snip(mut h)
+                refresh_sources(mut h,mut child)?
+                continue
+            }
+            "snip-close" => { close_snip(mut h); continue }
+            "snip-start" => {
+                if h.index >= h.sources.len() { h.notice = "Choose a source first"; continue }
+                if h.video && h.delay > 0 { countdown = true } else { take = true }
+            }
+            "prepare-cancel" => {
+                h.preparing = false
+                h.area_map = false
+                h.panels = .None
+                h.target = "display"
+                continue
+            }
+            "projects" => {
+                if h.preferences == "" { h.notice = "No library configured"; continue }
+                w.set_visible(false)
+                if choose_project(h.preferences) is .Some(id) {
+                    if open_studio(false,.Some(id)) != 0 { h.notice = "Project media unavailable" }
+                }
+                w.set_visible(true)
+            }
+            "camera-menu" => choose_input(mut w,mut h,"camera",mut child,.None)?,
+            "microphone-menu" => choose_input(mut w,mut h,"microphone",mut child,.None)?,
+            "system-audio-menu" => choose_input(mut w,mut h,"system-audio",mut child,.None)?,
+            "teleprompter" => edit_prompt(mut h),
+            "settings" => settings_panel(mut w, mut h),
+            "move" => {
+                if h.active { move_panel(mut w,mut h,e.dx,e.dy,"bar") }
+                else if w.panel_origin() is .Some(point) { let _ = w.set_panel_origin(point.0 + e.dx, point.1 + e.dy) }
+            }
+            "capture-photo" | "capture-video" | "capture-instant" => {
+                select_capture_mode(mut h,e.command)
+            }
+            "collapse" => h.collapsed = !h.collapsed,
+            "restart" | "discard" => {
+                let success = accepted(mut h,exchange(mut child,hud_request("discard"))?)
+                h.active = false
+                h.confirming = false
+                h.paused = false
+                if h.quick && e.command == "discard" { close_snip(mut h) }
+                if success && e.command == "restart" {
+                    if h.delay > 0 { countdown = true } else { take = true }
+                }
+            }
+            "record-selected" => {
+                if h.index >= h.sources.len() { h.notice = "Choose a source first"; continue }
+                if h.video && !h.options.recording_start_automatically {
+                    launcher_position = w.panel_origin()
+                    h.preparing = true
+                    continue
+                }
+                if h.delay > 0 { countdown = true } else { take = true }
+            }
+            "target-window" | "target-display" => {
+                let windows = e.command == "target-window"
+                refresh_sources(mut h, mut child)?
+                if h.sources.len() == 0 { continue }
+                let id = if h.index < h.sources.len() { h.sources[h.index].id.clone() } else { "" }
+                let count = 0u64
+                let screen = 0u64
+                for n in 0u64..h.sources.len() {
+                    if h.sources[n].kind == "display" { count += 1; screen = n }
+                }
+                if !windows && count == 1 {
+                    h.target = "display"
+                    h.index = screen
+                } else if !pick_source(mut w,mut h,windows,id) { continue }
+                h.notice = ""
+                if h.quick { continue }
+                if h.video && !h.options.recording_start_automatically { launcher_position = w.panel_origin(); h.preparing = true; continue }
+                if h.delay > 0 { countdown = true } else { take = true }
+            }
+            "target-area" => {
+                h.panels = .None
+                h.target = "area"
+                refresh_sources(mut h, mut child)?
+            }
+            "draw-area" => (),
+            "pause" | "resume" | "stop" | "mute" => {
+                live_command(mut h, mut child, e.command)?
+                if !h.active && h.quick { close_snip(mut h) }
+            }
+            _ => ()
+        }
+        if e.command == "target-area" || e.command == "draw-area" {
+            if h.index >= h.sources.len() { h.notice = "Choose a display"; continue }
+            pick_area(mut w, mut h, mut child)?
+            sync_quick_controls(mut h)
+            take = h.action != ""
+            if !take && !h.area_map { h.target = "display" }
+            if h.quick && take && h.video && h.delay > 0 { countdown = true; continue }
+            if take && h.video && !h.quick && !h.options.recording_start_automatically { launcher_position = w.panel_origin(); h.preparing = true; continue }
+        }
+        if take {
+            if h.preparing {
+                h.preparing = false
+                if h.panels is .Some(plan) { h.panels = .Some(plan_panels(plan.screen,h)) }
+            }
+            if h.target != "area" || !h.video { h.panels = .None }
+            if h.video && h.prompt_enabled && h.target == "area" && std.os.target() is .Linux {
+                if h.panels is .None { h.notice = "No safe script position"; continue }
+                if h.panels is .Some(area) && area.reader.is_none() { h.notice = "Reduce area for script"; continue }
+            }
+            if h.video && launcher_position.is_none() { launcher_position = w.panel_origin() }
+            w.set_visible(false)
+            std.time.sleep(std.time.millis(140))
+            if h.video {
+                place_hud(mut w,old_w,old_h,352.0,88.0)
+                old_w = 352.0
+                old_h = 88.0
+                if h.panels is .Some(area) && area.bar is .Some(bar) {
+                    if !w.set_panel_origin(bar.x,bar.y) { h.notice = "Cannot position controls"; w.set_visible(true); continue }
+                }
+            }
+            start_hud(mut h, mut child)?
+            w.set_visible(true)
+            let _ = w.set_window_level(.Floating)
+        }
+    }
+    if h.active { live_command(mut h, mut child, "stop")? }
+}
+
+pub fn open_hud() -> u8 needs { ui.WindowHost, blood_video_reader.Native, blood_x11_panel.Native, blood_x11_hotkeys.Native, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Random, std.sys.Clock } {
+    let program = std.sys.Env.var("BEAM_CAPTURE_ENGINE").unwrap_or(".blood/beam-headless")
+    let child = try { std.sys.spawn_stdin(std.sys.Command {
+        program: move program, args: [], cwd: ".", stdout: .Capture, stderr: .Inherit, timeout_ns: 0,
+    })? } catch { std.sys.IoError { .. } => return 5 }
+    let w = ui.Window.open(672.0, 268.0, "Beam Capture", .Dark, .FloatingPanel { start_hidden: true })
+    if !w.is_open() { child.abort(); return 2 }
+    defer w.close()
+    let watch = blood_x11_panel.watch("Beam Capture")
+    defer blood_x11_panel.unwatch(move watch)
+    let _ = w.set_window_level(.Floating)
+    let _ = w.set_screen_share_private(true)
+    if w.display_at_pointer() is .Some(d) {
+        let r = d.visible_rect()
+        let _ = w.set_panel_origin(r.x + (r.w-672.0)*0.5, if d.top_left_origin() { r.y+r.h-290.0 } else { r.y+48.0 })
+    }
+    let preferences = std.sys.Env.var("BEAM_USER_DIRECTORY").unwrap_or("")
+    let skipped = blood_library.migrate(preferences)
+    let options = beam_host.read_options(preferences)
+    let mode = options.capture_mode.clone()
+    let h = Hud {
+        fonts: hud_fonts(mut w,std.sys.Env.var("BEAM_RESOURCE_ROOT").unwrap_or(".")),
+        assets: launcher_assets(mut w,std.sys.Env.var("BEAM_RESOURCE_ROOT").unwrap_or(".")),
+        video: mode != "screenshot", instant: mode == "instant",
+        preferences, options: options.clone(), cursor: options.show_real_cursor, delay: options.recording_countdown_seconds,
+        icons: glyphs(mut w, "#dadbe0"), accent: glyphs(mut w, "#ff9061"),
+        instant_root: blood_library.destination(preferences,"instant",std.sys.Env.var("BEAM_RECORDINGS")).unwrap_or(""),
+        root: blood_library.destination(preferences, "studio", std.sys.Env.var("BEAM_RECORDINGS")).unwrap_or(""),
+        can_mic: std.sys.Env.var("BEAM_MIC_OUTPUT").is_some(), can_system: std.sys.Env.var("BEAM_SYSTEM_OUTPUT").is_some(),
+        can_camera: std.sys.Env.var("BEAM_CAMERA_ID").is_some() || std.sys.Env.var("BEAM_CAMERA_SELECTION") == .Some("1"),
+    }
+    if skipped > 0 { h.notice = "Library · ${skipped} projects skipped" }
+    w.set_visible(true)
+    try { operate(mut w, mut h, mut child,watch)? } catch { std.sys.IoError { .. } => { child.abort(); return 6 } }
+    let _ = try { child.close_exit()? } catch { std.sys.IoError { .. } => return 6 }
+    0
+}

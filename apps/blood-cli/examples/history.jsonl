@@ -1,0 +1,7 @@
+{"id":"open","command":"document-open","documentId":"demo","sourceDurationMs":5000}
+{"version":1,"id":"batch","method":"transaction","transaction":{"version":1,"documentId":"demo","actorId":"editor","operationId":"first","expectedRevision":0,"commands":[{"type":"clip.trim","payload":{"clipId":"clip-1","edge":"end","timeMs":4000}},{"type":"clip.rate","payload":{"clipId":"clip-1","rate":2}}]}}
+{"version":1,"id":"undo","method":"undo","expectedRevision":1}
+{"version":1,"id":"reject","method":"transaction","transaction":{"version":1,"documentId":"demo","actorId":"editor","operationId":"unknown","expectedRevision":2,"commands":[{"type":"clip.rate","payload":{"clipId":"clip-1","rate":2}},{"type":"clip.delete","payload":{"clipId":"missing"}}]}}
+{"version":1,"id":"same","method":"transaction","transaction":{"version":1,"documentId":"demo","actorId":"editor","operationId":"same","expectedRevision":2,"commands":[{"type":"clip.enable","payload":{"clipId":"clip-1","enabled":true}}]}}
+{"version":1,"id":"history","method":"history-snapshot"}
+{"version":1,"id":"redo","method":"redo","expectedRevision":2}

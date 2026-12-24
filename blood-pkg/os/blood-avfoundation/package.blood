@@ -1,0 +1,14 @@
+Package {
+    name: "blood_avfoundation"
+    version: "0.1.0"
+    caps: []
+    deps: [Dep { name: "blood_webcam" }]
+    ffi: .Some { value: Ffi {
+        symbols: ["blood_av_*"]
+        macos: Link {
+            c_sources: ["camera.m"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["Foundation", "AVFoundation", "CoreMedia", "CoreVideo"]
+        }
+    } }
+}

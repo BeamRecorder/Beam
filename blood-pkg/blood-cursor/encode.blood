@@ -1,0 +1,22 @@
+namespace blood_cursor
+
+pub fn encode(positions: Vec<RecordedMove>) -> Option<(str, str)> {
+    let raw = "["
+    let samples = "{\"version\":2,\"samples\":["
+    let skip = if positions.len() > 216000 { positions.len()-216000 } else { 0u64 }
+    for i in 0u64..positions.len() {
+        let point = positions[i]
+        if i > 0 { raw.push(",") }
+        let json = std.json.encode(point)
+        let fields = try { std.text.strip_prefix(json, "{")? } catch { std.NotFound {} => return .None }
+        raw.push("{\"event\":\"move\",")
+        raw.push(fields)
+        if i < skip { continue }
+        if i > skip { samples.push(",") }
+        let ms = point.session_ns/1000000
+        samples.push("{\"timeMs\":${ms},\"cx\":${point.normalized_x},\"cy\":${point.normalized_y},\"visible\":${point.visible},\"interactionType\":\"move\"}")
+    }
+    raw.push("]")
+    samples.push("]}")
+    .Some((move raw, move samples))
+}

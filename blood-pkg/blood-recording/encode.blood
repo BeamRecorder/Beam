@@ -1,0 +1,123 @@
+namespace blood_recording
+
+// FFmpeg only receives frames on stdin. No device ID or user-supplied arguments.
+priv layer Pipe(format: blood_webcam.Format): VideoSource {
+    fn input(area: Region) -> Option<Vec<str>> {
+        if area.width != format.width || area.height != format.height { return .None }
+        if format.pixel == .Mjpeg { return .Some(["-f", "mjpeg", "-framerate", "${area.fps}", "-i", "pipe:0"]) }
+        let pixel = match format.pixel {
+            .Bgra => "bgra", .Rgba => "rgba", .Yuyv => "yuyv422", .Nv12 => "nv12", .Mjpeg => return .None,
+        }
+        .Some(["-f", "rawvideo", "-pixel_format", pixel, "-video_size", "${area.width}x${area.height}",
+            "-framerate", "${area.fps}", "-i", "pipe:0"])
+    }
+}
+
+priv fn pump(mut child: std.sys.PipeChild, count: u64, fps: u64, format: blood_webcam.Format, camera: bool, control: blood_capture_clock.Control)
+    needs { blood_webcam.Frames, std.sys.Process, std.sys.Clock }
+    fails { blood_webcam.CaptureError, std.sys.IoError } {
+    let capacity = format.capacity
+    let data = Vec.zeroed_u8(capacity)
+    let last_size = 0u64
+    for i in 0u64..count {
+        if i != 0 {
+            let due = i * 1000000000 / fps
+            loop {
+                if blood_capture_clock.cancelled(control) { fail blood_webcam.CaptureError.Cancelled }
+                if blood_capture_clock.paused(control) {
+                    std.time.sleep(std.time.nanos(5000000))
+                    continue
+                }
+                let elapsed = blood_capture_clock.elapsed_ns(control)
+                if blood_capture_clock.stopping(control) {
+                    if due >= blood_capture_clock.duration_ns(control) { return }
+                    break
+                }
+                if elapsed >= due { break }
+                std.time.sleep(std.time.nanos(due - elapsed))
+            }
+            // Preserve the last known image for missed slots. Never sample after stop.
+            let elapsed = blood_capture_clock.elapsed_ns(control)
+            if elapsed > due + 5000000000 { fail blood_webcam.CaptureError.Timeout }
+            if blood_capture_clock.stopping(control) || elapsed >= (i + 1) * 1000000000 / fps {
+                if blood_capture_clock.stopping(control) && due >= blood_capture_clock.duration_ns(control) { return }
+                child.write_all(data.view_of()[0..last_size])?
+                continue
+            }
+        }
+        if blood_capture_clock.cancelled(control) { fail blood_webcam.CaptureError.Cancelled }
+        let dst = data.slice_mut(0, capacity)
+        let sample = blood_webcam.Frames.read(mut dst)?
+        if i == 0 {
+            control.ready.count_down()
+            if !control.ready.wait_timeout(std.time.nanos(12000000000)) { fail blood_webcam.CaptureError.Timeout }
+            control.armed.count_down()
+            if !control.release.try_wait() {
+                control.release.wait()
+                if blood_capture_clock.cancelled(control) { fail blood_webcam.CaptureError.Cancelled }
+                sample = blood_webcam.Frames.read(mut dst)?
+            }
+            if blood_capture_clock.cancelled(control) { fail blood_webcam.CaptureError.Cancelled }
+            blood_capture_clock.begin(control, std.sys.Clock.now())
+        }
+        if sample.size == 0 || sample.size > capacity { fail blood_webcam.CaptureError.InvalidFrame }
+        if camera && blood_capture_clock.requested(control) {
+            let pixel = match format.pixel {
+                .Mjpeg => "mjpeg", .Yuyv => "yuyv", .Nv12 => "nv12", .Rgba => "rgba", .Bgra => "bgra",
+            }
+            blood_capture_clock.offer(control, format.width, format.height, pixel, data.view_of()[0..sample.size])
+        }
+        if sample.pointer is .Some(pos) {
+            let clock = blood_capture_clock.SidecarClock { start_ns: 0, rate: fps }
+            if i == 0 || i*30/fps != (i-1)*30/fps {
+                blood_capture_clock.sample_pointer(control, blood_capture_clock.PointerSample {
+                    relative_ns: blood_capture_clock.session_ns(clock, i), x: pos.0, y: pos.1 })
+            }
+        }
+        last_size = sample.size
+        child.write_all(data.view_of()[0..last_size])?
+    }
+}
+
+pub fn encode(area: Region, photo: bool, path: str)
+    needs { blood_webcam.Frames, std.sys.Process, std.sys.Clock } fails { blood_webcam.CaptureError, std.sys.IoError } {
+    let control = blood_capture_clock.new(1)
+    defer blood_capture_clock.close(move control)
+    encode_synced(area, photo, path, control)?
+}
+
+pub fn encode_synced(area: Region, photo: bool, path: str, control: blood_capture_clock.Control)
+    needs { blood_webcam.Frames, std.sys.Process, std.sys.Clock } fails { blood_webcam.CaptureError, std.sys.IoError } {
+    encode_track(area, photo, path, control, false)?
+}
+
+pub fn encode_camera(area: Region, photo: bool, path: str, control: blood_capture_clock.Control)
+    needs { blood_webcam.Frames, std.sys.Process, std.sys.Clock } fails { blood_webcam.CaptureError, std.sys.IoError } {
+    encode_track(area, photo, path, control, true)?
+}
+
+priv fn encode_track(area: Region, photo: bool, path: str, control: blood_capture_clock.Control, camera: bool)
+    needs { blood_webcam.Frames, std.sys.Process, std.sys.Clock } fails { blood_webcam.CaptureError, std.sys.IoError } {
+    let format = blood_webcam.Frames.format()
+    let args = provide { Pipe(format) } { arguments(area, photo, path) }
+    let .Some(options) = args else { fail blood_webcam.CaptureError.Unsupported }
+    if format.capacity == 0 || format.capacity > 268435456 { fail blood_webcam.CaptureError.Unsupported }
+    let count = if photo { 1u64 } else { (area.duration_ms.to_u64() * area.fps.to_u64() + 999) / 1000 }
+    let child = std.sys.spawn_stdin(std.sys.Command {
+        program: "ffmpeg", args: options.clone(), cwd: ".", stdout: .Null, stderr: .Inherit, timeout_ns: 10800000000000,
+    })?
+    try {
+        pump(mut child, count, area.fps.to_u64(), format, camera, control)?
+    } catch {
+        std.sys.IoError { kind, path: file } => { child.abort(); fail std.sys.io(kind, file) },
+        blood_webcam.CaptureError.Unavailable => { child.abort(); fail blood_webcam.CaptureError.Unavailable },
+        blood_webcam.CaptureError.Denied => { child.abort(); fail blood_webcam.CaptureError.Denied },
+        blood_webcam.CaptureError.Busy => { child.abort(); fail blood_webcam.CaptureError.Busy },
+        blood_webcam.CaptureError.Unsupported => { child.abort(); fail blood_webcam.CaptureError.Unsupported },
+        blood_webcam.CaptureError.Timeout => { child.abort(); fail blood_webcam.CaptureError.Timeout },
+        blood_webcam.CaptureError.Lost => { child.abort(); fail blood_webcam.CaptureError.Lost },
+        blood_webcam.CaptureError.InvalidFrame => { child.abort(); fail blood_webcam.CaptureError.InvalidFrame },
+        blood_webcam.CaptureError.Cancelled => { child.abort(); fail blood_webcam.CaptureError.Cancelled },
+    }
+    if child.close_exit()? != .Code(0) { fail blood_webcam.CaptureError.Lost }
+}

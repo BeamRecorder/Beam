@@ -1,0 +1,22 @@
+namespace blood_system_audio
+
+pub fn start() -> Option<u64> needs { blood_audio_input.Inputs } {
+    let id = blood_audio_input.Inputs.open(2, "")
+    if id == 0 { return .None }
+    .Some(id)
+}
+
+pub fn level(id: u64) -> Option<f64> needs { blood_audio_input.Inputs } {
+    if id == 0 { return .Some(0.0) }
+    let peak = blood_audio_input.Inputs.level(id)
+    if !peak.is_finite() || peak < 0.0 { return .None }
+    .Some(peak.min(1.0))
+}
+
+pub fn stop(id: u64) needs { blood_audio_input.Inputs } {
+    if id != 0 { blood_audio_input.Inputs.close(id) }
+}
+
+pub fn record(path: str, duration_ms: u32) -> bool needs { blood_audio_input.Inputs, std.sys.Fs } fails { std.sys.IoError } {
+    blood_audio_input.record(path, true, duration_ms, "")?
+}

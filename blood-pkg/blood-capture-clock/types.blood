@@ -1,0 +1,31 @@
+namespace blood_capture_clock
+
+pub struct Control {
+    priv positions: std.sync.Mutex<Vec<PointerSample>>,
+    priv wanted: std.sync.Atomic<bool>,
+    priv preview: std.sync.Mutex<Option<Preview>>,
+    priv state: std.sync.Atomic<u32>,
+    priv epoch: std.sync.Atomic<u64>,
+    priv pause_ns: std.sync.Atomic<u64>,
+    priv stop_ns: std.sync.Atomic<u64>,
+    priv muted: std.sync.Atomic<bool>,
+    priv system_peak: std.sync.Atomic<u32>,
+    priv mic_peak: std.sync.Atomic<u32>,
+    pub ready: std.sync.Latch,
+    pub start: std.sync.Latch,
+    pub armed: std.sync.Latch,
+    pub release: std.sync.Latch,
+}
+
+// A single on-demand sample, independent of the encoded track. The recorder
+// never waits for the UI and never writes preview data to disk.
+pub struct Preview {
+    pub width: u32, pub height: u32, pub pixel: str, pub data: Vec<u8>,
+}
+
+// A media slot is local to a segment. Session timestamps include pauses.
+@derive(Copy)
+pub struct SidecarClock { pub start_ns: u64, pub rate: u64 }
+
+@derive(Copy)
+pub struct PointerSample { pub relative_ns: u64, pub x: i32, pub y: i32 }

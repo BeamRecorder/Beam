@@ -1,0 +1,20 @@
+namespace blood_cursor_packs
+
+pub struct Sprite { pub pixels: Vec<u8>, pub width: u64, pub height: u64, pub x: f64, pub y: f64 }
+
+pub struct Playback { pub track: blood_cursor.Telemetry, pub offset_ms: f64, pub sprite: Sprite }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Preference { cursor_pack_id: str = "builtin:macos" }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Segment { path: str, start_ns: u64, complete: bool = true }
+
+@derive(std.Json)
+struct Track { kind: str, segments: Vec<Segment> }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Manifest { cursor_embedded: bool = false, tracks: Vec<Track> }

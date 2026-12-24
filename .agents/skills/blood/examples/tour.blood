@@ -1,0 +1,127 @@
+/// A quick tour of derives, structs, enums, generics, failures, arenas, `Vec`, and `Option`.
+namespace tour
+
+@derive(Copy, std.Eq)
+pub struct Pair { left: u64, right: u64 }
+
+test "structs compare by value" {
+    let p = Pair { left: 7, right: 3 }
+    assert p == p
+    assert p != Pair { left: 7, right: 4 }
+}
+
+/// `@derive` on a generic struct or enum writes one impl that each use instantiates.
+@derive(std.Eq, std.Show)
+pub struct Duo<T> { a: T, b: T }
+
+@derive(std.Eq, std.Show)
+pub enum Maybe<T> { No, Yes { v: T } }
+
+test "derives on generic types" {
+    let d = Duo<u64> { a: 1, b: 2 }
+    assert d == d && d != Duo<u64> { a: 2, b: 1 }
+    let m: Maybe<str> = .Yes("x")
+    assert m == .Yes("x") && m != .No
+    assert !std.text.show(d).is_empty()
+}
+
+@derive(Copy)
+pub struct Point { x: i64, y: i64 }
+
+@derive(Copy)
+pub enum Shape {
+    Circle { r: u64 },
+    Rect { w: u64, h: u64 },
+    Empty,
+}
+
+@derive(Copy)
+pub struct TooBig { n: u64 }
+
+pub fn area(s: Shape) -> u64 {
+    match s {
+        .Circle(r) => 3 * r * r,
+        .Rect { w, h } => w * h,
+        .Empty => 0,
+    }
+}
+
+pub fn moved(p: Point, dx: i64) -> Point { Point { x: p.x + dx, ..p } }
+
+pub fn bump(mut n: u64) { n += 1 }
+
+pub fn biggest<T: std.Ord + std.Copy>(move a: T, move b: T) -> T { match a.cmp(b) { .Less => b, _ => a } }
+
+pub fn checked(n: u64) -> u64 fails { TooBig } {
+    if n > 100 { fail TooBig { n } } else { n * 2 }
+}
+
+pub fn sum_to(n: u64) -> u64 {
+    loop (i: u64 = 0, acc: u64 = 0) {
+        if i > n { break acc } else { continue(i + 1, acc + i) }
+    }
+}
+
+pub fn evens(move v: Vec<u64>) -> Vec<u64> {
+    v.retain { x => x % 2 == 0 }
+    v
+}
+
+pub fn first_or(v: Vec<u64>, d: u64) -> u64 {
+    v.get_cloned(0) ?? d
+}
+
+pub fn opt(o: Option<u64>) -> u64 {
+    o ?? 0
+}
+
+pub fn slice_sum(n: u64) -> u64 {
+    provide { std.mem.Arena } {
+        let xs = std.slice.new<u64>(n, 2)
+        let t = 0
+        for x in xs { t += x }
+        t
+    }
+}
+
+pub fn to_u(x: i64) -> u64 { x.to_u64() }
+
+test "shapes" {
+    assert area(.Rect { w: 2, h: 3 }) == 6
+    assert area(.Empty) == 0
+}
+
+test "structs and mut" {
+    let p = moved(Point { x: 1, y: 2 }, 5)
+    let n = 1
+    bump(mut n)
+    assert p.x == 6
+    assert p.y == 2
+    assert n == 2
+}
+
+test "generics and loops" {
+    assert biggest<u64>(3, 9) == 9
+    assert sum_to(4) == 10
+    assert slice_sum(3) == 6
+}
+
+test "failures" {
+    assert checked(5)? == 10
+    assert (checked(500) catch { TooBig { n } => n }) == 500
+}
+
+test "vec and option" {
+    let v: Vec<u64> = [1, 4, 6]
+    assert first_or(v, 9) == 1
+    assert opt(.Some(3)) == 3
+    assert to_u(7) == 7
+    assert evens(move v).len() == 2
+}
+
+test "sort numbers" {
+    let v: Vec<i64> = [3, -1, 2]
+    v.sort()
+    let s = std.text.join("a,b,c".split(","), "-")
+    assert v.get_cloned(0) == .Some(-1) && s == "a-b-c"
+}

@@ -1,0 +1,118 @@
+namespace beam_desktop
+
+priv fn recording_switch(mut v: ui.View<PreferenceAction>, key: str, enabled: bool, available: bool) {
+    let rail = v.style(ui.Style { radius: 12.0,bg: .Some(ui.Color.from_rgb(if enabled { 0xa1a1a6 } else { 0x414144 },1.0)),
+        transition: .Curve(ui.motion.SNAP.enter) })
+    v.row("switch",ui.Box { style: rail,w: .Fixed(44.0),h: .Fixed(24.0),align: .Center }) { mut v =>
+        if available { v.on_click(.Change(key.clone())) }
+        v.spacer("gap",.Fixed(if enabled { 22.0 } else { 2.0 }),.Fixed(1.0))
+        v.rect("thumb",ui.Box { style: v.style(studio_surface(if enabled { 0x2b2b2e } else { 0xa1a1a6 },10.0)),w: .Fixed(20.0),h: .Fixed(20.0) })
+    }
+}
+
+fn desktop_controls(mut v: ui.View<PreferenceAction>, s: PreferencesPanel) {
+    let mac = std.os.target() is .MacOs
+    let o = s.options
+    v.col("desktop",ui.Box { style: v.style(studio_surface(0x2b2b2e,12.0)),w: .Fill,h: .Fixed(if mac { 140.0 } else { 167.0 }),gap: 14.0 }.with_pad_all(18.0)) { mut v =>
+        for key in ["showRealCursor","hideTaskbar","hideDesktopIcons"] {
+            let cursor = key == "showRealCursor"
+            let available = cursor || mac
+            let title = match key { "showRealCursor" => "Show real cursor", "hideTaskbar" => if mac { "Hide Dock" } else { "Hide taskbar" }, _ => "Hide desktop icons" }
+            let on = match key { "showRealCursor" => o.show_real_cursor,"hideTaskbar" => o.hide_taskbar,_ => o.hide_desktop_icons }
+            let style = v.style(ui.Style { opacity: if available { 1.0 } else { 0.4 } })
+            v.row(key,ui.Box { style,w: .Fill,h: .Fixed(24.0),align: .Center,gap: 12.0 }) { mut v =>
+                blood_ui.label(mut v,"label",title,0xf4f4f5,12.0)
+                if cursor { v.image("info",ui.Size { w: 14.0,h: 14.0 },s.icons[32]) }
+                v.spacer("gap",.Fill,.Fixed(1.0))
+                recording_switch(mut v,key,on,available)
+            }
+        }
+        if !mac {
+            blood_ui.label(mut v,"note",if std.os.target() is .Linux { "Desktop visibility controls are unavailable on Linux." } else { "Desktop visibility controls are unavailable." },0xa1a1a6,10.0)
+        }
+    }
+}
+
+fn recording_title(mut v: ui.View<PreferenceAction>, title: str, subtitle: str) {
+    v.col("copy",ui.Box { w: .Fill,gap: 6.0 }) { mut v =>
+        blood_ui.label(mut v,"title",title,0xf4f4f5,13.0)
+        blood_ui.label(mut v,"subtitle",subtitle,0xa1a1a6,12.0)
+    }
+}
+
+fn recording_select(mut v: ui.View<PreferenceAction>, text: str, icon: ui.ImageId, key: str) {
+    let style = v.style(ui.Style { radius: 7.0,bg: .Some(ui.Color.from_rgb(0x212123,1.0)),border_w: 1.0,border: .Some(ui.Color.from_rgb(0x4c4c50,1.0)) })
+    v.row("select",ui.Box { style,w: .Fixed(if key == "bar" { 158.0 } else { 124.0 }),h: .Fixed(34.0),align: .Center }.with_pad_xy(10.0,0.0)) { mut v =>
+        v.on_click(.Menu(key.clone()))
+        blood_ui.label(mut v,"current",text,0xf4f4f5,12.0)
+        v.spacer("space",.Fill,.Fixed(1.0))
+        v.image("chevron",ui.Size { w: 14.0,h: 14.0 },icon)
+    }
+}
+
+fn bar_label(mode: str) -> str {
+    match mode { "always" => "Always visible","auto-fade" => "Auto-fade",_ => "Hidden until hovered" }
+}
+
+fn recording_cards(mut v: ui.View<PreferenceAction>, s: PreferencesPanel) {
+    let surface = v.style(studio_surface(0x2b2b2e,12.0))
+    desktop_controls(mut v,s)
+    v.col("top",ui.Box { style: surface,w: .Fill,h: .Fixed(237.0),gap: 16.0 }.with_pad_all(18.0)) { mut v =>
+        window_preview(mut v,s)
+        v.row("control",ui.Box { w: .Fill,h: .Fixed(42.0),align: .Center }) { mut v =>
+            recording_title(mut v,"Always on top","Keep the Recorder setup window above your other apps.")
+            recording_switch(mut v,"alwaysOnTop",s.options.always_on_top,true)
+        }
+    }
+    v.col("visibility",ui.Box { style: surface,w: .Fill,h: .Fixed(if s.menu == "bar" { 309.0 } else { 189.0 }),gap: 16.0 }.with_pad_all(18.0)) { mut v =>
+        recording_preview(mut v,s)
+        v.row("control",ui.Box { w: .Fill,h: .Fixed(42.0),align: .Center }) { mut v =>
+            recording_title(mut v,"Recorder bar","Visibility while recording")
+            recording_select(mut v,bar_label(beam_host.bar_mode(s.options)),s.assets[13],"bar")
+        }
+        if s.menu == "bar" {
+            v.col("modes",ui.Box { w: .Fill,align: .End }) { mut v =>
+                for mode in ["always","auto-fade","hover-only"] {
+                    v.row(mode,ui.Box { style: v.style(blood_ui.tile(mode == beam_host.bar_mode(s.options),5.0)),w: .Fixed(158.0),h: .Fixed(32.0),align: .Center }.with_pad_xy(10.0,0.0)) { mut v =>
+                        v.on_click(.BarMode(mode.clone()))
+                        blood_ui.label(mut v,"name",bar_label(mode),0xf4f4f5,12.0)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn recording_settings(mut v: ui.View<PreferenceAction>, s: PreferencesPanel) {
+    let o = s.options
+    v.scroll("recording-settings",ui.Box { w: .Fill,h: .Fill }) { mut v =>
+        v.col("content",ui.Box { w: .Fill,gap: 12.0 }.with_pad_xy(28.0,28.0)) { mut v =>
+            v.col("header",ui.Box { h: .Fixed(68.0),gap: 7.0 }) { mut v =>
+                blood_ui.label(mut v,"heading","Recording",0xf4f4f5,24.0)
+                blood_ui.label(mut v,"description","Set up the controls and countdown for your next recording.",0xa1a1a6,13.0)
+            }
+            recording_cards(mut v,s)
+            v.row("start",ui.Box { style: v.style(studio_surface(0x2b2b2e,12.0)),w: .Fill,h: .Fixed(149.0),align: .Center }.with_pad_all(18.0)) { mut v =>
+                v.col("copy",ui.Box { w: .Fill,gap: 3.0 }) { mut v =>
+                    blood_ui.label(mut v,"title","Recording start",0xf4f4f5,13.0)
+                    v.spacer("gap",.Fixed(1.0),.Fixed(4.0))
+                    for line in ["Automatically: the countdown starts after", "you choose a screen, window or region.", "When I’m ready: adjust devices, then", "press Record to start the countdown."] {
+                        blood_ui.label(mut v,line,line,0xa1a1a6,12.0)
+                    }
+                }
+                recording_select(mut v,if o.recording_start_automatically { "Automatically" } else { "When I’m ready" },s.assets[13],"start")
+            }
+            if s.menu == "start" { recording_options(mut v,"start",if o.recording_start_automatically { 0 } else { 1 }) }
+            v.row("countdown",ui.Box { style: v.style(studio_surface(0x2b2b2e,12.0)),w: .Fill,h: .Fixed(77.0),align: .Center }.with_pad_all(18.0)) { mut v =>
+                recording_title(mut v,"Countdown","Select delay before start")
+                recording_select(mut v,recording_option("countdown",o.recording_countdown_seconds),s.assets[13],"countdown")
+            }
+            if s.menu == "countdown" { recording_options(mut v,"countdown",o.recording_countdown_seconds) }
+            preference_choices(mut v,"fps","Frame rate (fps)",o.target_fps,[24,30,60,120])
+            preference_choices(mut v,"bitrate","Video bitrate (Mbps)",(o.video_bitrate_bps/1000000).to_u32(),[6,12,24,48])
+            preference_choices(mut v,"interval","Keyframe interval (s)",o.keyframe_interval_seconds,[1,2])
+            preference_row(mut v,"mirrorCamera","Mirror camera preview",switch_text(o.mirror_camera))
+            if s.allow_pointer && std.os.target() is .Linux { preference_row(mut v,"separateCursor","Editable cursor · X11",switch_text(o.separate_cursor)) }
+        }
+    }
+}

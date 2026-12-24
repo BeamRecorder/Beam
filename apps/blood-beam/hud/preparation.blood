@@ -1,0 +1,55 @@
+namespace beam_desktop
+
+fn camera_width(h: Hud) -> f32 {
+    if !h.camera { return 124.0 }
+    (46.0f32+h.camera_label.len.to_f32()*7.0).clamp(124.0,240.0)
+}
+
+fn microphone_width(h: Hud) -> f32 {
+    if !h.mic { return 143.0 }
+    (48.0f32+h.mic_label.len.to_f32()*7.0).clamp(143.0,240.0)
+}
+
+fn preparation_device(mut v: ui.View<HudAction>, h: Hud, key: str, text: str, icon: ui.ImageId, width: f32) {
+    let style = v.style(ui.Style { radius: 7.0,hover_bg: .Some(ui.Color.from_rgb(0x343438,1.0)) })
+    v.row(key,ui.Box { style,w: .Fixed(width),h: .Fixed(28.0),align: .Center }.with_pad_xy(1.0,0.0)) { mut v =>
+        v.on_click(HudAction { command: key.clone() })
+        v.describe(0u8,text)
+        let size = if key == "camera-menu" { 14.0f32 } else { 24.0f32 }
+        meter_icon(mut v,h,key,icon,size)
+        v.spacer("gap",.Fixed(8.0),.Fixed(1.0))
+        v.row("label",ui.Box { style: v.style(ui.Style { clip_children: true }),w: .Fill,h: .Fixed(18.0),align: .Center }) { mut v =>
+            hud_label(mut v,"name",text,0xf5f5f7,14.0,h.fonts.semibold)
+        }
+        v.image("chevron",ui.Size { w: 12.0,h: 12.0 },h.icons[19])
+    }
+}
+
+fn preparation_bar(mut v: ui.View<HudAction>, h: Hud) {
+    let timer = h.remaining > 0
+    v.key(.Escape,ui.Mods {},HudAction { command: if timer { "cancel-timer" } else { "prepare-cancel" } })
+    if !timer { v.key(.Enter,ui.Mods {},HudAction { command: "take" }) }
+    let style = v.style(ui.Style { radius: 11.0,bg: .Some(ui.Color.from_rgb(0x212123,1.0)),
+        border: .Some(ui.Color.from_rgb(0x505054,1.0)),border_w: 1.0 })
+    v.row("prepare",ui.Box { style,w: .Fixed(hud_width(h)-32.0),h: .Fixed(56.0),align: .Center,gap: 4.0 }.with_pad_xy(9.0,8.0)) { mut v =>
+        hud_grip(mut v,h)
+        launcher_button(mut v,"prepare-cancel",h.icons[12],36.0,16.0)
+        launcher_button(mut v,"teleprompter",h.assets[6],36.0,16.0)
+        v.row("separator",ui.Box { w: .Fixed(9.0),h: .Fixed(24.0),justify: .Center }) { mut v =>
+            v.rect("divider",ui.Box { style: v.style(studio_surface(0x3c3c40,0.0)),w: .Fixed(1.0),h: .Fixed(24.0) })
+        }
+        preparation_device(mut v,h,"camera-menu",if h.camera { input_label(h.camera_label,25) } else { "Camera Off" },if h.camera { h.icons[5] } else { h.assets[9] },camera_width(h))
+        preparation_device(mut v,h,"microphone-menu",if h.mic { input_label(h.mic_label,25) } else { "No microphone" },if h.mic { h.icons[7] } else { h.assets[10] },microphone_width(h))
+        preparation_device(mut v,h,"system-audio-menu",if h.system { "System audio" } else { "No system audio" },if h.system { h.icons[9] } else { h.assets[11] },150.0)
+        launcher_button(mut v,"settings",h.icons[22],36.0,16.0)
+        v.row("confirm",ui.Box { style: v.style(studio_surface(0xcf4a1d,7.0)),w: .Fixed(131.0),h: .Fixed(36.0),align: .Center,justify: .Center,gap: 8.0 }) { mut v =>
+            v.on_click(HudAction { command: if timer { "cancel-timer" } else { "take" } })
+            v.image("ring",ui.Size { w: 16.0,h: 16.0 },h.icons[40])
+            hud_label(mut v,"name",if timer { "Cancel" } else { "Record" },0xffffff,14.0,h.fonts.semibold)
+            v.row("countdown",ui.Box { w: .Fixed(if h.delay == 0 || h.delay >= 10 { 32.0 } else { 27.0 }),h: .Fixed(16.0),align: .Center,gap: 4.0 }) { mut v =>
+                v.image("time",ui.Size { w: 12.0,h: 12.0 },h.icons[41])
+                hud_label(mut v,"delay",if timer { "${h.remaining}s" } else if h.delay == 0 { "Off" } else { "${h.delay}s" },0xffffff,10.0,h.fonts.semibold)
+            }
+        }
+    }
+}

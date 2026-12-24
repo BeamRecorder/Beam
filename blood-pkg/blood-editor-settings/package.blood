@@ -1,0 +1,5 @@
+Package {
+    name: "blood_editor_settings"
+    version: "0.1.0"
+    caps: []
+}

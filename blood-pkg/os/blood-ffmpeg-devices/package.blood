@@ -1,0 +1,6 @@
+Package {
+    name: "blood_ffmpeg_devices"
+    version: "0.1.0"
+    caps: []
+    deps: [Dep { name: "blood_recording" }, Dep { name: "blood_x11" }]
+}

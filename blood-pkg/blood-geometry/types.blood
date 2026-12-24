@@ -1,9 +1,30 @@
 namespace blood_geometry
 
-@derive(Eq, Copy)
+@derive(Eq, Copy, std.Json)
 pub struct Rect {
     pub x: f64,
     pub y: f64,
     pub width: f64,
     pub height: f64,
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Point { pub x: f64, pub y: f64 }
+
+@derive(Copy, Eq, std.Json)
+pub struct Size { pub width: f64, pub height: f64 }
+
+@derive(Copy, Eq, std.Json)
+pub struct Affine {
+    pub a: f64 = 1.0, pub b: f64 = 0.0, pub c: f64 = 0.0,
+    pub d: f64 = 1.0, pub tx: f64 = 0.0, pub ty: f64 = 0.0,
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Crop { pub x: u32, pub y: u32, pub width: u32, pub height: u32 }
+
+@derive(std.Json)
+pub struct Placement {
+    pub screen: Rect, pub avoid: Vec<Rect>, pub desired: Rect,
+    pub minimum: Option<Size> = .None, pub gap: f64 = 0.0,
 }

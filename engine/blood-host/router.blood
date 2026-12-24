@@ -1,6 +1,6 @@
 namespace beam_host
 
-pub fn handle(mut host: Host, line: [u8]) -> str needs { std.sys.Fs, std.sys.Process } {
+pub fn handle_editor(mut host: Host, line: [u8]) -> str needs { std.sys.Fs, std.sys.Process } {
     if line.len > 1048576 { return beam_engine.invalid_line() }
     let root = std.json.Cursor.new(line)
     let request = try {
@@ -8,19 +8,36 @@ pub fn handle(mut host: Host, line: [u8]) -> str needs { std.sys.Fs, std.sys.Pro
         std.json.decode_bytes<beam_engine.Request>(line)?
     } catch { std.json.Bad { .. } => return beam_engine.invalid_line() }
     match request.command {
-        "x11-screenshot" | "x11-record" => capture(host, request.id, line, request.command == "x11-screenshot"),
+        "document-stage" | "document-save" | "document-load" | "document-recovery" | "document-recover" =>
+            persistence(mut host, request.id, request.command),
+        name if name.starts_with("teleprompter-") => {
+            let action = try { std.json.decode_bytes<blood_teleprompter.Action>(line)? } catch {
+                std.json.Bad { .. } => return beam_engine.failure(request.id,"invalid-configuration","Invalid teleprompter command")
+            }
+            if !blood_teleprompter.apply(mut host.prompt,action) {
+                return beam_engine.failure(request.id,"invalid-configuration","Invalid teleprompter action")
+            }
+            beam_engine.success(request.id,host.prompt)
+        }
+        "shortcuts-list" => beam_engine.success(request.id,shortcut_rows(host.preferences)),
+        "shortcuts-set" => change_binding(host.preferences,request.id,line),
+        "hud-shortcuts-get" => beam_engine.success(request.id,hud_shortcuts(host.preferences)),
+        "hud-shortcut-resolve" => resolve_shortcut(request.id,line),
+        "recording-settings-get" => beam_engine.success(request.id,read_options(host.preferences)),
+        "recording-settings-patch" => {
+            let data = try { root.field("settings")?.raw()? } catch { std.json.Bad { .. } => return beam_engine.invalid_line() }
+            patch_capture_settings(host.preferences,request.id,data)
+        }
+        "editor-settings-save" => save_style(host, request.id),
+        "library-list" | "library-resolve" | "library-open" | "library-read" => library(mut host, request.id, request.command, line),
+        "library-migrate" => {
+            if host.preferences == "" { return beam_engine.failure(request.id, "permission-denied", "Set BEAM_USER_DIRECTORY") }
+            beam_engine.success(request.id, blood_library.migrate(host.preferences))
+        }
         "media-open" => open_media(mut host, request.id),
         "export-start" => export_media(host, request.id, false),
         "frame-render" => export_media(host, request.id, true),
-        "commands-list" => {
-            let catalog = beam_engine.catalog()
-            catalog.commands.push("x11-screenshot")
-            catalog.commands.push("x11-record")
-            catalog.commands.push("media-open")
-            catalog.commands.push("export-start")
-            catalog.commands.push("frame-render")
-            beam_engine.success(request.id, catalog)
-        }
+        "commands-list" => commands(request.id, false),
         "document-open" => {
             if host.media.is_some() {
                 return beam_engine.failure(request.id, "invalid-transition", "Source duration is fixed for open media")
@@ -28,5 +45,81 @@ pub fn handle(mut host: Host, line: [u8]) -> str needs { std.sys.Fs, std.sys.Pro
             beam_engine.dispatch(mut host.session, line)
         }
         _ => beam_engine.dispatch(mut host.session, line)
+    }
+}
+
+pub fn commands(id: str, background: bool) -> str {
+    let catalog = beam_engine.catalog()
+    catalog.commands.push("x11-screenshot")
+    catalog.commands.push("x11-record")
+    catalog.commands.push("screen-screenshot")
+    if background { catalog.commands.push("screen-snapshot") }
+    catalog.commands.push("screen-record")
+    catalog.commands.push("video-frame")
+    catalog.commands.push("camera-discover")
+    catalog.commands.push("camera-screenshot")
+    catalog.commands.push("camera-record")
+    catalog.commands.push("library-migrate")
+    catalog.commands.push("library-list")
+    for action in ["get","set","edit","play","pause","advance","reset","next","previous","scroll"] {
+        catalog.commands.push("teleprompter-${action}")
+    }
+    catalog.commands.push("shortcuts-list")
+    catalog.commands.push("shortcuts-set")
+    catalog.commands.push("hud-shortcuts-get")
+    catalog.commands.push("hud-shortcut-resolve")
+    catalog.commands.push("recording-settings-get")
+    catalog.commands.push("recording-settings-patch")
+    catalog.commands.push("editor-settings-save")
+    catalog.commands.push("library-resolve")
+    catalog.commands.push("library-read")
+    catalog.commands.push("library-open")
+    catalog.commands.push("media-open")
+    for name in ["document-stage", "document-save", "document-load", "document-recovery", "document-recover"] {
+        if background { catalog.commands.push(name.clone()) }
+    }
+    catalog.commands.push("export-start")
+    catalog.commands.push("frame-render")
+    if background {
+        for name in ["camera-preview-frame", "prepare", "start", "pause", "resume", "stop", "cancel", "discard", "discover", "source-preview", "resolve-display", "window-selection-preview", "capabilities", "permissions", "source-bounds", "formats", "microphone-discover", "start-microphone-preview", "microphone-preview-level", "microphone-preview-spectrum", "stop-microphone-preview",
+            "microphone-mute", "microphone-unmute", "start-system-audio-preview", "system-audio-preview-level", "stop-system-audio-preview", "microphone-record", "system-audio-record"] { catalog.commands.push(name.clone()) }
+        catalog.commands.push("screen-record-async")
+        catalog.commands.push("camera-record-async")
+        catalog.commands.push("capture-poll")
+        catalog.commands.push("capture-wait")
+    }
+    beam_engine.success(id, catalog)
+}
+
+
+pub fn handle(mut host: Host, line: [u8]) -> str
+    needs { blood_clipboard.Native, blood_audio_input.Inputs, std.tasks.Tasks, std.sys.Fs, std.sys.Process, blood_video_reader.Native, std.sys.Clock, blood_screen.Screens, blood_camera_input.Cameras } {
+    if line.len > 1048576 { return beam_engine.invalid_line() }
+    let request = try {
+        if std.json.Cursor.new(line).get_field("method")?.is_some() { return handle_editor(mut host, line) }
+        std.json.decode_bytes<beam_engine.Request>(line)?
+    } catch { std.json.Bad { .. } => return beam_engine.invalid_line() }
+    match request.command {
+        "x11-screenshot" | "x11-record" | "screen-screenshot" | "screen-record" |
+        "video-frame" | "camera-screenshot" | "camera-record" => capture(host, request.id, line, request.command),
+        "screen-snapshot" => try { snapshot_screen(host, request.id, line)? } catch {
+            std.sys.IoError { kind, .. } => storage_failure(request.id, kind),
+        },
+        "source-preview" => try { preview(host, request.id, line)? } catch {
+            std.sys.IoError { kind, .. } => storage_failure(request.id, kind),
+        },
+        "discover" | "resolve-display" | "window-selection-preview" | "capabilities" | "permissions" | "source-bounds" | "formats" =>
+            catalog_request(host, request.id, request.command, line),
+        "camera-discover" => try {
+            beam_engine.success(request.id, blood_camera_input.Cameras.discover()?)
+        } catch {
+            std.sys.IoError { .. } => beam_engine.failure(request.id, "discovery-error", "Cannot read device metadata"),
+            blood_webcam.CaptureError.Denied => beam_engine.failure(request.id, "permission-denied", "Camera access refused"),
+            blood_webcam.CaptureError.Unavailable | blood_webcam.CaptureError.Unsupported |
+            blood_webcam.CaptureError.Timeout | blood_webcam.CaptureError.Lost | blood_webcam.CaptureError.InvalidFrame |
+            blood_webcam.CaptureError.Cancelled | blood_webcam.CaptureError.Busy =>
+                beam_engine.failure(request.id, "discovery-error", "Cannot enumerate cameras"),
+        },
+        _ => handle_editor(mut host, line),
     }
 }

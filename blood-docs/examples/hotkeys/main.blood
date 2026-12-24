@@ -1,0 +1,10 @@
+namespace example
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let .Some(chord) = blood_hotkeys.parse("Mod+Shift+K", false) else {
+        fail std.sys.io(.Invalid, "shortcut")
+    }
+    let win = blood_hotkeys.code(chord, "windows")
+    let mac = blood_hotkeys.code(chord, "macos")
+    std.sys.Stdio.write_out("keysym=${chord.key} mask=${chord.modifiers} VK=${win.key} Carbon=${mac.key}\n")?
+}

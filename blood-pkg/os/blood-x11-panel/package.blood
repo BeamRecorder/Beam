@@ -1,0 +1,8 @@
+Package {
+    name: "blood_x11_panel"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: ["blood_x11_panel_undecorate", "blood_x11_panel_watch", "blood_x11_panel_hover", "blood_x11_panel_unwatch"]
+        linux: Link { c_sources: ["panel.c"], libs: ["xcb"] }
+    }
+}

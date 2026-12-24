@@ -5,7 +5,7 @@ pub struct Bounds {
     pub x: f64, pub y: f64, pub width: f64, pub height: f64,
 }
 
-@derive(std.Json, Copy)
+@derive(std.Json)
 @std.Json(rename_all: "camelCase")
 pub struct Layout {
     pub canvas_width: f64,
@@ -17,3 +17,6 @@ pub struct Layout {
     pub height_percent: f64 = 40.0,
     pub transform: Option<Bounds> = .None,
 }
+
+@derive(Copy)
+pub struct Mirror { pub horizontal: bool = false, pub vertical: bool = false }

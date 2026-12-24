@@ -1,0 +1,22 @@
+namespace example
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let origin = blood_geometry.Point { x: 0.0, y: 0.0 }
+    let left = blood_geometry.Point { x: -1280.0, y: -120.0 }
+    let pixel = blood_geometry.Point { x: -1920.0, y: -180.0 }
+    let .Some(a) = blood_geometry.display(left, pixel, 1.5) else { return 1 }
+    let .Some(b) = blood_geometry.display(origin, origin, 1.25) else { return 1 }
+    for m in [a, b] {
+        let map = blood_geometry.then_apply(m, blood_geometry.rotation(90.0, origin))
+        let .Some(inv) = blood_geometry.inverse(map) else { return 2 }
+        for point in [blood_geometry.Point { x: -12.0, y: 40.0 }, blood_geometry.Point { x: 36.0, y: 100.0 }] {
+            let .Some(p) = blood_geometry.apply(map, point) else { return 3 }
+            let .Some(q) = blood_geometry.apply(inv, p) else { return 4 }
+            std.sys.Stdio.write_out("${std.json.encode(q)}\n")?
+        }
+    }
+    let r = blood_geometry.Rect { x: 0.999, y: 0.999, width: 0.001, height: 0.001 }
+    let crop = blood_geometry.crop(r, 1000, 1000, true)
+    std.sys.Stdio.write_out("${std.json.encode(crop)}\n")?
+    0
+}

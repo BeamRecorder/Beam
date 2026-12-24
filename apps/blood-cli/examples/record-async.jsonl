@@ -1,0 +1,4 @@
+{"id":"take","command":"screen-record-async","width":940,"height":760,"durationMs":3000,"cursor":false}
+{"id":"scene","command":"scene-get"}
+{"id":"poll","command":"capture-poll","jobId":"take"}
+{"id":"end","command":"capture-wait","jobId":"take"}

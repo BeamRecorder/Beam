@@ -1,0 +1,37 @@
+namespace blood_screen
+
+priv fn parse(data: [u8]) -> Option<Vec<Target>> {
+    let targets: Vec<Target> = []
+    let i = 0u64
+    while i < data.len {
+        if data.len - i < 24 { return .None }
+        let bounds = Bounds { x: std.bytes.load_i32_le(data, i), y: std.bytes.load_i32_le(data, i+4),
+            width: std.bytes.load_u32_le(data, i+8), height: std.bytes.load_u32_le(data, i+12) }
+        let a = std.bytes.load_u32_le(data, i+16).to_u64()
+        let b = std.bytes.load_u32_le(data, i+20).to_u64()
+        i += 24
+        if a == 0 || a + b > data.len - i { return .None }
+        let id = try { std.text.from_utf8_slice(data[i..i+a])? } catch { std.Malformed { .. } => return .None }
+        i += a
+        let label = try { std.text.from_utf8_slice(data[i..i+b])? } catch { std.Malformed { .. } => id.clone() }
+        i += b
+        targets.push(Target { id: move id, label: move label, bounds })
+    }
+    .Some(move targets)
+}
+
+pub fn discover(display: str) -> Option<Vec<Target>> needs { Native } {
+    if std.os.target() is .Linux && display == "portal" {
+        let bounds = Bounds { x: 0, y: 0, width: 0, height: 0 }
+        return .Some([Target { id: "portal:monitor", label: "Display", bounds },
+            Target { id: "portal:window", label: "Window", bounds }])
+    }
+    let bytes = Vec.zeroed_u8(1048576)
+    let out = bytes.slice_mut(0, 1048576)
+    let n = provide { std.mem.Arena } {
+        let source = try { std.ffi.CStr.from_str(display)? } catch { std.Malformed { .. } => return .None }
+        Native.list(source, mut out)
+    }
+    if n < 0 || n > 1048576 { return .None }
+    parse(bytes.view_of()[0..n.to_u64()])
+}

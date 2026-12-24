@@ -1,0 +1,89 @@
+namespace blood_teleprompter
+
+pub fn color(value: str) -> Option<u32> {
+    if value.len != 7 || !value.starts_with("#") { return .None }
+    let rgb = 0u32
+    for ch in value[1..7].chars() {
+        rgb *= 16
+        if ch >= 48 && ch <= 57 { rgb += ch-48 }
+        else if ch >= 65 && ch <= 70 { rgb += ch-55 }
+        else if ch >= 97 && ch <= 102 { rgb += ch-87 }
+        else { return .None }
+    }
+    .Some(rgb)
+}
+
+pub fn normalize(mut doc: Document) -> bool {
+    if doc.schema_version != 1 || (doc.mode != "continuous" && doc.mode != "line-by-line") ||
+        (doc.text_align != "left" && doc.text_align != "center") ||
+        (doc.theme != "system" && doc.theme != "dark" && doc.theme != "light") ||
+        !doc.scroll_speed.is_finite() || !doc.line_height.is_finite() || !doc.window_opacity.is_finite() { return false }
+    let length = 0u64
+    for c in doc.text.chars() {
+        length += if c > 65535 { 2u64 } else { 1u64 }
+        if length > 1000000 { return false }
+    }
+    doc.scroll_speed = doc.scroll_speed.clamp(5.0,200.0)
+    doc.line_height = doc.line_height.clamp(1.0,2.5)
+    if doc.font_size < 16 { doc.font_size = 16 }
+    if doc.font_size > 36 { doc.font_size = 36 }
+    doc.window_opacity = doc.window_opacity.clamp(0.2,1.0)
+    if doc.text_color is .Some(hex) && color(hex).is_none() { doc.text_color = .None }
+    true
+}
+
+pub fn lines(text: str) -> Vec<str> {
+    std.text.split(std.text.replace(std.text.replace(text,"\r\n","\n"),"\r","\n"),"\n")
+}
+
+pub fn apply(mut state: Reader, event: Action) -> bool {
+    match event.command {
+        "teleprompter-get" => (),
+        "teleprompter-set" => {
+            let .Some(input) = event.document else { return false }
+            let doc = input.clone()
+            if !normalize(mut doc) { return false }
+            if state.document.text != doc.text {
+                state.line_elapsed_ms = 0.0
+                state.active_line = 0
+                state.scroll_top = 0.0
+            }
+            state.document = move doc
+        }
+        "teleprompter-play" => { state.is_paused = false; state.is_editing = false }
+        "teleprompter-edit" => { state.is_editing = true; state.is_paused = true }
+        "teleprompter-pause" => state.is_paused = true,
+        "teleprompter-reset" => { state.active_line = 0; state.line_elapsed_ms = 0.0; state.scroll_top = 0.0 }
+        "teleprompter-next" | "teleprompter-previous" => {
+            state.line_elapsed_ms = 0.0
+            if event.command == "teleprompter-next" {
+                if state.active_line+1 < lines(state.document.text).len() { state.active_line += 1 }
+            } else if state.active_line > 0 { state.active_line -= 1 }
+            state.scroll_top = state.active_line.to_f64()*state.document.line_height*state.document.font_size.to_f64()
+        }
+        "teleprompter-scroll" => {
+            if !event.scroll_top.is_finite() || event.scroll_top < 0.0 || event.scroll_top > 1000000000.0 { return false }
+            state.scroll_top = event.scroll_top
+        }
+        "teleprompter-advance" => {
+            if !event.elapsed_ms.is_finite() || event.elapsed_ms < 0.0 || event.elapsed_ms > 86400000.0 { return false }
+            if state.is_paused || !state.document.autoscroll { return true }
+            if state.document.mode == "line-by-line" {
+                let duration = (2600.0-state.document.scroll_speed*15.0).max(800.0)
+                state.line_elapsed_ms += event.elapsed_ms
+                if state.line_elapsed_ms >= duration {
+                    let count = lines(state.document.text).len()
+                    let steps = (state.line_elapsed_ms/duration).floor().to_u64()
+                    state.line_elapsed_ms -= steps.to_f64()*duration
+                    if state.active_line+steps >= count { state.active_line = if count > 0 { count-1 } else { 0 } }
+                    else { state.active_line += steps }
+                    state.scroll_top = state.active_line.to_f64()*state.document.line_height*state.document.font_size.to_f64()
+                }
+            } else {
+                state.scroll_top = (state.scroll_top+event.elapsed_ms*state.document.scroll_speed/1000.0).min(1000000000.0)
+            }
+        }
+        _ => return false,
+    }
+    true
+}

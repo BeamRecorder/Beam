@@ -1,0 +1,57 @@
+namespace blood_v4l2
+
+priv fn timestamp(b: Control) -> Option<u64> {
+    if b.words[3] & 0xe000u32 != 0x2000u32 { return .None }
+    let seconds = (b.words[7].to_u64() << 32) | b.words[6].to_u64()
+    let micros = b.words[8].to_u64()
+    if seconds > 18446744072 || b.words[9] != 0 || micros > 999999 { return .None }
+    .Some(seconds * 1000000000 + micros * 1000)
+}
+
+priv fn read_frame(session: Session, mut out: [u8]) -> blood_webcam.Sample
+    needs { Linux } fails { blood_webcam.CaptureError } {
+    let fd = session.fd
+    let events = PollFd { fd }
+    let ready = Linux.poll(mut events, std.ffi.CNfds.from_u64(1), 5000)
+    if ready == 0 { fail blood_webcam.CaptureError.Timeout }
+    if ready < 0 || events.revents & 1i16 == 0 { fail blood_webcam.CaptureError.Lost }
+    let b = buffer(0)
+    ioctl(fd, 0xc0585611, mut b)?
+    let index = b.words[0].to_u64()
+    let size = b.words[2].to_u64()
+    if index >= session.buffers.len() { fail blood_webcam.CaptureError.InvalidFrame }
+    let source = session.buffers[index]
+    let valid = size != 0 && size <= source.size && size <= out.len && size <= session.format.capacity &&
+        b.words[3] & 0x40u32 == 0 && (session.format.pixel != .Yuyv ||
+        size == session.format.stride.to_u64() * session.format.height.to_u64())
+    if valid { let _ = Linux.copy(mut out, source.address, size) }
+    let sample = blood_webcam.Sample { size, sequence: b.words[14], timestamp_ns: timestamp(b) }
+    ioctl(fd, 0xc058560f, mut b)?
+    if !valid { fail blood_webcam.CaptureError.InvalidFrame }
+    sample
+}
+
+priv fn close_session(s: Session) needs { Linux } {
+    let kind = Control {}
+    kind.words[0] = 1
+    try { let _ = Linux.control(s.fd, 0x40045613, mut kind)? } catch {
+        std.os.Errno { .. } => {
+            // If STREAMOFF fails, end descriptor ownership before unmapping.
+            let _ = Linux.close(s.fd)
+            release(s.buffers)
+            return
+        }
+    }
+    release(s.buffers)
+    let _ = Linux.close(s.fd)
+}
+
+pub layer Camera(index: u32, width: u32, height: u32): blood_webcam.Frames
+    needs { Linux } fails { blood_webcam.CaptureError } {
+    let session: Session = connect(index, width, height)?
+    defer close_session(session)
+    fn format() -> blood_webcam.Format { session.format }
+    fn read(mut destination: [u8]) -> blood_webcam.Sample fails { blood_webcam.CaptureError } {
+        read_frame(session, mut destination)?
+    }
+}

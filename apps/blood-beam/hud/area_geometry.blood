@@ -1,0 +1,57 @@
+namespace beam_desktop
+
+// Round the two edges independently, just as the capture backend does.
+fn pixel_span(start: f64, size: f64, extent: f64, video: bool) -> f64 {
+    let n = ((start+size)*extent).round() - (start*extent).round()
+    if video { (n/2.0).floor().max(1.0)*2.0 } else { n.max(1.0) }
+}
+
+fn align_area(p: AreaPicker, c: Fraction) -> Fraction {
+    let width = pixel_span(c.x, c.width, p.pixels_w, p.hud.video)/p.pixels_w
+    let height = pixel_span(c.y, c.height, p.pixels_h, p.hud.video)/p.pixels_h
+    let x = ((c.x*p.pixels_w).round()/p.pixels_w).clamp(0.0, 1.0-width)
+    let y = ((c.y*p.pixels_h).round()/p.pixels_h).clamp(0.0, 1.0-height)
+    Fraction { x, y, width: width.min(1.0-x), height: height.min(1.0-y) }
+}
+
+fn preset_area(p: AreaPicker, w: f32, h: f32) -> Fraction {
+    let c = p.hud.crop
+    let width = if w == 0.0 { 1.0 } else { (w.to_f64()/p.pixels_w).min(1.0) }
+    let height = if h == 0.0 { 1.0 } else { (h.to_f64()/p.pixels_h).min(1.0) }
+    align_area(p, Fraction { x: (c.x+(c.width-width)*0.5).clamp(0.0, 1.0-width),
+        y: (c.y+(c.height-height)*0.5).clamp(0.0, 1.0-height), width, height })
+}
+
+// Every move is measured from the press, so hitting the opposite corner or
+// screen edge cannot change the active handle halfway through a drag.
+fn adjust_area(p: AreaPicker, e: HudAction) -> Fraction {
+    let c = p.origin
+    let w = p.width.to_f64()
+    let h = p.height.to_f64()
+    let sx = e.sx.to_f64()
+    let sy = e.sy.to_f64()
+    let x = e.dx.to_f64().clamp(0.0, w)
+    let y = e.dy.to_f64().clamp(0.0, h)
+    let l = c.x*w
+    let t = c.y*h
+    let r = (c.x+c.width)*w
+    let b = (c.y+c.height)*h
+    let west = (sx-l).abs() <= 11.0
+    let east = (sx-r).abs() <= 11.0
+    let north = (sy-t).abs() <= 11.0
+    let south = (sy-b).abs() <= 11.0
+    if (west || east) && (north || south) {
+        if west { l = x.min(r-8.0) } else { r = x.max(l+8.0) }
+        if north { t = y.min(b-8.0) } else { b = y.max(t+8.0) }
+    } else if (c.width < 1.0 || c.height < 1.0) && sx >= l && sx <= r && sy >= t && sy <= b {
+        return align_area(p, Fraction { x: (c.x+(x-sx)/w).clamp(0.0, 1.0-c.width),
+            y: (c.y+(y-sy)/h).clamp(0.0, 1.0-c.height), width: c.width, height: c.height })
+    } else {
+        if (x-sx).abs() < 8.0 || (y-sy).abs() < 8.0 { return c }
+        l = sx.min(x)
+        r = sx.max(x)
+        t = sy.min(y)
+        b = sy.max(y)
+    }
+    align_area(p, Fraction { x: l/w, y: t/h, width: (r-l)/w, height: (b-t)/h })
+}

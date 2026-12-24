@@ -1,91 +1,122 @@
 namespace beam_desktop
 
-fn track(mut v: ui.View<Tool>, key: str, title: str, left: u32, right: u32, width: f32, action: Tool) {
-    let style = v.style(ui.Style {
-        radius: 7.0, color: .Some(ui.Color.from_rgb(0xffffff, 1.0)),
-        gradient: .Some(ui.Gradient { from: ui.Color.from_rgb(left, 1.0), to: ui.Color.from_rgb(right, 1.0) }),
-    })
-    v.row(key, ui.Box { style: style, w: .Fixed(width), h: .Fixed(29.0), align: .Center, justify: .Center }) { mut v =>
-        v.on_click(action)
-        v.describe(0u8, title)
-        v.text("title", title, style)
+fn stamp(ms: f64) -> str {
+    let seconds = (ms.max(0.0)/1000.0).floor().to_u64()
+    let prefix = if seconds >= 3600 { "${two_digits(seconds/3600)}:" } else { "" }
+    "${prefix}${two_digits(seconds/60%60)}:${two_digits(seconds%60)}"
+}
+
+fn timeline_start(s: beam_engine.Scene) -> f64 {
+    let visible = s.duration_ms/s.magnification
+    (s.position_ms-visible*0.5).clamp(0.0, s.duration_ms-visible)
+}
+
+fn transport(mut v: ui.View<Tool>, s: beam_engine.Scene, i: blood_icons.Glyphs) {
+    v.row("transport", ui.Box { h: .Fixed(48.0), align: .Center, gap: 4.0 }.with_pad_xy(16.0, 6.0)) { mut v =>
+        v.row("left", ui.Box { w: .Fixed(280.0), align: .Center, gap: 4.0 }) { mut v =>
+            control(mut v, "Split", i.ic_scissors, .Split)
+            dock_button(mut v, "Snap", i.ic_magnet, s.snapping, .Snap)
+            separator(mut v, "history")
+            control(mut v, "Undo", i.ic_undo_2, .Undo)
+            control(mut v, "Redo", i.ic_redo_2, .Redo)
+            control(mut v, "Duplicate", i.ic_copy, .Duplicate)
+            control(mut v, "Ripple delete", i.ic_trash, .Ripple)
+        }
+        v.spacer("gap", .Fill, .Fixed(1.0))
+        control(mut v, "Start", i.ic_skip_back, .Start)
+        control(mut v, if s.playing { "Pause" } else { "Play" }, if s.playing { i.ic_pause } else { i.ic_play }, .Play)
+        control(mut v, "End", i.ic_skip_forward, .End)
+        blood_ui.label(mut v, "now", stamp(s.position_ms), 0xfafafa, 12.0)
+        blood_ui.label(mut v, "end", "/  ${stamp(s.duration_ms)}", 0xa1a1aa, 12.0)
+        v.spacer("gap2", .Fill, .Fixed(1.0))
+        v.row("right", ui.Box { w: .Fixed(280.0), align: .Center, gap: 4.0 }) { mut v =>
+            v.spacer("start", .Fill, .Fixed(1.0))
+            control(mut v, "Detach", i.ic_unlink, .Unlink)
+            control(mut v, "Trim end", i.ic_crop, .Trim)
+            control(mut v, "Playback speed", i.ic_speed, .Speed)
+            separator(mut v, "scale")
+            control(mut v, "Fit timeline", i.ic_maximize, .Fit(1.0))
+            control(mut v, "Zoom out", i.ic_zoom_out, .Fit((s.magnification*0.5).max(1.0)))
+            blood_ui.label(mut v, "scale-label", "${(s.magnification*100.0).to_u32()}%", 0xe4e4e7, 12.0)
+            control(mut v, "Zoom in", i.ic_zoom_in, .Fit((s.magnification*2.0).min(8.0)))
+        }
     }
 }
 
 fn timeline(state: State, mut v: ui.View<Tool>) {
     let s = state.snapshot.scene
-    let doc = state.host.session.head.document
-    let paper = v.style(blood_liquid_glass.panel())
-    let progress = (s.position_ms / s.duration_ms).to_f32()
-    v.col("timeline", ui.Box {
-        style: paper, w: .Fixed(916.0), gap: 7.0, align: .Center,
-    }.with_pad_all(12.0)) { mut v =>
-        let icons = state.skin.icons
-        v.row("transport", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
-            v.stack("history", ui.Box { w: .Fixed(164.0), h: .Fixed(40.0) }) { mut v =>
-                v.image("glass", ui.Size { w: 164.0, h: 40.0 }, state.skin.group)
-                v.row("actions", ui.Box { w: .Fixed(164.0), h: .Fixed(40.0), gap: 5.0, align: .Center, justify: .Center }) { mut v =>
-                    control(mut v, "Undo", icons.ic_undo_2, .Undo)
-                    control(mut v, "Redo", icons.ic_redo_2, .Redo)
-                    separator(mut v, "divider")
-                    control(mut v, "Split", icons.ic_scissors, .Split)
-                    control(mut v, "Trim end", icons.ic_crop, .Trim)
+    let clips = state.host.session.head.document.clips
+    let icons = state.skin.icons
+    let span = s.duration_ms.max(1.0)/s.magnification
+    let origin = timeline_start(s)
+    let progress = ((s.position_ms-origin)/span).to_f32()
+    let above = blood_timeline.track_depth(clips,"video-2",1) >= blood_timeline.track_depth(clips,"video-1",0)
+    let lanes = if above { [1u8,0u8,2u8] } else { [0u8,1u8,2u8] }
+    let height = 72.0f32
+    for order in lanes {
+        for c in clips { if c.track_id == track_name(order) { height += 44.0; break } }
+    }
+    let paper = v.style(studio_surface(0x212123, 6.0))
+    v.col("timeline", ui.Box { style: paper, w: .Fixed(1216.0), h: .Fixed(48.0+height) }) { mut v =>
+        transport(mut v, s, icons)
+        v.stack("tracks", ui.Box { w: .Fixed(1216.0), h: .Fixed(height) }) { mut v =>
+            v.col("lanes", ui.Box { w: .Fixed(1216.0) }) { mut v =>
+                v.row("scale", ui.Box { style: v.style(studio_surface(0x191919,0.0)), h: .Fixed(28.0), align: .Center }) { mut v =>
+                    v.row("add", ui.Box { w: .Fixed(160.0), h: .Fixed(28.0), align: .Center, gap: 6.0 }.with_pad_xy(12.0,0.0)) { mut v =>
+                        v.on_click(.Overlay)
+                        v.describe(0u8, "Add overlay")
+                        v.image("icon", ui.Size { w: 14.0, h: 14.0 }, icons.ic_plus)
+                        blood_ui.label(mut v,"add-label","Add",0xe4e4e7,12.0)
+                    }
+                    v.spacer("margin",.Fixed(80.0),.Fixed(1.0))
+                    ruler(mut v, span, origin, s.duration_ms.max(1.0))
+                }
+                for order in lanes {
+                    if order == 2 { zoom_lane(mut v,s,icons) }
+                    lane(mut v, icons, clips, state, s, order)
                 }
             }
-            v.spacer("left", .Fill, .Fixed(1.0))
-            blood_ui.label(mut v, "time", blood_time.timestamp(s.position_ms), 0xb0183d, 12.0)
-            control(mut v, "Start", icons.ic_skip_back, .Start)
-            capsule(mut v, if s.playing { "Pause" } else { "Play" }, "", state.skin.play,
-                if s.playing { icons.ic_pause } else { icons.ic_play }, 36.0, .Play)
-            control(mut v, "End", icons.ic_skip_forward, .End)
-            blood_ui.label(mut v, "endtime", blood_time.timestamp(s.duration_ms), 0x746570, 12.0)
-            v.spacer("right", .Fill, .Fixed(1.0))
-            v.stack("edit", ui.Box { w: .Fixed(164.0), h: .Fixed(40.0) }) { mut v =>
-                v.image("glass", ui.Size { w: 164.0, h: 40.0 }, state.skin.group)
-                v.row("tools", ui.Box { w: .Fixed(164.0), h: .Fixed(40.0), gap: 6.0, align: .Center, justify: .Center }) { mut v =>
-                    control(mut v, "Add overlay", icons.ic_layers, .Overlay)
-                    control(mut v, "Unlink", icons.ic_unlink, .Unlink)
-                    control(mut v, "Playback speed", icons.ic_speed, .Speed)
-                    control(mut v, "Toggle track clip", if s.track == 2 { icons.ic_volume_2 } else { icons.ic_eye }, .Toggle)
-                }
-            }
-        }
-        let height = 58.0f32
-        let count = 0u32
-        for clip in doc.clips { count = count | (1u32 << clip.order) }
-        for flag in [1u32, 2u32, 4u32] { if (count & flag) != 0 { height += 36.0 } }
-        v.stack("tracks", ui.Box { w: .Fixed(888.0), h: .Fixed(height) }) { mut v =>
-            v.col("layers", ui.Box { w: .Fixed(888.0), gap: 7.0, align: .Center }) { mut v =>
-                ruler(mut v, s.duration_ms)
-                track(mut v, "zoom", "Zoom  ×${s.zoom}", 0xd65c35, 0xed8956, 710.4, .Zoom)
-                for order in [1u8, 0u8, 2u8] {
-                    lane(mut v, doc.clips, state.peaks, s, order)
-                }
-            }
-            v.canvas_static("playhead", ui.Size { w: 888.0, h: height }) { mut c =>
-                let x = 1.0 + 886.0 * progress
-                let color = ui.Color.from_rgb(0xc41842, 1.0)
-                let halo = ui.canvas.StrokeStyle { width: 3.0, ink: ui.Color.from_rgb(0xffffff, 0.78) }
-                let line = ui.canvas.StrokeStyle { width: 1.5, ink: color }
-                stroke(mut c, halo, x, 8.0, x, height)
-                stroke(mut c, line, x, 8.0, x, height)
-                c.tri_solid(ui.canvas.Pt.new(x-5.0, 1.0), ui.canvas.Pt.new(x+5.0, 1.0),
-                    ui.canvas.Pt.new(x, 11.0), color, 0u32)
+            v.canvas_static("playhead", ui.Size { w: 1216.0, h: height }) { mut c =>
+                let x = 240.0 + 975.0*progress
+                let color = ui.Color.from_rgb(0xcf4a1d,1.0)
+                stroke(mut c,ui.canvas.StrokeStyle { width: 2.0, ink: color }, x,10.0,x,height)
+                stroke(mut c,ui.canvas.StrokeStyle { width: 12.0, ink: color }, x,1.0,x,10.0)
+                c.tri_solid(ui.canvas.Pt.new(x-6.0,10.0),ui.canvas.Pt.new(x+6.0,10.0),ui.canvas.Pt.new(x,16.0),color,0u32)
             }
         }
     }
 }
 
-fn ruler(mut v: ui.View<Tool>, duration: f64) {
-    let step = if duration > 30000.0 { 10000.0 } else if duration > 12000.0 { 5000.0 } else { 1000.0 }
-    let spacing = (step * 888.0 / duration).to_f32()
-    v.stack("ruler", ui.Box { w: .Fixed(888.0), h: .Fixed(22.0) }) { mut v =>
+fn zoom_lane(mut v: ui.View<Tool>, s: beam_engine.Scene, icons: blood_icons.Glyphs) {
+    v.row("zooms",ui.Box { style: v.style(studio_surface(0x222223,0.0)), h: .Fixed(44.0), align: .Center }) { mut v =>
+        v.row("header",ui.Box { w: .Fixed(160.0), gap: 6.0, align: .Center }.with_pad_xy(8.0,0.0)) { mut v =>
+            v.image("icon",ui.Size { w: 13.0,h: 13.0 },icons.ic_pointer)
+            blood_ui.label(mut v,"name","Zooms",0xe4e4e7,11.0)
+        }
+        let start = (0.1*s.duration_ms-timeline_start(s)).max(0.0)
+        let end = (0.9*s.duration_ms-timeline_start(s)).min(s.duration_ms/s.magnification)
+        let ratio = 976.0*s.magnification/s.duration_ms.max(1.0)
+        if end > start {
+            v.spacer("start",.Fixed(80.0+(start*ratio).to_f32()),.Fixed(1.0))
+            v.row("zoom-clip",ui.Box { style: v.style(studio_surface(0x7b1e5a,6.0)), w: .Fixed(((end-start)*ratio).to_f32()), h: .Fixed(38.0), align: .Center, gap: 6.0 }.with_pad_xy(10.0,0.0)) { mut v =>
+                v.on_click(.Panel(3))
+                v.image("zoom",ui.Size { w: 13.0,h: 13.0 },icons.ic_zoom_in)
+                blood_ui.label(mut v,"value","Zoom  ${s.zoom}×",0xffffff,11.0)
+            }
+        }
+    }
+}
+
+fn ruler(mut v: ui.View<Tool>, duration: f64, origin: f64, total: f64) {
+    let step = if duration > 120000.0 { (duration / 12000.0).ceil() * 1000.0 } else if duration > 30000.0 { 10000.0 } else if duration > 12000.0 { 5000.0 } else { 1000.0 }
+    let spacing = (step * 976.0 / duration).to_f32()
+    v.stack("ruler", ui.Box { w: .Fixed(976.0), h: .Fixed(22.0) }) { mut v =>
         v.on_drag(|ev: ui.DragEvent| -> Option<Tool> {
             if ev.rect.w <= 0.0 { return .None }
-            .Some(.Seek(ev.ratio_x().to_f64()))
+            .Some(.Seek((origin+ev.ratio_x().to_f64()*duration)/total))
         })
-        v.canvas_static("ticks", ui.Size { w: 888.0, h: 22.0 }) { mut c =>
-            let rail = ui.canvas.StrokeStyle { width: 1.0, ink: ui.Color.from_rgb(0xbba7ae, 1.0) }
+        v.canvas_static("ticks", ui.Size { w: 976.0, h: 22.0 }) { mut c =>
+            let rail = ui.canvas.StrokeStyle { width: 1.0, ink: ui.Color.from_rgb(0x595961, 1.0) }
             for tick in 0u64..((duration / step * 5.0).floor().to_u64() + 1) {
                 let x = tick.to_f32() * spacing / 5.0
                 stroke(mut c, rail, x, 15.0, x, if tick % 5 == 0 { 22.0 } else { 18.0 })
@@ -93,40 +124,79 @@ fn ruler(mut v: ui.View<Tool>, duration: f64) {
         }
         v.row("labels", ui.Box { h: .Fixed(14.0) }) { mut v =>
             for i in 0u64..((duration / step).floor().to_u64() + 1) {
-                if i.to_f32() * spacing > 850.0 { break }
-                v.row("second-${i}", ui.Box { w: .Fixed(spacing.min(888.0)), h: .Fixed(14.0) }) { mut v =>
-                    let sec = (i.to_f64() * step / 1000.0).to_u64()
-                    blood_ui.label(mut v, "time", "${sec}s", 0x85717a, 10.0)
+                if i.to_f32() * spacing > 928.0 { break }
+                v.row("second-${i}", ui.Box { w: .Fixed(spacing.min(976.0)), h: .Fixed(14.0) }) { mut v =>
+                    let sec = stamp(origin+i.to_f64()*step)
+                    blood_ui.label(mut v, "time", sec, blood_ui.MUTED, 10.0)
                 }
             }
         }
     }
 }
 
-fn lane(mut v: ui.View<Tool>, clips: Vec<blood_timeline.Clip>, peaks: Vec<u8>, s: beam_engine.Scene, order: u8) {
+fn lane(mut v: ui.View<Tool>, icons: blood_icons.Glyphs, clips: Vec<blood_timeline.Clip>, state: State, s: beam_engine.Scene, order: u8) {
     let name = track_name(order)
     let exists = false
-    for clip in clips { if clip.track_id == name { exists = true } }
+    let locked = false
+    let enabled = false
+    for clip in clips {
+        if clip.track_id != name { continue }
+        exists = true
+        locked = locked || clip.locked
+        enabled = enabled || clip.enabled
+    }
     if !exists || s.duration_ms <= 0.0 { return }
-    let lane_style = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xf3ebee, 1.0)), radius: 7.0 })
-    v.row(name, ui.Box { w: .Fixed(888.0), h: .Fixed(29.0), style: lane_style }) { mut v =>
-        let last = 0.0
+    let bg = if order == 1 { 0x222223u32 } else { 0x1c1c1cu32 }
+    v.row(name, ui.Box { style: v.style(studio_surface(bg,0.0)), w: .Fixed(1216.0), h: .Fixed(44.0), align: .Center }) { mut v =>
+        v.row("header", ui.Box { style: v.style(studio_surface(0x212123,0.0)), w: .Fixed(160.0), h: .Fixed(44.0), align: .Center }.with_pad_xy(8.0,0.0)) { mut v =>
+        v.image("icon", ui.Size { w: 13.0,h: 13.0 }, if order == 2 { icons.ic_volume_2 } else { icons.ic_film })
+        v.spacer("gap",.Fixed(6.0),.Fixed(1.0))
+        blood_ui.label(mut v,"title",match order { 2 => "Audio", 1 => "Overlay", _ => "Screen" },0xe4e4e7,11.0)
+        v.spacer("space",.Fill,.Fixed(1.0))
+        control(mut v, if locked { "Unlock track" } else { "Lock track" },
+            if locked { icons.ic_lock } else { icons.ic_lock_open }, .TrackLock(order, !locked))
+        let visible = if order == 2 { icons.ic_volume_2 } else { icons.ic_eye }
+        let hidden = if order == 2 { icons.ic_volume_x } else { icons.ic_eye_off }
+        control(mut v, if enabled { "Disable track" } else { "Enable track" },
+            if enabled { visible } else { hidden }, .TrackEnable(order, !enabled))
+        }
+        v.spacer("rail", .Fixed(80.0), .Fixed(1.0))
+        strips(mut v, clips, state, s, order)
+    }
+}
+
+fn strips(mut v: ui.View<Tool>, clips: Vec<blood_timeline.Clip>, state: State, s: beam_engine.Scene, order: u8) {
+    let lane_style = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x111116, 1.0)), radius: 7.0 })
+    let name = track_name(order)
+    v.row("clips", ui.Box { w: .Fixed(976.0), h: .Fixed(38.0), style: lane_style }) { mut v =>
+        let origin = timeline_start(s)
+        let span = s.duration_ms/s.magnification
+        let axis = blood_timeline.Axis { duration_ms: span, width_px: 976.0 }
+        let last = origin
         for c in clips {
             if c.track_id != name { continue }
-            let start = c.timeline_start_ms
-            let end = blood_timeline.end_ms(c)
-            let gap = ((start - last) * 888.0 / s.duration_ms).to_f32()
-            if gap > 0.0 { v.spacer("gap-${c.id}", .Fixed(gap), .Fixed(1.0)) }
-            let width = (c.timeline_duration_ms * 888.0 / s.duration_ms).to_f32()
+            let start = c.timeline_start_ms.max(origin)
+            let end = blood_timeline.end_ms(c).min(origin+span)
+            if end <= start { continue }
+            let gap = blood_timeline.to_pixels(axis, start-last).to_f32()
+            if gap >= 26.0 && origin == 0.0 {
+                let fill = v.style(ui.Style { hover_bg: .Some(ui.Color.from_rgb(0x48212a, 1.0)), radius: 6.0 })
+                v.row("gap-${c.id}", ui.Box { style: fill, w: .Fixed(gap), h: .Fixed(38.0), align: .Center, justify: .Center }) { mut v =>
+                    v.describe(0u8, "Close shared gap")
+                    v.on_click(.CloseGap(order, (start+end)*0.5))
+                    blood_ui.label(mut v, "join", if gap >= 72.0 { "Close gap" } else { "→←" }, blood_ui.ACCENT, 11.0)
+                }
+            } else if gap > 0.0 { v.spacer("gap-${c.id}", .Fixed(gap), .Fixed(1.0)) }
+            let width = blood_timeline.to_pixels(axis, end-start).to_f32()
             let active = s.track == order && start <= s.position_ms && s.position_ms < end
             let title = match order { 1 => "V2", 2 => "A1", _ => "V1" }
             let text = if !c.enabled { "${title}   Off" } else if width < 130.0 { title.clone() }
                 else { "${title}    ·    ${blood_time.timestamp(c.timeline_duration_ms)}    ·    ${c.playback_rate}×" }
-            let color = match order { 1 => 0x99518e, 2 => 0x258579, _ => 0xd33150 }
-            let left = if !c.enabled { 0x9097a2 } else if active { 0x87132d } else { color }
+            let color = if order == 2 { 0x004732u32 } else { 0x0f3c8au32 }
+            let left = if !c.enabled { 0x9097a2 } else if active { 0x204b9a } else { color }
             let right = if c.enabled { color } else { 0xadb4bc }
             let margin = width.min(2.0) * 0.5
-            clip_view(mut v, c, peaks, text, left, right, width - margin, s.duration_ms)
+            clip_view(mut v, c, state, text, left, right, width - margin, span)
             v.spacer("edge-${c.id}", .Fixed(margin), .Fixed(1.0))
             last = end
         }

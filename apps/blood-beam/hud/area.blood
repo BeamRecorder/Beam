@@ -1,0 +1,134 @@
+namespace beam_desktop
+
+fn dragged_area(e: ui.DragEvent) -> Option<Fraction> {
+    if e.rect.w <= 0.0 || e.rect.h <= 0.0 { return .None }
+    let x = ((e.start_x-e.rect.x)/e.rect.w).to_f64().clamp(0.0, 1.0)
+    let y = ((e.start_y-e.rect.y)/e.rect.h).to_f64().clamp(0.0, 1.0)
+    let a = e.ratio_x().to_f64()
+    let b = e.ratio_y().to_f64()
+    if (a-x).abs()*e.rect.w.to_f64() < 8.0 || (b-y).abs()*e.rect.h.to_f64() < 8.0 { return .None }
+    .Some(Fraction { x: x.min(a), y: y.min(b), width: (a-x).abs(), height: (b-y).abs() })
+}
+
+fn pick_area(mut w: ui.Window, mut h: Hud, mut child: std.sys.PipeChild)
+    needs { ui.WindowHost, blood_x11_panel.Native, blood_x11_hotkeys.Native, std.sys.Process, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    h.panels = .None
+    h.area_map = true
+    h.action = ""
+    if w.panel_origin().is_none() || h.index >= h.sources.len() { h.notice = "Use the map to crop"; return }
+    let .Some(d) = w.window_display() else { h.notice = "Use the map to crop"; return }
+    let rect = d.frame_rect()
+    let source = h.sources[h.index].id
+    if source.starts_with("x11:") {
+        let line = exchange(mut child, std.json.encode(HudBounds { source: source.clone() }))?
+        let b = try { std.json.decode<beam_engine.Success<SourceRect>>(line)?.result } catch {
+            std.json.Bad { .. } => { h.notice = "Display unavailable"; return }
+        }
+        let scale = d.scale.max(1.0)
+        rect = ui.Rect.new(b.x.to_f32()/scale, b.y.to_f32()/scale, b.width.to_f32()/scale, b.height.to_f32()/scale)
+    }
+    if rect.w < 456.0 || rect.h < 300.0 { h.notice = "Use the map to crop"; return }
+    let picker = ui.Window.open(rect.w, rect.h, "Beam Area", .Dark, .FloatingPanel { focus: .Activating, start_hidden: true })
+    if !picker.is_open() { h.notice = "Use the map to crop"; return }
+    defer picker.close()
+    let _ = blood_x11_panel.undecorate("Beam Area")
+    if !picker.set_panel_origin(rect.x, rect.y) { h.notice = "Use the map to crop"; return }
+    w.set_visible(false)
+    defer { w.set_visible(true); let _ = w.set_window_level(.Floating) }
+    picker.set_visible(true)
+    let _ = picker.set_window_level(.Floating)
+    h.area_map = false
+    let hud = Hud {
+        area_map: true,quick: h.quick,snip_keys: h.snip_keys.clone(),
+        icons: glyphs(mut picker, "#dadbe0"), accent: glyphs(mut picker, "#ff9061"),
+        options: h.options.clone(), video: h.video, root: "", mic: h.mic, camera: h.camera, system: h.system, delay: h.delay,
+        cursor: h.cursor, can_mic: h.can_mic, can_camera: h.can_camera,
+        mic_id: h.mic_id.clone(), camera_id: h.camera_id.clone(), mic_label: h.mic_label.clone(), camera_label: h.camera_label.clone(), can_system: h.can_system,
+        crop: h.crop,
+    }
+    let scale = d.scale.max(1.0)
+    let state = AreaPicker { width: rect.w, height: rect.h, origin: h.crop,
+        pixels_w: (rect.w*scale).round().to_f64(), pixels_h: (rect.h*scale).round().to_f64(), hud: move hud }
+    state.hud.crop = if h.quick { Fraction { x: 0.0,y: 0.0,width: 0.0,height: 0.0 } } else { align_area(state, h.crop) }
+    loop {
+        let scene = ui.Scene.new<HudAction>(rect.w,rect.h)
+        state.hud.action = ""
+        run_picker_scene(mut picker,mut scene,mut state,h.preferences)
+        if !picker.is_open() { return }
+        let key = try { std.json.decode<HudAction>(state.hud.action)?.command } catch { std.json.Bad { .. } => return }
+        if key != "camera" && key != "microphone" && key != "system-audio" { break }
+        let crop = state.hud.crop
+        let box = ui.Rect.new(crop.x.to_f32()*rect.w,crop.y.to_f32()*rect.h,crop.width.to_f32()*rect.w,crop.height.to_f32()*rect.h)
+        let (x,y) = area_toolbar_origin(state,box)
+        let n = if key == "camera" { 0.0f32 } else if key == "microphone" { 1.0f32 } else { 2.0f32 }
+        let center = if rect.w < 630.0 { 65.0f32+n*43.0 } else { 92.0f32+n*95.0 }
+        choose_input(mut picker,mut state.hud,key,mut child,.Some(ui.Rect.new(x+center,y+12.0,0.0,rect.h)))?
+    }
+    let action = try { std.json.decode<HudAction>(state.hud.action)?.command } catch { std.json.Bad { .. } => return }
+    if action == "take" && picker.is_open() {
+        h.crop = state.hud.crop
+        h.mic_id = state.hud.mic_id.clone()
+        h.camera_id = state.hud.camera_id.clone()
+        h.mic_label = state.hud.mic_label.clone()
+        h.camera_label = state.hud.camera_label.clone()
+        h.mic = state.hud.mic
+        h.system = state.hud.system
+        h.camera = state.hud.camera
+        h.cursor = state.hud.cursor
+        h.delay = state.hud.delay
+        if std.os.target() is .Linux && h.video && source.starts_with("x11:") {
+            h.panels = .Some(plan_panels(rect,h))
+        }
+        h.action = state.hud.action.clone()
+    }
+}
+
+fn on_picker(mut p: AreaPicker, move e: HudAction, move cmds: ui.Cmds<HudAction>) -> ui.Cmds<HudAction> {
+    if e.command == "hint" { return on_hud(mut p.hud, move e, move cmds) }
+    if e.command == "cancel" {
+        if p.presets { p.presets = false } else { cmds.quit() }
+        return move cmds
+    }
+    if p.hud.quick && e.command == "take" { return move cmds }
+    if e.command == "take" && !p.dragging && p.hud.video && !p.hud.options.recording_start_automatically {
+        p.hud.action = std.json.encode(e)
+        cmds.quit()
+        return move cmds
+    }
+    if p.hud.remaining > 0 { return on_hud(mut p.hud, move e, move cmds) }
+    match e.command {
+        "camera" | "microphone" | "system-audio" if !p.dragging => {
+            p.hud.action = std.json.encode(e)
+            cmds.quit()
+        }
+        "press" => { p.origin = p.hud.crop; p.presets = false }
+        "draw" | "release" => {
+            if p.dragging || (e.dx-e.sx).abs() >= 3.0 || (e.dy-e.sy).abs() >= 3.0 {
+                if p.hud.quick {
+                    let x = e.sx.min(e.dx).clamp(0.0,p.width)
+                    let y = e.sy.min(e.dy).clamp(0.0,p.height)
+                    let w = (e.sx.max(e.dx).min(p.width)-x).max(0.0)
+                    let height = (e.sy.max(e.dy).min(p.height)-y).max(0.0)
+                    if w >= 8.0 && height >= 8.0 {
+                        p.hud.crop = align_area(p,Fraction { x: (x/p.width).to_f64(),y: (y/p.height).to_f64(),
+                            width: (w/p.width).to_f64(),height: (height/p.height).to_f64() })
+                        if e.command == "release" {
+                            p.hud.action = std.json.encode(HudAction { command: "take" })
+                            cmds.quit()
+                        }
+                    } else { p.hud.crop = Fraction { x: 0.0,y: 0.0,width: 0.0,height: 0.0 } }
+                } else { p.hud.crop = adjust_area(p,e) }
+                p.dragging = e.command == "draw"
+            }
+        }
+        "abort-drag" => { p.hud.crop = p.origin; p.dragging = false }
+        "presets" => p.presets = !p.presets,
+        "preset" => { p.hud.crop = preset_area(p, e.dx, e.dy); p.presets = false }
+        _ => {
+            if p.dragging { return move cmds }
+            p.presets = false
+            return on_hud(mut p.hud, move e, move cmds)
+        }
+    }
+    move cmds
+}

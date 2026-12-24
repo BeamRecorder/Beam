@@ -1,0 +1,12 @@
+Package {
+    name: "blood_coreaudio"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: ["blood_ca_*"]
+        macos: Link {
+            c_sources: ["input.m"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["Foundation", "AVFoundation", "CoreMedia", "AudioToolbox", "CoreAudio", "ScreenCaptureKit"]
+        }
+    }
+}

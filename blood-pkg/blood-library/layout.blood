@@ -1,0 +1,115 @@
+namespace blood_library
+
+fn directory(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.lstat(path)?.kind == .Dir } catch { std.sys.IoError { .. } => false }
+}
+
+fn leaf(name: str) -> bool {
+    name != "" && name != "." && name != ".." && !name.contains("/") && !name.contains("\\") && !name.contains(":")
+}
+
+fn make(parent: str, name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !leaf(name) { fail std.sys.io(.Invalid, name) }
+    let path = std.path.join(parent, name)
+    try { std.sys.Fs.create_dir_mode(path, 448u32)? } catch {
+        std.sys.IoError { kind: .Exists, .. } => if !directory(path) { fail std.sys.io(.Invalid, path) },
+        e => fail e,
+    }
+    move path
+}
+
+// No overwrite. A rerun accepts only aliases of the exact source file.
+fn alias(source: str, target: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let a = std.sys.Fs.lstat(source)?
+    if a.kind != .File { fail std.sys.io(.Invalid, source) }
+    try { std.sys.Fs.link_os(std.path.OsPath.from_str(source), std.path.OsPath.from_str(target))? }
+    catch {
+        std.sys.IoError { kind: .Exists, .. } => {
+            let b = std.sys.Fs.lstat(target)?
+            if b.kind != .File || a.file_id().is_none() || a.file_id() != b.file_id() { fail std.sys.io(.Exists, target) }
+        }
+        e => fail e,
+    }
+}
+
+fn files(src: str, dest: str, name: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let from = std.path.join(src, name)
+    if !directory(from) { return }
+    let to = make(dest, name)?
+    for entry in std.sys.Fs.list(from)? {
+        if !leaf(entry.name) { continue }
+        let path = std.path.join(from, entry.name)
+        if std.sys.Fs.lstat(path)?.kind == .File { alias(path, std.path.join(to, entry.name))? }
+    }
+}
+
+fn materialize(folder: str, mode: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let shot = mode == "screenshot"
+    let doc = if shot { "screenshot.json" } else { "project.json" }
+    let path = std.path.join(folder, doc)
+    let bytes = blood_storage.read(path, 16777216)?
+    let layout = Layout { mode: mode.clone(), document: doc.clone() }
+    let sessions: Vec<Session> = []
+    if shot {
+        let json = try { std.json.Value.parse_bytes(bytes.view_of())? } catch { std.json.Bad { .. } => fail std.sys.io(.Invalid, path) }
+        if !(json is .Object { .. }) { fail std.sys.io(.Invalid, path) }
+    } else {
+        let project = try { std.json.decode_bytes<Project>(bytes.view_of())? }
+            catch { std.json.Bad { .. } => fail std.sys.io(.Invalid, path) }
+        if project.project_id == "" { fail std.sys.io(.Invalid, path) }
+        sessions = move project.sessions
+    }
+    let raw = make(folder, "raw_footage")?
+    let side = make(folder, "sidecar")?
+    let settings = make(folder, "settings")?
+    files(folder, raw, "media")?
+    if shot { alias(std.path.join(folder, "source.png"), std.path.join(raw, "source.png"))? }
+    for session in sessions {
+        let name = session.relative_path
+        if !leaf(name) || !name.starts_with("session-") { fail std.sys.io(.Invalid, name) }
+        let origin = std.path.join(folder, name)
+        if !directory(origin) { fail std.sys.io(.NotFound, origin) }
+        let manifest = std.path.join(origin, "manifest.json")
+        if std.sys.Fs.lstat(manifest)?.kind != .File { fail std.sys.io(.Invalid, manifest) }
+        let footage = make(raw, name)?
+        let metadata = make(side, name)?
+        for track in ["screen", "microphone", "system-audio", "camera"] { files(origin, footage, track)? }
+        files(origin, metadata, "cursor")?
+        let cursor = std.path.join(origin, "cursor")
+        if directory(cursor) { files(cursor, std.path.join(metadata, "cursor"), "shapes")? }
+        for item in ["timing.jsonl", "health.jsonl"] {
+            let from = std.path.join(origin, item)
+            if std.sys.Fs.exists(from)? { alias(from, std.path.join(metadata, item))? }
+        }
+        layout.sessions.push(name.clone())
+    }
+    // Leave the mutable editor document in place. The index resolves it from
+    // the project root even after an Electron atomic save replaces its inode.
+    let index = std.path.join(settings, "blood-layout-v3.json")
+    let text = std.json.encode(layout)
+    if std.sys.Fs.exists(index)? {
+        let existing = blood_storage.read(index, 4194304)?
+        let old = try { std.json.decode_bytes<Layout>(existing.view_of())? } catch { std.json.Bad { .. } => fail std.sys.io(.Exists, index) }
+        if old.version != 3 || old.document != doc || old.mode != mode { fail std.sys.io(.Exists, index) }
+        if std.json.encode(old) == text { return }
+    }
+    let _ = blood_storage.save(index, text)?
+}
+
+pub fn project(folder: str, mode: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !directory(folder) { fail std.sys.io(.NotDir, folder) }
+    let lock = std.path.join(folder, ".blood-layout.lock")
+    std.sys.Fs.with_lock(lock, .Exclusive, || { materialize(folder, mode)? })?
+}
+
+pub fn editor_file(document: str, create: bool) -> Option<str> needs { std.sys.Fs } {
+    let dir = try { std.path.parent_in(std.path.host_flavor(), document)? } catch { std.NotFound {} => return .None }
+    if !directory(dir) || !regular(document) { return .None }
+    if document != std.path.join(dir, "project.json") && document != std.path.join(dir, "screenshot.json") { return .None }
+    let settings = std.path.join(dir, "settings")
+    if create && !directory(settings) {
+        try { let _ = make(dir, "settings")? } catch { std.sys.IoError { .. } => return .None }
+    }
+    if !directory(settings) { return .None }
+    .Some(std.path.join(settings, "blood-editor-v1.json"))
+}

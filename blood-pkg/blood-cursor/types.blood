@@ -1,0 +1,16 @@
+namespace blood_cursor
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct Position {
+    pub time_ms: u64, pub cx: f64, pub cy: f64, pub visible: bool = true,
+}
+
+@derive(std.Json)
+pub struct Telemetry { pub version: u32 = 2, pub samples: Vec<Position> = [] }
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct RecordedMove {
+    pub session_ns: u64, pub pixel_x: i32, pub pixel_y: i32, pub normalized_x: f64, pub normalized_y: f64, pub visible: bool,
+}

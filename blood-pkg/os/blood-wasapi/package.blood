@@ -1,0 +1,11 @@
+Package {
+    name: "blood_wasapi"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: ["blood_wa_*"]
+        windows: Link {
+            c_sources: ["input.c"]
+            libs: ["ole32", "uuid"]
+        }
+    }
+}

@@ -1,0 +1,100 @@
+namespace beam_host
+
+fn is_window(id: str) -> bool { id.contains(":window:") || id == "portal:window" }
+
+fn granted_display(host: Host) -> Option<str> {
+    if !host.discovery { return .None }
+    if std.os.target() is .Linux {
+        if host.screen == .Some("portal") { return .Some("portal") }
+        if host.display.is_some() { return host.display.clone() }
+        return host.screen.clone()
+    }
+    .Some("")
+}
+
+fn catalog_request(host: Host, id: str, command: str, line: [u8]) -> str needs { blood_screen.Screens, std.sys.Clock } {
+    let .Some(display) = granted_display(host) else {
+        if command == "permissions" { return beam_engine.success(id, Permissions {}) }
+        return beam_engine.failure(id, "permission-denied", "Grant BEAM_SCREEN_DISCOVERY and a display")
+    }
+    let prompt = blood_screen.Screens.needs_consent(display)
+    let permissions = Permissions { screen: if prompt { "prompt-required" } else { "granted" } }
+    if prompt && std.os.target() is .MacOs {
+        if command == "permissions" { return beam_engine.success(id, permissions) }
+        return beam_engine.failure(id, "permission-denied", "Grant Screen Recording access in System Settings")
+    }
+    if command == "permissions" && (prompt || std.os.target() is .Windows) {
+        return beam_engine.success(id, permissions)
+    }
+    let .Some(targets) = blood_screen.Screens.list(display) else {
+        if command == "permissions" { return beam_engine.success(id, Permissions {}) }
+        return beam_engine.failure(id, "capture-error", "Cannot enumerate capture sources")
+    }
+    if std.os.target() is .Linux && !prompt {
+        permissions.screen = "unknown"
+        for item in targets {
+            if !is_window(item.id) { permissions.screen = "granted"; break }
+        }
+    }
+    if command == "permissions" { return beam_engine.success(id, permissions) }
+    let platform = match std.os.target() {
+        .Linux => "linux", .Windows => "windows", .MacOs => "macos", .Wasm => "wasm",
+    }
+    let catalog = Sources {
+        generation: std.sys.Clock.now(), created_at_utc: std.time.format_rfc3339(std.sys.Clock.wall()),
+        capabilities: Capabilities {}, permissions: move permissions, diagnostics: Diagnostics { platform },
+    }
+    let selected = ""
+    if command == "formats" || command == "source-bounds" {
+        selected = try { std.json.decode_bytes<SourceRequest>(line)?.source }
+            catch { std.json.Bad { .. } => return beam_engine.failure(id, "invalid-configuration", "Expected source") }
+    }
+    if command == "resolve-display" {
+        let point = try { std.json.decode_bytes<PointRequest>(line)? } catch {
+            std.json.Bad { .. } => return beam_engine.failure(id, "invalid-configuration", "Expected x and y")
+        }
+        for item in targets {
+            let b = item.bounds
+            if !is_window(item.id) && point.x >= b.x && point.y >= b.y &&
+                point.x.to_i64() - b.x.to_i64() < b.width.to_i64() && point.y.to_i64() - b.y.to_i64() < b.height.to_i64() {
+                return beam_engine.success(id, item.id)
+            }
+        }
+        return beam_engine.failure(id, "source-not-found", "No display at this point")
+    }
+    if command == "window-selection-preview" {
+        let req = try { std.json.decode_bytes<WindowRequest>(line)? } catch {
+            std.json.Bad { .. } => return beam_engine.failure(id, "invalid-configuration", "Expected window source")
+        }
+        for item in targets {
+            if item.id == req.source && is_window(item.id) && item.bounds.width > 0 {
+                return beam_engine.success(id, WindowBounds { bounds: item.bounds,
+                    raise_error: if req.raise { .Some("Window activation unavailable") } else { .None } })
+            }
+        }
+        return beam_engine.failure(id, "source-not-found", "Unknown window")
+    }
+    for target in targets {
+        let window = is_window(target.id)
+        let portal = target.id.starts_with("portal:")
+        let caps = SourceCaps {}
+        if !portal { caps.formats.push(VideoFormat { width: target.bounds.width, height: target.bounds.height }) }
+        if target.id == selected {
+            if command == "formats" { return beam_engine.success(id, caps.formats) }
+            if portal { return beam_engine.failure(id, "unsupported-operation", "Bounds require a portal selection") }
+            return beam_engine.success(id, target.bounds)
+        }
+        let first = !catalog.capabilities.display_capture && !window
+        if window { catalog.capabilities.window_capture = true } else { catalog.capabilities.display_capture = true }
+        if portal { catalog.capabilities.portal_selection = true }
+        catalog.capabilities.embedded_cursor = true
+        catalog.sources.push(Descriptor {
+            id: target.id.clone(), label: target.label.clone(), kind: if window { "window" } else { "display" },
+            selection_mode: if portal { "portal" } else { "direct" }, is_default: first,
+            display_id: if window || portal { .None } else { .Some(target.id.clone()) }, capabilities: move caps,
+        })
+    }
+    if command == "capabilities" { return beam_engine.success(id, catalog.capabilities) }
+    if command == "discover" { return beam_engine.success(id, catalog) }
+    beam_engine.failure(id, "source-not-found", "Unknown screen source")
+}

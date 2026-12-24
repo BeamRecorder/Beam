@@ -49,9 +49,15 @@ priv fn sample(src: [u8], w: u64, h: u64, x: f64, y: f64, channel: u64) -> f64 {
 /// Requires 2 <= h <= 512, h <= w <= 4096 and exactly w * h * 4 output bytes.
 /// Invalid output dimensions leave the destination untouched.
 pub fn render(mut pixels: [u8], backdrop: [u8], w: u64, h: u64, accent: i32) {
+    rounded(mut pixels, backdrop, w, h, accent, h.to_f64()*0.5)
+}
+
+fn rounded(mut pixels: [u8], backdrop: [u8], w: u64, h: u64, accent: i32, corner: f64) {
     if h < 2 || w < h || w > 4096 || h > 512 || pixels.len != w * h * 4 { return }
     let width = w.to_f64()
-    let radius = h.to_f64() * 0.5
+    let half = h.to_f64()*0.5
+    let radius = corner.clamp(1.0, half)
+    let vertical = half-radius
     let span = width * 0.5 - radius
     let ruby = accent == 1
     let photo = backdrop.len == pixels.len
@@ -60,7 +66,8 @@ pub fn render(mut pixels: [u8], backdrop: [u8], w: u64, h: u64, accent: i32) {
     let eta = 1.0 / 1.5
     for y in 0..h {
         let v = (y.to_f64() + 0.5) / h.to_f64()
-        let py = y.to_f64() + 0.5 - radius
+        let cy = y.to_f64() + 0.5 - half
+        let py = cy - cy.clamp(-vertical, vertical)
         for x in 0..w {
             let i = (y*w+x)*4
             let px = x.to_f64() + 0.5 - width*0.5

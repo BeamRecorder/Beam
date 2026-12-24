@@ -1,0 +1,131 @@
+namespace beam_desktop
+
+fn key_query(move change: ui.FieldChange) -> PreferenceAction { .Binding(.Query(move change)) }
+
+fn key_box(radius: f32,edge: u32,fill: u32) -> ui.Style {
+    ui.Style { radius,bg: .Some(ui.Color.from_rgb(fill,1.0)),border_w: 1.0,border: .Some(ui.Color.from_rgb(edge,1.0)) }
+}
+
+fn category_picker(mut v: ui.View<PreferenceAction>,s: PreferencesPanel) {
+    let k = s.shortcuts
+    let name = "Editing"
+    for row in k.rows { if row.group == k.group { name = row.category.clone(); break } }
+    v.row("filters",ui.Box { w: .Fill,h: .Fixed(44.0),gap: 12.0 }) { mut v =>
+        v.row("search",ui.Box { style: v.style(key_box(7.0,0x38383b,0x212123)),w: .Fill,h: .Fill,align: .Center,gap: 8.0 }.with_pad_xy(12.0,0.0)) { mut v =>
+            v.image("icon",ui.Size { w: 15.0,h: 15.0 },s.icons[21])
+            v.text_field("action","Find an action",k.query,ui.FieldSpec { w: .Fill,h: .Fixed(30.0),
+                style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x212123,1.0)),font: ui.Font.sized(16.0,s.fonts.regular),color: .Some(ui.Color.from_rgb(if k.query.value == "" { 0x76767b } else { 0xf4f4f5 },1.0)) }) },key_query)
+        }
+        v.row("category",ui.Box { style: v.style(key_box(7.0,0x4c4c50,0x212123)),w: .Fixed(172.0),h: .Fill,align: .Center }.with_pad_xy(14.0,0.0)) { mut v =>
+            v.on_click(.Menu("categories"))
+            blood_ui.label(mut v,"name",name,0xf4f4f5,15.0)
+            v.spacer("gap",.Fill,.Fixed(1.0))
+            v.image("down",ui.Size { w: 16.0,h: 16.0 },s.icons[19])
+        }
+    }
+    if s.menu == "categories" {
+        v.col("categories",ui.Box { w: .Fill,align: .End }) { mut v =>
+            let previous = ""
+            for row in k.rows {
+                if previous == row.group { continue }
+                previous = row.group.clone()
+                v.row(row.group,ui.Box { style: v.style(blood_ui.tile(k.group == row.group,6.0)),
+                    w: .Fixed(172.0),h: .Fixed(34.0),align: .Center }.with_pad_xy(12.0,0.0)) { mut v =>
+                    v.on_click(.Binding(.Group(row.group.clone())))
+                    blood_ui.label(mut v,"name",row.category,0xf4f4f5,14.0)
+                }
+            }
+        }
+    }
+}
+
+fn key_row(mut v: ui.View<PreferenceAction>,k: KeyPanel,row: beam_host.ShortcutRow,fonts: HudFonts,reset: ui.ImageId) {
+    let active = k.listening == row.id
+    v.row(row.id,ui.Box { w: .Fill,h: .Fixed(63.0),align: .Center }) { mut v =>
+        preference_label(mut v,"label",short_name(row.title,40),0xf4f4f5,12.0,fonts.regular)
+        v.spacer("gap",.Fill,.Fixed(1.0))
+        let style = if active { key_box(6.0,0xd95121,0x29292c) } else { ui.Style { radius: 6.0,hover_bg: .Some(ui.Color.from_rgb(0x323235,1.0)) } }
+        v.row("binding",ui.Box { style: v.style(style),w: .Fixed(154.0),h: .Fixed(36.0),align: .Center,justify: .End,gap: 3.0 }.with_pad_xy(12.0,0.0)) { mut v =>
+            let keys = if active { k.draft.clone() } else { row.keys.clone() }
+            if keys == "" { blood_ui.label(mut v,"blank",if active { "Press keys…" } else { "None" },0xa1a1a6,12.0) }
+            else { shortcut_chips(mut v,keys,fonts.semibold,12.0) }
+        }
+        v.on_input(|move e| key_input(row,k.shifted,active,move e))
+        if row.keys != row.original {
+            let hover = v.style(ui.Style { radius: 5.0,hover_bg: .Some(ui.Color.from_rgb(0x414144,1.0)) })
+            v.row("restore",ui.Box { style: hover,w: .Fixed(26.0),h: .Fixed(26.0),align: .Center,justify: .Center }) { mut v =>
+                v.describe(0u8,"Restore default")
+                v.on_click(.Binding(.Restore(row.id.clone())))
+                v.image("icon",ui.Size { w: 14.0,h: 14.0 },reset)
+            }
+        } else { v.spacer("end",.Fixed(26.0),.Fixed(1.0)) }
+    }
+    if k.context == row.id {
+        v.col("context",ui.Box { w: .Fill,align: .End }) { mut v =>
+            v.col("actions",ui.Box { w: .Fixed(164.0),style: v.style(key_box(8.0,0x444447,0x2b2b2e)) }.with_pad_all(4.0)) { mut v =>
+                for name in ["Restore default","Clear shortcut"] {
+                    let restore = name == "Restore default"
+                    let enabled = if restore { row.keys != row.original } else { row.keys != "" }
+                    v.row(name,ui.Box { w: .Fill,h: .Fixed(30.0),align: .Center,style: v.style(blood_ui.tile(false,5.0)) }.with_pad_xy(8.0,0.0)) { mut v =>
+                        if enabled { v.on_click(.Binding(if restore { .Restore(row.id.clone()) } else { .Clear(row.id.clone()) })) }
+                        preference_label(mut v,"label",name,if enabled { 0xf4f4f5 } else { 0x818188 },13.0,fonts.regular)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn conflict_prompt(mut v: ui.View<PreferenceAction>,k: KeyPanel) {
+    v.col("confirm",ui.Box { style: v.style(studio_surface(0x2b2b2e,12.0)),w: .Fill,gap: 12.0 }.with_pad_all(18.0)) { mut v =>
+        blood_ui.label(mut v,"heading","Reassign shortcut?",0xf4f4f5,17.0)
+        blood_ui.label(mut v,"description","This will remove the shortcut from",0xa1a1a6,13.0)
+        for id in k.conflicts {
+            for row in k.rows { if row.id == id { blood_ui.label(mut v,id,row.title,0xf4f4f5,13.0) } }
+        }
+        v.row("actions",ui.Box { w: .Fill,gap: 8.0,justify: .End }) { mut v =>
+            for action in ["Cancel","Reassign"] {
+                v.row(action,ui.Box { style: v.style(studio_surface(if action == "Cancel" { 0x414144 } else { 0xcf4a1d },6.0)),
+                    w: .Fixed(95.0),h: .Fixed(34.0),align: .Center,justify: .Center }) { mut v =>
+                    v.on_click(if action == "Cancel" { .Binding(.Cancel) } else { .Binding(.Confirm) })
+                    blood_ui.label(mut v,"text",action,0xffffff,13.0)
+                }
+            }
+        }
+    }
+}
+
+fn shortcut_settings(mut v: ui.View<PreferenceAction>,s: PreferencesPanel) {
+    let k = s.shortcuts
+    let q = std.text.lower(k.query.value.trim())
+    v.scroll("shortcut-${k.group}",ui.Box { w: .Fill,h: .Fill }) { mut v =>
+        v.col("content",ui.Box { w: .Fill }.with_pad(ui.Insets { left: 28.0,right: 34.0,top: 28.0,bottom: 28.0 })) { mut v =>
+            v.col("header",ui.Box { h: .Fixed(80.0),gap: 7.0 }) { mut v =>
+                preference_label(mut v,"heading","Keyboard Shortcuts",0xf4f4f5,24.0,s.fonts.bold)
+                preference_label(mut v,"description","Keep your favourite actions a keypress away.",0xa1a1a6,13.0,s.fonts.regular)
+            }
+            if k.conflicts.len() > 0 { conflict_prompt(mut v,k); return }
+            category_picker(mut v,s)
+            v.spacer("top",.Fixed(1.0),.Fixed(16.0))
+            let hint = if k.error != "" { k.error.clone() } else if std.os.target() is .Linux {
+                "Click a shortcut to change it. Backspace clears it. Shift+F10 opens the menu."
+            } else { "Click a shortcut to change it. Backspace clears it. Right-click for options." }
+            blood_ui.label(mut v,"hint",hint,0xa1a1a6,11.0)
+            let previous = ""
+            for row in k.rows {
+                if q == "" && k.group != row.group { continue }
+                if q != "" && !std.text.lower("${row.title} ${row.section} ${row.id}").contains(q) { continue }
+                let section = "${row.group}-${row.section}"
+                if previous != section {
+                    previous = section.clone()
+                    v.spacer("gap-${section}",.Fixed(1.0),.Fixed(30.0))
+                    preference_label(mut v,section,row.section,0xa1a1a6,12.0,s.fonts.regular)
+                } else {
+                    v.rect("line-${row.id}",ui.Box { style: v.style(studio_surface(0x38383b,0.0)),w: .Fill,h: .Fixed(1.0) })
+                }
+                key_row(mut v,k,row,s.fonts,s.icons[38])
+            }
+            if previous == "" { blood_ui.label(mut v,"empty","No matching actions",0xa1a1a6,13.0) }
+        }
+    }
+}

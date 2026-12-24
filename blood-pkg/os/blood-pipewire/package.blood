@@ -1,0 +1,12 @@
+Package {
+    name: "blood_pipewire"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: ["blood_pw_*"]
+        linux: Link {
+            c_sources: ["input.c"]
+            c_flags: ["-std=gnu11", "-I/usr/include/pipewire-0.3", "-I/usr/include/spa-0.2"]
+            libs: ["pipewire-0.3"]
+        }
+    }
+}

@@ -3,6 +3,11 @@ Package {
     version: "0.1.0"
     caps: []
     deps: [
+        Dep { name: "blood_annotations" }
+        Dep { name: "blood_geometry" }
+        Dep { name: "blood_color" }
+        Dep { name: "blood_editor_settings" }
+        Dep { name: "blood_time" },
         Dep { name: "blood_composition" },
         Dep { name: "blood_history" }, Dep { name: "blood_timeline" },
         Dep { name: "blood_ffmpeg" },

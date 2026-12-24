@@ -1,0 +1,51 @@
+/// Standard in-memory test layers answer host services with no mocks or system calls, and each
+/// `provide` block starts fresh state: `std.sys.MemFs`, `std.sys.Clock.{Test,Fixed}`,
+/// `std.sys.Env.Test`, `std.sys.Stdio.{Capture,Null,BrokenPipe,Full}`, and
+/// `std.sys.Process.Test`. `MemFs` supports virtual descriptors with `open`, `read_at`,
+/// `read_some`, `stat_fd`, `size`, and `close`; `write_all` writes to writable handles,
+/// appends for `OpenHow.Append`, and fails `std.sys.IoKind.Invalid` for regular files opened in
+/// read-only modes (`Read`, `ReadNonBlock`, `ReadNonBlockNoFollow`, `ReadCreate`), and
+/// `std.sys.IoKind.IsDir` for directories.
+namespace example.memfs
+
+priv fn round_trip() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.write("/a.txt", b"hi")?
+    std.sys.Fs.read_text("/a.txt")?
+}
+
+test "files in memory" {
+    provide { std.sys.MemFs } {
+        assert round_trip()? == "hi"
+        let fd = std.sys.Fs.open("/a.txt", std.sys.OpenHow.Append)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, "!")?
+        assert std.sys.Fs.read_text("/a.txt")? == "hi!"
+    }
+}
+
+test "fresh capture, clock, and env test layers" {
+    provide { std.sys.Stdio.Capture, std.sys.Clock.Test, std.sys.Env.Test } {
+        assert std.sys.Stdio.Capture.stdin_left() == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        std.sys.Stdio.Capture.feed_text("hello")
+        std.sys.Stdio.write_out("hi")?
+        assert std.sys.Stdio.Capture.stdin_left() == 5
+        assert std.sys.Stdio.Capture.stdout_text()? == "hi"
+
+        assert std.sys.Clock.Test.reading() == 0
+        std.sys.Clock.Test.advance(std.time.nanos(5))
+        assert std.sys.Clock.Test.reading() == 5
+        assert std.sys.Clock.now() == 5
+
+        assert std.sys.Env.var("MODE") is .None
+        std.sys.Env.Test.set("MODE", "test")
+        assert (std.sys.Env.var("MODE") ?? "") == "test"
+        assert std.sys.Env.Test.var_count() == 1
+    }
+    provide { std.sys.Stdio.Capture, std.sys.Clock.Test, std.sys.Env.Test } {
+        assert std.sys.Stdio.Capture.stdin_left() == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert std.sys.Clock.Test.reading() == 0
+        assert std.sys.Env.Test.var_count() == 0
+    }
+}

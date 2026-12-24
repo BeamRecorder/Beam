@@ -1,0 +1,59 @@
+namespace blood_library
+
+fn preferences(user: str) -> Roots needs { std.sys.Fs } {
+    try {
+        let data = blood_storage.read(std.path.join(user, "preferences.json"), 4194304)?
+        std.json.decode_bytes<Preferences>(data.view_of())?.directories.projects
+    } catch { std.sys.IoError { .. } | std.json.Bad { .. } => Roots {} }
+}
+
+pub fn active(user: str) -> str needs { std.sys.Fs } {
+    let roots = preferences(user)
+    if roots.directory is .Some(path) {
+        if normalized(path) is .Some(clean) { return clean.clone() }
+    }
+    user.clone()
+}
+
+fn scan(base: str, mode: str) -> u64 needs { std.sys.Fs } {
+    if !directory(base) { return 0 }
+    let entries = try { std.sys.Fs.list(base)? } catch { std.sys.IoError { .. } => return 1 }
+    let skipped = 0u64
+    let doc = if mode == "screenshot" { "screenshot.json" } else { "project.json" }
+    for item in entries {
+        let path = std.path.join(base, item.name)
+        if mode == "screenshot" && item.name.starts_with("Beam-") && item.name.ends_with(".png") {
+            try { screenshot(base, item.name)? } catch { std.sys.IoError { .. } => { skipped += 1 } }
+            continue
+        }
+        if !directory(path) { continue }
+        let file = std.path.join(path, doc)
+        if !(try { std.sys.Fs.exists(file)? } catch { std.sys.IoError { .. } => false }) { continue }
+        try { project(path, mode)? } catch { std.sys.IoError { .. } => { skipped += 1 } }
+    }
+    skipped
+}
+
+pub fn migrate(user: str) -> u64 needs { std.sys.Fs } {
+    if user == "" { return 0 }
+    let skipped = 0u64
+    for root in roots_for(user, false) {
+        if !directory(root) { continue }
+        let projects = std.path.join(root, "projects")
+        if !directory(projects) { continue }
+        skipped += scan(projects, "studio")
+        for mode in ["studio", "instant", "screenshot"] {
+            skipped += scan(std.path.join(projects, mode), mode)
+        }
+    }
+    skipped
+}
+
+// Only the desktop launcher opts in. A headless client still needs an explicit grant.
+pub fn destination(user: str, mode: str, explicit: Option<str>) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    if explicit.is_some() || user == "" || std.sys.Env.var("BEAM_DEFAULT_PROJECTS") != .Some("1") { return explicit.clone() }
+    if mode != "studio" && mode != "screenshot" && mode != "instant" { return .None }
+    let base = active(user)
+    if !directory(base) { return .None }
+    .Some(std.path.join(std.path.join(base, "projects"), mode))
+}

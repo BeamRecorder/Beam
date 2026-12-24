@@ -1,0 +1,54 @@
+namespace blood_timeline
+
+// Insert a linked selection as a block, or remove it and close its span.
+// Validate every affected lane before touching the document.
+pub fn ripple(mut clips: Vec<Clip>, anchor: Clip, duplicate: bool, new_id: str) -> Option<str> {
+    let first = anchor.timeline_start_ms
+    let last = end_ms(anchor)
+    let selected = 0u64
+    for clip in clips {
+        if linked(clip, anchor) {
+            first = first.min(clip.timeline_start_ms)
+            last = last.max(end_ms(clip))
+            selected += 1
+        }
+    }
+    if selected == 0 { return .Some("Unknown selection") }
+    if duplicate && clips.len()+selected > 128 { return .Some("Clip limit reached") }
+    let span = last-first
+    let delta = if duplicate { span } else { -span }
+    let output: Vec<Clip> = []
+    let group = if anchor.group_id == "" { "" } else { "group-${new_id}" }
+    for i in 0u64..clips.len() {
+        let c = clips[i]
+        let included = linked(c, anchor)
+        if c.group_id != "" && c.group_id == group { return .Some("Duplicate group") }
+        if c.locked && (included || c.timeline_start_ms >= last) { return .Some("Locked clip") }
+        if included {
+            if !duplicate { continue }
+            output.push(c.clone())
+            let copy = c.clone()
+            copy.id = if c.id == anchor.id { new_id.clone() } else { "${new_id}-${i}" }
+            if at(clips, copy.id).is_some() { return .Some("Duplicate clip") }
+            copy.timeline_start_ms += span
+            copy.group_id = group.clone()
+            if end_ms(copy) > 86400000.0 { return .Some("Timeline too long") }
+            output.push(move copy)
+        } else {
+            if c.timeline_start_ms < last && end_ms(c) > (if duplicate { last } else { first }) {
+                return .Some("Another clip crosses the edit")
+            }
+            let next = c.clone()
+            if next.timeline_start_ms >= last {
+                next.timeline_start_ms += delta
+                if end_ms(next) > 86400000.0 { return .Some("Timeline too long") }
+                for prev in clips {
+                    if linked(c, prev) && prev.timeline_start_ms < last { return .Some("Would split a linked group") }
+                }
+            }
+            output.push(move next)
+        }
+    }
+    clips = move output
+    .None
+}

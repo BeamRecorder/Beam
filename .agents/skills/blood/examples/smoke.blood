@@ -1,0 +1,172 @@
+namespace smoke
+
+/// Vec.get/pop/remove fail NotFound; Option-returning shapes are separate.
+pub fn at(v: Vec<u64>, i: u64) -> u64 fails { NotFound } {
+    v.get(i)?
+}
+
+pub fn at_or(v: Vec<u64>, i: u64, d: u64) -> u64 {
+    at(v, i) ?? d
+}
+
+pub fn first_or(v: Vec<u64>, d: u64) -> u64 {
+    v.get(0) ?? d
+}
+
+pub fn biggest_or(v: Vec<u64>, d: u64) -> u64 {
+    let best = d
+    for x in v { if x > best { best = x } }
+    best
+}
+
+pub struct Big {
+    n: u64
+}
+
+pub struct Odd {
+    n: u64
+}
+
+/// ?? drops every failure the call can raise, not one named type.
+pub fn pick(n: u64) -> u64 fails { Big, Odd } {
+    if n > 100 {
+        fail Big { n }
+    } else if n % 2 == 1 {
+        fail Odd { n }
+    } else {
+        n
+    }
+}
+
+pub fn relaxed(n: u64) -> u64 {
+    pick(n) ?? 0
+}
+
+pub enum Shape {
+    Circle { r: u64 }
+    Rect { w: u64, h: u64 }
+    Empty
+}
+
+/// Guards in `match` and in `catch` arms.
+pub fn classify(s: Shape) -> str {
+    match s {
+        .Circle(r) if r > 10 => "big circle"
+        .Circle(_) => "circle"
+        .Rect { w, h } if w == h => "square"
+        .Rect { w: _, h: _ } => "rect"
+        .Empty => "empty"
+    }
+}
+
+pub fn guarded_catch(n: u64) -> u64 {
+    try {
+        pick(n)?
+    } catch {
+        Odd { n: m } => if m > 60 { 600 } else { m }
+        Big { n: _ } => 1000
+    }
+}
+
+/// One @derive batch writes every impl; declaration order is enum order.
+@derive(Eq, Ord, Hash)
+pub enum Step {
+    Field { index: u32 }
+    Element
+    Root
+}
+
+pub fn ordered(move v: Vec<Step>) -> Vec<Step> {
+    v.sort_by { a, b => Ord.cmp(a, b) }
+    v
+}
+
+/// A closure passes into a generic `T -> U`; it stays second-class, called during the call.
+pub fn twice<T>(x: T, f: T -> T from { f }) -> T {
+    f(f(x))
+}
+
+/// A field's declared default fills in when the literal leaves it out.
+pub struct Cursor {
+    row: u64 = 0
+    label: str = ""
+}
+
+pub enum Mode {
+    Write { budget: u64 = 0 }
+    Read
+}
+
+/// A closure literal takes the failure set from the parameter it fills; the call's own `?`
+/// stays explicit.
+pub fn check(n: u64) -> bool fails { Odd } {
+    if n % 2 == 1 { fail Odd { n } } else { n > 2 }
+}
+
+pub fn evens_over_two(move xs: Vec<u64>) -> Vec<u64> {
+    xs.retain { x => check(x) ?? false }
+    xs
+}
+
+/// `for ... else`: the index, or None when the scan ends.
+pub fn index_of(xs: [u64], want: u64) -> Option<u64> {
+    for i in 0..xs.len() {
+        if xs[i] == want {
+            break .Some(i)
+        }
+    } else {
+        .None
+    }
+}
+
+test "vec_failure_and_option" {
+    let v: Vec<u64> = [1, 2, 3]
+    assert (at(v, 1) ?? 0) == 2
+    assert at_or(v, 9, 7) == 7
+    assert first_or(v, 0) == 1
+    assert first_or([], 0) == 0
+    assert biggest_or(v, 0) == 3
+    assert biggest_or([], 9) == 9
+    assert relaxed(5) == 0
+    assert relaxed(200) == 0
+    assert relaxed(4) == 4
+}
+
+test "guards" {
+    assert classify(Shape.Circle(20)).eq("big circle")
+    assert classify(Shape.Rect { w: 3, h: 3 }).eq("square")
+    assert guarded_catch(71) == 600
+    assert guarded_catch(55) == 55
+    assert guarded_catch(200) == 1000
+}
+
+test "derive_and_closures" {
+    let v: Vec<Step> = [.Root, .Field(2), .Element]
+    let sorted = ordered(move v)
+    assert match sorted[0] {
+        .Field(index) => index == 2
+        _ => false
+    }
+    assert twice(2u64) { x => x * 3 } == 18
+    let root: Step = .Root
+    assert root is .Root
+}
+
+test "defaults_and_scans" {
+    let c = Cursor { row: 2, label: "start" }
+    assert c.row == 2
+    assert match (Mode.Write { }) {
+        Mode.Write { budget } => budget == 0
+        Mode.Read => false
+    }
+    let evens: Vec<u64> = [4, 6]
+    assert evens_over_two(move evens).len() == 2
+    provide { Arena } {
+        let xs = std.slice.new(3, 4)
+        let found = index_of(xs, 4)
+        assert match found {
+            .Some(value) => value == 0
+            .None => false
+        }
+    }
+}

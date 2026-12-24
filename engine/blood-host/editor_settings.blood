@@ -1,0 +1,34 @@
+namespace beam_host
+
+fn style_values(saved: SavedStyle) -> blood_editor_settings.Settings {
+    blood_editor_settings.Settings { version: saved.version, canvas: saved.canvas, cursor: saved.cursor, zoom: saved.zoom }
+}
+
+fn read_style(path: str) -> Option<SavedStyle> needs { std.sys.Fs } {
+    try {
+        let data = blood_storage.read(path, 262144)?
+        let value = std.json.decode_bytes<SavedStyle>(data.view_of())?
+        if !blood_editor_settings.valid(style_values(value)) || value.marks.len() > 512 { return .None }
+        for mark in value.marks { if !blood_annotations.valid(mark) { return .None } }
+        .Some(move value)
+    } catch { std.sys.IoError { .. } | std.json.Bad { .. } => .None }
+}
+
+fn save_style(host: Host, id: str) -> str needs { std.sys.Fs } {
+    let .Some(document) = host.project_file else { return beam_engine.failure(id, "invalid-transition", "Open a project first") }
+    if host.media.is_none() { return beam_engine.failure(id, "invalid-transition", "No open media") }
+    if host.style_unreadable {
+        return beam_engine.failure(id, "invalid-document", "Restore the settings file and reopen the project before saving")
+    }
+    let .Some(path) = blood_library.editor_file(document, true) else { return beam_engine.failure(id, "storage-error", "Cannot access project settings") }
+    try {
+        if std.sys.Fs.exists(path)? && read_style(path).is_none() {
+            return beam_engine.failure(id, "invalid-document", "Existing settings are unsupported")
+        }
+        let style = beam_engine.settings(host.session.scene)
+        let text = std.json.encode(SavedStyle { version: style.version, canvas: style.canvas, cursor: style.cursor,
+            zoom: style.zoom, marks: host.session.scene.marks.clone() })
+        let durable = blood_storage.save(path, text)?
+        beam_engine.success(id, Saved { revision: host.session.head.revision, staged: false, durable })
+    } catch { std.sys.IoError { kind, .. } => storage_failure(id, kind) }
+}

@@ -10,3 +10,25 @@ pub fn cinematic_progress(progress: f64) -> f64 {
 pub fn glide(progress: f64) -> f64 {
     motion.ease_at(motion.Ease.glide(), progress.clamp(0.0, 1.0).to_f32()).to_f64()
 }
+
+pub fn zoom_strength(scale: f64, start_ms: f64, end_ms: f64, at_ms: f64) -> f64 {
+    let duration = 600.0 + 550.0 * std.f64.ln(scale.max(1.0))
+    let distance = if at_ms < start_ms { start_ms - at_ms } else { at_ms - end_ms }
+    cinematic_progress(1.0 - distance / duration)
+}
+
+pub fn click_scale(age_s: f64, enabled: bool, intensity: f64) -> f64 {
+    if !enabled || age_s < 0.0 || age_s >= 0.42 { return 1.0 }
+    let amplitude = 0.15 * intensity.clamp(0.0, 100.0) / 50.0
+    if age_s < 0.07 {
+        let t = 1.0 - age_s / 0.07
+        return 1.0 - amplitude * (1.0 - t * t * t)
+    }
+    let release = age_s - 0.07
+    1.0 - amplitude * std.f64.exp(-10.0 * release) * std.f64.cos(28.0 * release)
+}
+
+pub fn stop_displacement(elapsed_s: f64) -> f64 {
+    if elapsed_s < 0.0 { return 0.0 }
+    std.f64.sin(std.f64.TAU * 7.0 * elapsed_s) * std.f64.exp(-10.0 * elapsed_s)
+}

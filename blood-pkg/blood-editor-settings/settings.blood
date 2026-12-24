@@ -1,0 +1,32 @@
+namespace blood_editor_settings
+
+pub fn schema() -> Schema {
+    let model = Schema {}
+    model.categories.push(Category { id: "canvas", modes: ["static", "motion"], controls: [
+        Control { path: "canvas.palette", title: "Background", kind: "palette", min: 0.0, max: 68.0, step: 1.0, command: "background-set" },
+        Control { path: "canvas.padding", title: "Padding", kind: "number", min: 0.0, max: 80.0, step: 4.0, command: "padding-set" },
+        Control { path: "canvas.radius", title: "Radius", kind: "number", min: 0.0, max: 40.0, step: 4.0, command: "radius-set" },
+    ] })
+    model.categories.push(Category { id: "cursor", modes: ["motion"], controls: [
+        Control { path: "cursor.enabled", title: "Show cursor", kind: "boolean", min: 0.0, max: 1.0, step: 1.0, command: "cursor-enable" },
+        Control { path: "cursor.size", title: "Size", kind: "number", min: 16.0, max: 384.0, step: 4.0, command: "cursor-size-set" },
+    ] })
+    model.categories.push(Category { id: "zoom", modes: ["motion"], controls: [
+        Control { path: "zoom", title: "Zoom", kind: "number", min: 1.0, max: 8.0, step: 0.25, command: "zoom-set" },
+    ] })
+    move model
+}
+
+pub fn valid(s: Settings) -> bool {
+    s.version == 1 && s.canvas.palette <= 68 && s.canvas.padding <= 80 && s.canvas.radius <= 40 &&
+        s.cursor.size >= 16 && s.cursor.size <= 384 && s.zoom.is_finite() && s.zoom >= 1.0 && s.zoom <= 8.0
+}
+
+pub fn original_cursor(data: [u8]) -> Option<Cursor> {
+    let legacy = try { std.json.decode_bytes<Legacy>(data)? } catch { std.json.Bad { .. } => return .None }
+    let editor = legacy.editor?
+    let presentation = editor.presentation?
+    let cursor = presentation.cursor?
+    if cursor.size < 16 || cursor.size > 384 { return .None }
+    .Some(cursor)
+}

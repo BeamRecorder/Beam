@@ -1,0 +1,60 @@
+namespace blood_geometry
+
+// Produce maximal strips rather than tiling the free space. A panel may span
+// multiple corners of an obstacle as long as it fits in a single strip.
+fn strips(mut out: Vec<Rect>, area: Rect, obstacle: Rect) {
+    let .Some(cut) = intersection(area,obstacle) else { out.push(area); return }
+    let bottom = cut.y+cut.height
+    let right = cut.x+cut.width
+    if cut.y > area.y { out.push(Rect { height: cut.y-area.y, ..area }) }
+    if bottom < area.y+area.height { out.push(Rect { y: bottom,height: area.y+area.height-bottom, ..area }) }
+    if cut.x > area.x { out.push(Rect { width: cut.x-area.x, ..area }) }
+    if right < area.x+area.width { out.push(Rect { x: right,width: area.x+area.width-right, ..area }) }
+}
+
+pub fn valid_placement(request: Placement) -> bool {
+    if !positive(request.screen) || !positive(request.desired) || request.avoid.len() > 4 ||
+        !request.gap.is_finite() || request.gap < 0.0 { return false }
+    if request.minimum is .Some(size) && (!(size.width > 0.0 && size.width <= request.desired.width) ||
+        !(size.height > 0.0 && size.height <= request.desired.height)) { return false }
+    for r in request.avoid {
+        if !positive(r) || !(r.width+request.gap*2.0).is_finite() || !(r.height+request.gap*2.0).is_finite() ||
+            !(r.x-request.gap).is_finite() || !(r.y-request.gap).is_finite() ||
+            !(r.x+r.width+request.gap).is_finite() || !(r.y+r.height+request.gap).is_finite() { return false }
+    }
+    true
+}
+
+// Prefer unscaled panels and then the nearest feasible integer origin.
+pub fn place(request: Placement) -> Option<Rect> {
+    if !valid_placement(request) { return .None }
+    let areas: Vec<Rect> = [request.screen]
+    let gap = request.gap
+    for r in request.avoid {
+        let next: Vec<Rect> = []
+        let obstacle = Rect { x: r.x-gap,y: r.y-gap,width: r.width+2.0*gap,height: r.height+2.0*gap }
+        for area in areas { strips(mut next,area,obstacle) }
+        areas = move next
+    }
+    let target = request.desired
+    let minimum = request.minimum.unwrap_or(Size { width: target.width,height: target.height })
+    let best: Option<Rect> = .None
+    let score = 0.0
+    let distance = 0.0
+    for area in areas {
+        let left = area.x.ceil()
+        let top = area.y.ceil()
+        let width = target.width.min((area.x+area.width).floor()-left)
+        let height = target.height.min((area.y+area.height).floor()-top)
+        if width < minimum.width || height < minimum.height { continue }
+        let x = target.x.round().clamp(left,(area.x+area.width-width).floor())
+        let y = target.y.round().clamp(top,(area.y+area.height-height).floor())
+        let delta = (x-target.x)*(x-target.x)+(y-target.y)*(y-target.y)
+        if best.is_none() || width*height > score || (width*height == score && delta < distance) {
+            best = .Some(Rect { x,y,width,height })
+            score = width*height
+            distance = delta
+        }
+    }
+    best
+}

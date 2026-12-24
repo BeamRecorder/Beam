@@ -1,0 +1,47 @@
+/// Command-line parsing with `@derive(cli.Command)`, defaults, usage reporting, and exit codes.
+namespace app
+
+/// `greet [-n N] NAME...`: greet each name `n` times (default once).
+@derive(cli.Command)
+pub struct Greet {
+    @cli.Command(short: "n", help: "How many times to greet", default: "1")
+    count: u64,
+    @cli.Command(positional: true, help: "Who to greet")
+    names: Vec<str>,
+}
+
+/// Greets every name in `g`.
+pub fn greet(g: Greet) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for name in g.names {
+        for _ in 0..g.count {
+            std.sys.Stdio.write_out("hello, $name\n")?
+        }
+    }
+}
+
+/// The program entry: parse argv, greet, or report usage.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        let g = cli.parse<Greet>(std.os.args())?
+        greet(g)?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        u => cli.report(u),
+    }
+}
+
+test "parses count and names" {
+    let parsed = cli.parse<Greet>(["-n", "2", "ana", "bob"])?
+    assert parsed.count == 2
+    assert parsed.names.len() == 2
+    assert parsed.names[0] == "ana"
+    assert parsed.names[1] == "bob"
+}
+
+test "greets each name" {
+    provide { std.sys.Stdio.Capture } {
+        greet(Greet { count: 2, names: ["ana"] })?
+        assert std.sys.Stdio.Capture.stdout_text()? == "hello, ana\nhello, ana\n"
+    }
+}

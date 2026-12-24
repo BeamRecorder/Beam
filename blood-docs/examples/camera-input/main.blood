@@ -1,0 +1,28 @@
+namespace example
+
+priv layer Preview: blood_webcam.Receiver needs { std.sys.Stdio } {
+    fn frame(format: blood_webcam.Format, sample: blood_webcam.Sample, bytes: [u8]) -> bool {
+        try {
+            std.sys.Stdio.write_out("${format.width}x${format.height} frame ${sample.sequence} bytes=${bytes.len}\n")?
+            true
+        } catch { std.sys.IoError { .. } => false }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock }
+    fails { std.sys.IoError } {
+    provide { blood_v4l2.Linux, blood_avfoundation.Native, blood_media_foundation.Native } {
+        provide { blood_camera_input.Live, Preview } {
+            try {
+                let devices = blood_camera_input.Cameras.discover()?
+                std.sys.Stdio.write_out("${std.json.encode(devices)}\n")?
+                let .Some(id) = std.sys.Env.var("BLOOD_PREVIEW_CAMERA") else { return 0 }
+                let _ = blood_camera_input.stream(id, 640, 480, 30)?
+                0
+            } catch {
+                std.sys.IoError { kind, path } => fail std.sys.io(kind, path),
+                _ => 1,
+            }
+        }
+    }
+}

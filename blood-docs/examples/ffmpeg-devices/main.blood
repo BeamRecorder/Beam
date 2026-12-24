@@ -1,0 +1,16 @@
+namespace example
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let area = blood_recording.Region { width: 1280, height: 720, cursor: false, duration_ms: 1500 }
+    let screens: Vec<blood_ffmpeg_devices.Source> = [.X11(1), .Mac(0), .Windows]
+    for screen in screens {
+        let .Some(args) = blood_ffmpeg_devices.arguments(screen, area, false, "take.mp4") else { return 1 }
+        std.sys.Stdio.write_out("${std.json.encode(args)}\n")?
+    }
+    for os in [std.os.Os.Linux, std.os.Os.MacOs, std.os.Os.Windows] {
+        let id = match os { .Linux => "/dev/video0", .MacOs => "camera-uid", _ => "USB Camera" }
+        let .Some(args) = blood_ffmpeg_devices.camera_input(os, id, 1280, 720) else { return 2 }
+        std.sys.Stdio.write_out("${std.json.encode(args)}\n")?
+    }
+    0
+}

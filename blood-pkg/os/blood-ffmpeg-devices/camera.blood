@@ -1,0 +1,29 @@
+namespace blood_ffmpeg_devices
+
+// Select a video-only input. Never fall back to a default microphone or camera.
+pub fn camera_input(os: std.os.Os, device: str, width: u32, height: u32) -> Option<Vec<str>> {
+    if device.trim() == "" || device.trim() != device || device.contains("\x00") ||
+        width == 0 || height == 0 || width > 8192 || height > 8192 { return .None }
+    let size = "${width}x${height}"
+    match os {
+        .Linux => {
+            if !device.starts_with("/dev/video") || device.len() <= 10 || device.len() > 15 { return .None }
+            for i in 10u64..device.len() {
+                let b = device.byte(i)
+                if b < 48 || b > 57 { return .None }
+            }
+            .Some(["-f", "v4l2", "-framerate", "30", "-video_size", size, "-i", device.clone()])
+        }
+        .MacOs => {
+            // AVFoundation shares its numeric namespace with screen capture. Require
+            // an exact device UID and fail closed on builds without this FFmpeg option.
+            .Some(["-f", "avfoundation", "-video_device_id", "uid:${device}",
+                "-framerate", "30", "-video_size", size, "-i", "none:none"])
+        }
+        .Windows => {
+            if device.contains(":") { return .None }
+            .Some(["-f", "dshow", "-framerate", "30", "-video_size", size, "-i", "video=${device}"])
+        }
+        .Wasm => .None,
+    }
+}

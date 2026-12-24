@@ -1,0 +1,74 @@
+namespace blood_timeline
+
+// Match Beam's 10-pixel threshold, with a 20 ms floor on short timelines.
+// A drag snaps the outer edges of the entire linked span. A trim has one edge.
+pub fn snap(clips: Vec<Clip>, anchor: Clip, drag: SnapInput) -> f64 {
+    let length = duration(clips)
+    let threshold = if drag.width_px > 0.0 && length > 0.0 { (10.0 * length / drag.width_px).round().max(20.0) } else { 120.0 }
+    let left = drag.proposed_ms
+    let right = left
+    let targets: Vec<f64> = [0.0, length]
+    if drag.playhead_ms >= 0.0 && drag.playhead_ms <= length { targets.push(drag.playhead_ms.round()) }
+    for c in clips {
+        if linked(c, anchor) {
+            if drag.moving {
+                let delta = drag.proposed_ms - anchor.timeline_start_ms
+                left = left.min(c.timeline_start_ms + delta)
+                right = right.max(end_ms(c) + delta)
+            }
+        } else {
+            targets.push(c.timeline_start_ms)
+            targets.push(end_ms(c))
+        }
+    }
+    let distance = threshold + 1.0
+    let best = 0.0
+    let adjustment = 0.0
+    for target in targets {
+        for edge in [left, right] {
+            let diff = (edge - target).abs()
+            if diff <= threshold && (diff < distance || (diff == distance && target < best)) {
+                distance = diff
+                best = target
+                adjustment = target - edge
+            }
+        }
+    }
+    drag.proposed_ms + adjustment
+}
+
+// Remove the empty interval before this clip across all lanes. Only the gap
+// shared by linked recording partners may close. Reject unrelated blockers.
+pub fn close_gap(mut clips: Vec<Clip>, id: str) -> Option<str> {
+    let .Some(index) = at(clips, id) else { return .Some("Unknown clip") }
+    let anchor = clips[index].clone()
+    let start = 0.0
+    let finish = anchor.timeline_start_ms
+    let prior = ""
+    for c in clips {
+        if c.track_id == anchor.track_id && end_ms(c) <= anchor.timeline_start_ms && end_ms(c) > start {
+            start = end_ms(c)
+            prior = c.group_id.clone()
+        }
+        if linked(c, anchor) { finish = finish.min(c.timeline_start_ms) }
+    }
+    if prior != "" {
+        for c in clips { if c.group_id == prior { start = start.max(end_ms(c)) } }
+    }
+    if start >= finish { return .Some("No shared gap") }
+    for c in clips {
+        if c.timeline_start_ms < finish && end_ms(c) > start { return .Some("Gap contains media on another track") }
+        if c.timeline_start_ms < finish { continue }
+        if c.locked { return .Some("Following clip is locked") }
+        if c.group_id != "" {
+            for partner in clips {
+                if linked(c, partner) && partner.timeline_start_ms < finish { return .Some("Gap divides a linked group") }
+            }
+        }
+    }
+    let delta = finish - start
+    for i in 0u64..clips.len() {
+        if clips[i].timeline_start_ms >= finish { clips[i].timeline_start_ms -= delta }
+    }
+    .None
+}

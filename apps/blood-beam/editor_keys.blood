@@ -1,0 +1,44 @@
+namespace beam_desktop
+
+fn local_binding(keys: str,shifted: Vec<u8>) -> Option<(ui.KeyIn,ui.Mods)> {
+    let mac = std.os.target() is .MacOs
+    let .Some(chord) = blood_hotkeys.parse(keys,mac) else { return .None }
+    let code = blood_hotkeys.code(chord,"linux")
+    let mods = ui.Mods { cmd: if mac { code.meta } else { code.control },shift: code.shift,
+        opt: code.alt,ctrl: if mac { code.control } else { code.meta } }
+    let key: ui.KeyIn = match chord.key {
+        32 => .Space, 0xff08 => .Backspace, 0xff0d => .Enter, 0xff1b => .Escape, 0xffff => .Delete,
+        0xff50 => .Home, 0xff51 => .Left, 0xff52 => .Up, 0xff53 => .Right, 0xff54 => .Down, 0xff57 => .End,
+        n if n >= 0xffbe && n <= 0xffc9 => .F { n: (n-0xffbd).to_u8() },
+        n if mods.shift && n.to_u64() < shifted.len() && shifted[n.to_u64()] != 0 => .Char { ch: shifted[n.to_u64()].to_u32() },
+        n => .Char { ch: n },
+    }
+    .Some((key,mods))
+}
+
+fn shortcut_tool(id: str,motion: bool) -> Option<Tool> {
+    match id {
+        "editor.undo" => .Some(if motion { .Undo } else { .StaticUndo }),
+        "editor.redo" => .Some(if motion { .Redo } else { .StaticRedo }),
+        "action:export" => .Some(.Export),
+        _ if !motion => .None,
+        "editor.playPause" => .Some(.Play), "editor.start" => .Some(.Start), "editor.end" => .Some(.End),
+        "editor.delete" => .Some(.Delete), "editor.split" => .Some(.Split), "editor.duplicate" => .Some(.Duplicate),
+        _ => .None,
+    }
+}
+
+fn shortcuts(mut v: ui.View<Tool>,s: State) {
+    let motion = s.snapshot.scene.motion
+    if motion { v.key(.Delete,ui.Mods { shift: true },.Ripple) }
+    for row in s.shortcuts {
+        if row.keys == "" { continue }
+        let .Some(tool) = shortcut_tool(row.id,motion) else { continue }
+        if local_binding(row.keys,s.shifted) is .Some((key,mods)) { v.key(key,mods,tool) }
+        if row.keys == row.original {
+            for alias in row.aliases {
+                if local_binding(alias,s.shifted) is .Some((key,mods)) { v.key(key,mods,tool) }
+            }
+        }
+    }
+}

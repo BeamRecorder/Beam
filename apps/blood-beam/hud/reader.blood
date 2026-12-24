@@ -1,0 +1,138 @@
+namespace beam_desktop
+
+fn prompt_wrap(mut p: PromptPanel) {
+    p.display = []
+    let width = ((p.width-102.0)*1.66).to_u64()/p.reader.document.font_size.to_u64()
+    for row in p.rows {
+        let start = 0u64
+        let chars = 0u64
+        let space = 0u64
+        for i in 0u64..row.len {
+            if !row.is_char_boundary(i) { continue }
+            if std.bytes.of_str(row)[i] == 32u8 { space = i+1 }
+            if chars >= width {
+                let end = if space > start && space <= i { space } else { i }
+                p.display.push(row[start..end].clone())
+                start = end
+                chars = 0
+                for c in row[start..i].chars() { let _ = c; chars += 1 }
+            }
+            chars += 1
+        }
+        p.display.push(row[start..row.len].clone())
+    }
+}
+
+fn prompt_command(mut p: PromptPanel, command: str) {
+    let _ = blood_teleprompter.apply(mut p.reader,blood_teleprompter.Action { command: command.clone() })
+}
+
+fn prompt_replace(mut p: PromptPanel, text: str) {
+    let doc = p.reader.document.clone()
+    doc.text = text.clone()
+    if blood_teleprompter.apply(mut p.reader,blood_teleprompter.Action { command: "teleprompter-set", document: .Some(move doc) }) {
+        p.rows = blood_teleprompter.lines(text)
+        prompt_wrap(mut p)
+    }
+}
+
+fn on_prompt(mut p: PromptPanel, move event: PromptEvent, move cmds: ui.Cmds<PromptEvent>) -> ui.Cmds<PromptEvent> {
+    match event {
+        .Action(name) => { p.control = ""; prompt_command(mut p,name) }
+        .Toggle(name) => p.control = if name == p.control { "" } else { name.clone() },
+        .Color(hex) => {
+            let doc = p.reader.document.clone()
+            doc.text_color = .Some(move hex)
+            let _ = blood_teleprompter.apply(mut p.reader,blood_teleprompter.Action { command: "teleprompter-set", document: .Some(move doc) })
+        }
+        .Adjust(name,ratio) => {
+            let doc = p.reader.document.clone()
+            match name {
+                "Speed" => doc.scroll_speed = (5.0+195.0*ratio).round(),
+                "Text size" => doc.font_size = (16.0+20.0*ratio).round().to_u32(),
+                "Transparency" => doc.window_opacity = 1.0-(80.0*ratio).round()/100.0,
+                _ => return move cmds,
+            }
+            let _ = blood_teleprompter.apply(mut p.reader,blood_teleprompter.Action { command: "teleprompter-set", document: .Some(move doc) })
+            if name == "Text size" { prompt_wrap(mut p) }
+        }
+        .Append => prompt_replace(mut p,"${p.reader.document.text}\n"),
+        .Change(i,value) => {
+            if i < p.rows.len() {
+                let rows = p.rows.clone()
+                rows[i] = move value
+                prompt_replace(mut p,std.text.join(rows,"\n"))
+            }
+        }
+        .Paste => p.paste = true,
+        .Move(dx,dy) => { p.dx = dx; p.dy = dy }
+        .Use => { p.enabled = p.reader.document.text.trim() != ""; p.closed = true }
+        .Disable => { p.enabled = false; p.closed = true }
+        .Close => p.closed = true,
+    }
+    move cmds
+}
+
+fn prompt_window(enabled: bool, bounds: Option<ui.Rect>) -> ui.Window needs { ui.WindowHost } {
+    if !enabled { return ui.Window.headless(.Dark) }
+    let box = bounds.unwrap_or(ui.Rect.new(0.0,0.0,640.0,400.0))
+    let win = ui.Window.open(box.w,box.h,"Beam Teleprompter",.Dark,.FloatingPanel { focus: .Activating, start_hidden: true })
+    if win.is_open() {
+        let _ = win.set_window_level(.Floating)
+        let _ = win.set_screen_share_private(true)
+        if bounds.is_some() && !win.set_panel_origin(box.x,box.y) { win.close(); return ui.Window.headless(.Dark) }
+        win.set_visible(true)
+    }
+    move win
+}
+
+fn pump_prompt(mut win: ui.Window, mut scene: ui.Scene<PromptEvent>, mut p: PromptPanel, elapsed: f64) needs { ui.WindowHost } {
+    if p.closed || !win.is_open() { return }
+    if !p.reader.is_paused && elapsed > 0.0 {
+        let _ = blood_teleprompter.apply(mut p.reader,blood_teleprompter.Action { command: "teleprompter-advance", elapsed_ms: elapsed.min(100.0) })
+        let content = p.display.len().to_f64()*p.reader.document.line_height*p.reader.document.font_size.to_f64()
+        let maximum = (content+136.0-p.height.to_f64()).max(0.0)
+        if p.reader.document.mode == "continuous" && p.reader.scroll_top >= maximum {
+            p.reader.scroll_top = maximum
+            prompt_command(mut p,"teleprompter-pause")
+        }
+        scene.invalidate()
+    }
+    let kind = scene.step_host_with(p,mut win,draw_prompt)
+    if !(kind is ui.engine.FrameKind.Idle) { let _ = win.present(mut scene,kind,scene.wants_frame()) }
+    let empty = ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 }
+    let events = std.buf.filled<ui.engine.HostEvent>(16u64,empty)
+    let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events,0u64,16u64)
+    if !win.poll_inputs_with(if p.live { 0u64 } else { 16u64 },mut into,mut scene,mut p,ui.OutlineText {},draw_prompt,on_prompt) {
+        p.closed = true
+    }
+    if p.paste {
+        if win.clipboard_read() is .Some(text) { prompt_replace(mut p,text); scene.invalidate() }
+        p.paste = false
+    }
+    if !p.pinned && (p.dx != 0.0 || p.dy != 0.0) {
+        if win.panel_origin() is .Some(pos) { let _ = win.set_panel_origin(pos.0+p.dx,pos.1+p.dy) }
+        p.dx = 0.0
+        p.dy = 0.0
+    }
+    if p.closed && win.is_open() { win.set_visible(false) }
+}
+
+fn edit_prompt(mut h: Hud) needs { ui.WindowHost, std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    let win = prompt_window(true,.None)
+    defer win.close()
+    if !win.is_open() { h.notice = "Teleprompter unavailable"; return }
+    let p = PromptPanel { reader: h.prompt.clone(), enabled: h.prompt_enabled, icons: glyphs(mut win,"#ededee") }
+    p.rows = blood_teleprompter.lines(p.reader.document.text)
+    prompt_wrap(mut p)
+    prompt_command(mut p,"teleprompter-edit")
+    let scene = ui.Scene.new<PromptEvent>(640.0,400.0)
+    let last = std.sys.Clock.now()
+    while !p.closed && win.is_open() {
+        let now = std.sys.Clock.now()
+        pump_prompt(mut win,mut scene,mut p,(now-last).to_f64()/1000000.0)
+        last = now
+    }
+    h.prompt = move p.reader
+    h.prompt_enabled = p.enabled
+}

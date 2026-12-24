@@ -1,0 +1,7 @@
+namespace blood_media_foundation
+
+@repr(C, nopad) @derive(Copy)
+priv struct Handle { value: u64 = 0, pixel: u64 = 0, capacity: u64 = 0 }
+
+@repr(C, nopad) @derive(Copy)
+priv struct Metadata { sequence: u64 = 0, timestamp: u64 = std.u64.MAX, size: u64 = 0 }

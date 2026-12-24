@@ -1,0 +1,24 @@
+namespace blood_timeline
+
+pub fn depth(c: Clip) -> u32 { c.z_index.unwrap_or(c.order) }
+
+pub fn track_depth(clips: Vec<Clip>, track: str, fallback: u32) -> u32 {
+    for clip in clips { if clip.track_id == track { return depth(clip) } }
+    fallback
+}
+
+pub fn set_depth(mut clips: Vec<Clip>, track: str, value: u64) -> Option<str> {
+    if value > 65535 { return .Some("invalid-z-index") }
+    let found = false
+    for clip in clips {
+        if clip.track_id != track { continue }
+        if clip.kind != "video" { return .Some("invalid-track") }
+        if clip.locked { return .Some("locked") }
+        found = true
+    }
+    if !found { return .Some("unknown-track") }
+    for i in 0u64..clips.len() {
+        if clips[i].track_id == track { clips[i].z_index = .Some(value.to_u32()) }
+    }
+    .None
+}

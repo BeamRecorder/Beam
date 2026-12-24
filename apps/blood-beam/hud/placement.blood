@@ -1,0 +1,50 @@
+namespace beam_desktop
+
+fn panel_rect(r: ui.Rect) -> blood_geometry.Rect {
+    blood_geometry.Rect { x: r.x.to_f64(), y: r.y.to_f64(), width: r.w.to_f64(), height: r.h.to_f64() }
+}
+
+fn free_panel(area: AreaPanels, desired: ui.Rect, kind: str) -> Option<ui.Rect> {
+    let avoid: Vec<blood_geometry.Rect> = [panel_rect(area.capture)]
+    if kind != "bar" && area.bar is .Some(r) { avoid.push(panel_rect(r)) }
+    if kind != "reader" && area.reader is .Some(r) { avoid.push(panel_rect(r)) }
+    if kind != "camera" && area.camera is .Some(r) { avoid.push(panel_rect(r)) }
+    let minimum: Option<blood_geometry.Size> = if kind == "reader" {
+        .Some(blood_geometry.Size { width: 240.0,height: 140.0 })
+    } else { .None }
+    let request = blood_geometry.Placement { screen: panel_rect(area.screen),avoid: move avoid,
+        desired: panel_rect(desired),minimum,gap: 16.0 }
+    let .Some(box) = blood_geometry.place(request) else { return .None }
+    .Some(ui.Rect.new(box.x.to_f32(),box.y.to_f32(),box.width.to_f32(),box.height.to_f32()))
+}
+
+fn plan_panels(screen: ui.Rect, h: Hud) -> AreaPanels {
+    let crop = h.crop
+    let capture = ui.Rect.new(screen.x+screen.w*crop.x.to_f32(),screen.y+screen.h*crop.y.to_f32(),
+        screen.w*crop.width.to_f32(),screen.h*crop.height.to_f32())
+    let area = AreaPanels { screen,capture }
+    let desired = ui.Rect.new(capture.x+capture.w*0.5-176.0,capture.y+capture.h+16.0,352.0,88.0)
+    area.bar = free_panel(area,desired,"bar")
+    if h.prompt_enabled {
+        area.reader = free_panel(area,ui.Rect.new(screen.x,screen.y,640.0,400.0),"reader")
+    }
+    if h.camera {
+        area.camera = free_panel(area,ui.Rect.new(screen.x+24.0,screen.y+screen.h-180.0,200.0,152.0),"camera")
+    }
+    area
+}
+
+fn move_panel(mut win: ui.Window, mut h: Hud, dx: f32, dy: f32, kind: str) needs { ui.WindowHost } {
+    let .Some(pos) = win.panel_origin() else { return }
+    let x = pos.0+dx
+    let y = pos.1+dy
+    if h.target == "area" && h.panels is .Some(plan) {
+        let area = plan.clone()
+        let box = if kind == "bar" { ui.Rect.new(x,y,352.0,88.0) } else { ui.Rect.new(x,y,200.0,152.0) }
+        let .Some(next) = free_panel(area,box,kind) else { return }
+        if win.set_panel_origin(next.x,next.y) {
+            if kind == "bar" { area.bar = .Some(next) } else { area.camera = .Some(next) }
+            h.panels = .Some(area)
+        }
+    } else { let _ = win.set_panel_origin(x,y) }
+}

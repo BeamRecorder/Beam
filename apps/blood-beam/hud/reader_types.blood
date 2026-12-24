@@ -1,0 +1,12 @@
+namespace beam_desktop
+
+struct PromptPanel {
+    reader: blood_teleprompter.Reader, rows: Vec<str> = [], display: Vec<str> = [],
+    icons: Vec<ui.ImageId> = [], enabled: bool = false, live: bool = false,
+    width: f32 = 640.0, height: f32 = 400.0, pinned: bool = false,
+    control: str = "", paste: bool = false, dx: f32 = 0.0, dy: f32 = 0.0, closed: bool = false,
+}
+
+enum PromptEvent {
+    Toggle(str), Adjust(str,f64), Color(str), Action(str), Change(u64,str), Append, Paste, Use, Disable, Close, Move(f32,f32),
+}

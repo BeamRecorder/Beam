@@ -1,0 +1,39 @@
+namespace beam_desktop
+
+struct PreferencesPanel {
+    fonts: HudFonts,
+    shortcuts: KeyPanel,
+    assets: Vec<ui.ImageId> = [], menu: str = "",
+    options: beam_host.CaptureOptions, field: ui.TextField, icons: Vec<ui.ImageId>,
+    pointers: Vec<PointerPreview>, preference: str, cursor_changed: bool = false, page: u64 = 0,
+    allow_pointer: bool, tab: u64 = 4, dirty: bool = false,
+}
+
+enum PreferenceAction { Binding(KeyAction), Preview, Menu(str), BarMode(str), Close, Select(str, u32), Page(u64), Cursor(u64), Show(u64), Change(str), Search(ui.FieldChange) }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct CursorPreference { cursor_pack_id: str = "builtin:macos" }
+
+struct PointerPreview {
+    image: ui.ImageId, name: str, id: str, x: f32, y: f32, aspect: f32,
+}
+
+@derive(std.Json)
+struct ShortcutChange {
+    command: str = "shortcuts-set", action: str, keys: str, reset: bool = false, release: Vec<str> = [],
+}
+
+@derive(std.Json)
+struct ShortcutReply { result: beam_host.BindingResult }
+
+struct KeyPanel {
+    shifted: Vec<u8>,
+    rows: Vec<beam_host.ShortcutRow>, query: ui.TextField = ui.TextField {}, group: str = "editing",
+    context: str = "", listening: str = "", draft: str = "", pending: str = "", reset: bool = false, submit: bool = false,
+    conflicts: Vec<str> = [], error: str = "",
+}
+
+enum KeyAction {
+    Query(ui.FieldChange), Group(str), Listen(str), Key(str), Mods(str), Context(str), Clear(str), Restore(str), Cancel, Confirm,
+}

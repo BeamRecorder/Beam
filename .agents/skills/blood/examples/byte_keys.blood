@@ -1,0 +1,57 @@
+namespace example.byte_keys
+
+/// Counts the lines of `data` by their first word, as raw bytes (valid UTF-8 or not), and writes
+/// `count word` lines sorted by word. The lookup borrows the word, so only a new word copies.
+pub fn count_words(data: [u8], mut out: std.bytes.Bytes) {
+    let words: Map<Vec<u8>, u64> = Map.new()
+    loop (at: u64 = 0) {
+        if at >= data.len() { break }
+        let nl = std.bytes.find_byte(data, at, data.len(), '\n')
+        let word = data[at..std.bytes.find_byte(data, at, nl, ' ')]
+        if words.index_of_slice_opt(word) is .Some(idx) {
+            words.with_value_mut(idx) { mut c => c += 1 }
+        } else {
+            words.insert(word.to_vec(), 1)
+        }
+        continue(nl + 1)
+    }
+    let keys = words.keys()
+    keys.sort_by { a, b => a.cmp(b) }
+    for k in keys {
+        let c = try { words.get(k)? } catch { std.NotFound {} => 0 }
+        let s = ""
+        s.push_u64(c)
+        out.push_str(s)
+        out.push_byte(' ')
+        out.push_bytes(k)
+        out.push_byte('\n')
+    }
+}
+
+pub fn print_counts() -> u8 needs { std.os.Libc } {
+    let input = std.bytes.Bytes.with_capacity(64)
+    input.push_str("GET /a\nPUT /b\n")
+    input.push_byte(255)
+    input.push_str("X /c\nGET /d\n")
+    input.push_byte(255)
+    input.push_str("X /e\n")
+    let out = std.bytes.Bytes.with_capacity(64)
+    count_words(input, mut out)
+    let ok = try { std.os.write_raw_all(1, out)?; true } catch { std.os.Errno { code: _ } => false }
+    if ok { 0 } else { 1 }
+}
+
+/// As a package's program, this needs `ffi: Ffi {}` in `package.blood`, because `std.os.Libc` is raw
+/// C access.
+pub fn main() -> u8 needs { std.os.Libc } {
+    print_counts()
+}
+
+test "counts raw byte keys" {
+    let input = std.bytes.Bytes.with_capacity(64)
+    input.push_str("GET /a\nPUT /b\nGET /d\n")
+    let out = std.bytes.Bytes.with_capacity(64)
+    count_words(input, mut out)
+    let rendered = out.to_str()?
+    assert rendered == "2 GET\n1 PUT\n"
+}

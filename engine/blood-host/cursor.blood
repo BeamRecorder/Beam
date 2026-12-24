@@ -1,0 +1,51 @@
+namespace beam_host
+
+// Attach the sprite before trim, speed, zoom and composition. Only numeric
+// values enter the filter script. The script and PAM stay in private staging.
+fn pointer_graph(mut args: Vec<str>, pointer: blood_cursor_packs.Playback, source: Media,
+    input_index: u32, graph: str, folder: str, cursor_size: u32) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parts = std.text.split(graph, "[0:v:0]trim")
+    let count = parts.len()
+    if count <= 1 { return graph.clone() }
+    count -= 1
+    let img = pointer.sprite
+    let header = std.bytes.of_str("P7\nWIDTH ${img.width}\nHEIGHT ${img.height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n")
+    let data = Vec.zeroed_u8(header.len()+img.pixels.len())
+    data.copy_from_slice(0, header, 0, header.len())
+    data.copy_from_slice(header.len(), img.pixels.view_of(), 0, img.pixels.len())
+    let pam = std.path.join(folder, "cursor.pam")
+    std.sys.Fs.write_atomic(pam, data.view_of())?
+    for arg in ["-protocol_whitelist", "file", "-i", pam.clone()] { args.push(arg.clone()) }
+    let size = (source.width.to_f64()*cursor_size.to_f64()/900.0).max(1.0)
+    let factor = size / img.width.to_f64().max(img.height.to_f64())
+    let w = (img.width.to_f64()*factor).round().max(1.0).to_u64()
+    let h = (img.height.to_f64()*factor).round().max(1.0).to_u64()
+    let script = "[${input_index}:v:0]format=rgba,scale=${w}:${h}[sprite];[0:v:0]setpts=PTS-STARTPTS,sendcmd=c='"
+    let prev_x = -100000i64
+    let prev_y = -100000i64
+    let frames = (source.duration_ms*0.03).ceil().to_u64()
+    for i in 0u64..frames {
+        let ms = i.to_f64()*1000.0/30.0
+        let x = -10000i64
+        let y = -10000i64
+        if blood_cursor_packs.at(pointer, ms) is .Some(pos) {
+            x = (pos.cx*source.width.to_f64()-w.to_f64()*img.x).round().to_i64()
+            y = (pos.cy*source.height.to_f64()-h.to_f64()*img.y).round().to_i64()
+        }
+        if x == prev_x && y == prev_y { continue }
+        prev_x = x
+        prev_y = y
+        let us = i*1000000/30
+        script.push("${us}us overlay@beam x ${x},overlay@beam y ${y};")
+    }
+    script.push("'[moving];[moving][sprite]overlay@beam=x=-10000:y=-10000:repeatlast=1,split=${count}")
+    for i in 0u64..count { script.push("[pointer${i}]") }
+    script.push(";")
+    let n = 0u64
+    for part in parts {
+        if n > 0 { script.push("[pointer${n-1}]trim") }
+        script.push(part)
+        n += 1
+    }
+    move script
+}

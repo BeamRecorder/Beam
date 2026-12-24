@@ -1,0 +1,113 @@
+namespace headless
+
+fn stop_monitor(mut host: beam_host.Host) needs { blood_audio_input.Inputs } {
+    if host.monitor != 0 {
+        blood_system_audio.stop(host.monitor)
+        host.monitor = 0
+    }
+}
+
+priv fn capture_audio(id: str, system: bool, path: str, ms: u32, device: str) -> str
+    needs { std.sys.Fs, blood_audio_input.Inputs } fails { std.sys.IoError } {
+    if ms < 100 || ms > 60000 || !path.ends_with(".wav") {
+        return beam_engine.failure(id, "invalid-configuration", "Expected 100 to 60000 ms and a WAV destination")
+    }
+    if std.sys.Fs.exists(path)? { return beam_engine.failure(id, "destination-exists", "Output already exists") }
+    let folder = blood_storage.begin(path)?
+    defer { let _ = blood_storage.discard(folder) }
+    let temp = std.path.join(folder, "audio.wav")
+    let captured = if system { blood_system_audio.record(temp, ms)? }
+        else { blood_audio_input.record(temp, false, ms, device)? }
+    if !captured {
+        return beam_engine.failure(id, "capture-error", "Cannot capture the requested audio source")
+    }
+    let durable = blood_storage.publish(temp, path)?
+    beam_engine.success(id, AudioResult { file: path.clone(), frames: ms.to_u64() * 48, durable })
+}
+
+priv fn audio(mut host: beam_host.Host, request: beam_engine.Request, line: [u8]) -> str
+    needs { std.sys.Fs, blood_audio_input.Inputs } {
+    let id = request.id
+    match request.command {
+        "microphone-discover" => {
+            let .Some(list) = beam_host.microphones() else {
+                return beam_engine.failure(id, "capture-error", "Microphone discovery failed")
+            }
+            return beam_engine.success(id, list)
+        }
+        "start-microphone-preview" => {
+            if host.mic_output.is_none() { return beam_engine.failure(id, "permission-denied", "Set BEAM_MIC_OUTPUT") }
+            stop_microphone(mut host)
+            let choice = try { std.json.decode_bytes<PreviewRequest>(line)? } catch {
+                std.json.Bad { .. } => return beam_engine.failure(id,"invalid-configuration","Invalid microphoneId")
+            }
+            let .Some(device) = beam_host.resolve_microphone(host,choice.microphone_id) else {
+                return beam_engine.failure(id,"source-not-found","Microphone unavailable or outside grant")
+            }
+            host.mic_monitor = blood_audio_input.Inputs.open(3, device)
+            if host.mic_monitor == 0 { return beam_engine.failure(id, "capture-error", "Cannot monitor microphone") }
+        }
+        "microphone-preview-spectrum" => {
+            if host.mic_monitor != 0 {
+                let .Some(level) = blood_audio_input.spectrum(host.mic_monitor,mut host.analyser) else {
+                    stop_microphone(mut host)
+                    return beam_engine.failure(id,"capture-error","Microphone unavailable")
+                }
+                return beam_engine.success(id,Level { level })
+            }
+        }
+        "microphone-preview-level" => {
+            if host.mic_monitor != 0 {
+                let peak = blood_audio_input.Inputs.level(host.mic_monitor)
+                if peak < 0.0 {
+                    stop_microphone(mut host)
+                    return beam_engine.failure(id, "capture-error", "Microphone unavailable")
+                }
+                return beam_engine.success(id, Level { level: peak })
+            }
+        }
+        "stop-microphone-preview" => stop_microphone(mut host),
+        "start-system-audio-preview" => {
+            if host.system_output.is_none() { return beam_engine.failure(id, "permission-denied", "Set BEAM_SYSTEM_OUTPUT") }
+            stop_monitor(mut host)
+            let .Some(handle) = blood_system_audio.start() else {
+                return beam_engine.failure(id, "capture-error", "Cannot monitor the default output")
+            }
+            host.monitor = handle
+        }
+        "system-audio-preview-level" => {
+            if host.monitor != 0 {
+                let .Some(level) = blood_system_audio.level(host.monitor) else {
+                    stop_monitor(mut host)
+                    return beam_engine.failure(id, "capture-error", "Audio device lost")
+                }
+                return beam_engine.success(id, Level { level })
+            }
+        }
+        "stop-system-audio-preview" => stop_monitor(mut host),
+        "system-audio-record" | "microphone-record" => {
+            let system = request.command == "system-audio-record"
+            let output = if system { host.system_output } else { host.mic_output }
+            let .Some(path) = output else {
+                return beam_engine.failure(id, "permission-denied", "Set BEAM_SYSTEM_OUTPUT or BEAM_MIC_OUTPUT")
+            }
+            let ms = try { std.json.decode_bytes<AudioRequest>(line)?.duration_ms }
+                catch { std.json.Bad { .. } => return beam_engine.failure(id, "invalid-configuration", "Expected durationMs") }
+            if system { stop_monitor(mut host) } else { stop_microphone(mut host) }
+            return try { capture_audio(id, system, path, ms, host.mic_device)? } catch {
+                std.sys.IoError { kind, .. } => beam_engine.failure(id,
+                    if blood_storage.disk_full(kind) { "disk-full" } else { "storage-error" }, "Cannot write audio")
+            }
+        }
+        _ => return beam_engine.invalid_line(),
+    }
+    beam_engine.success(id, Level { level: 0.0 })
+}
+
+fn stop_microphone(mut host: beam_host.Host) needs { blood_audio_input.Inputs } {
+    if host.mic_monitor != 0 {
+        blood_audio_input.Inputs.close(host.mic_monitor)
+        host.mic_monitor = 0
+        host.analyser = blood_microphone.analyser()
+    }
+}

@@ -1,0 +1,60 @@
+namespace blood_avfoundation
+
+pub shareable extern service Native {
+    @target(os: "macos")
+    priv fn list(mut data: [u8]) -> i32 = "blood_av_list";
+    @target(os: "macos")
+    priv fn open(id: std.ffi.CStr, w: u32, h: u32, mut handle: Handle) -> i32 = "blood_av_open";
+    @target(os: "macos")
+    priv fn read(handle: u64, mut data: [u8], mut meta: Metadata) -> i32 = "blood_av_read";
+    @target(os: "macos")
+    priv fn close(handle: u64) = "blood_av_close";
+}
+
+pub fn discover() -> Vec<blood_webcam.Device> needs { Native } fails { blood_webcam.CaptureError } {
+    if std.os.target() is .MacOs {
+        let data = Vec.zeroed_u8(65536)
+        let bytes = data.slice_mut(0, 65536)
+        let count = Native.list(mut bytes)
+        if count < 0 || count > 65536 { fail blood_webcam.CaptureError.Unavailable }
+        return blood_webcam.devices(data.view_of()[0..count.to_u64()], "avfoundation")?
+    }
+    fail blood_webcam.CaptureError.Unsupported
+}
+
+priv fn connect(id: str, width: u32, height: u32) -> u64 needs { Native } fails { blood_webcam.CaptureError } {
+    if std.os.target() is .MacOs {
+        let handle = Handle {}
+        provide { std.mem.Arena } {
+            let uid = try { std.ffi.CStr.from_str(id)? }
+                catch { std.Malformed { .. } => fail blood_webcam.CaptureError.Unsupported }
+            blood_webcam.check_status(Native.open(uid, width, height, mut handle))?
+        }
+        return handle.value
+    }
+    fail blood_webcam.CaptureError.Unsupported
+}
+
+priv fn release(handle: u64) needs { Native } {
+    if std.os.target() is .MacOs { Native.close(handle) }
+}
+
+pub layer Camera(id: str, width: u32, height: u32): blood_webcam.Frames
+    needs { Native } fails { blood_webcam.CaptureError } {
+    let handle: u64 = connect(id, width, height)?
+    defer release(handle)
+    fn format() -> blood_webcam.Format {
+        let size: u64 = width.to_u64() * height.to_u64() * 4
+        blood_webcam.Format { width, height, pixel: .Bgra, capacity: size, stride: width * 4 }
+    }
+    fn read(mut destination: [u8]) -> blood_webcam.Sample fails { blood_webcam.CaptureError } {
+        if std.os.target() is .MacOs {
+            let meta = Metadata {}
+            let size: u64 = width.to_u64() * height.to_u64() * 4
+            blood_webcam.check_status(Native.read(handle, mut destination, mut meta))?
+            let timestamp_ns: Option<u64> = if meta.timestamp == std.u64.MAX { .None } else { .Some(meta.timestamp) }
+            return blood_webcam.Sample { size, sequence: meta.sequence.to_u32(), timestamp_ns }
+        }
+        fail blood_webcam.CaptureError.Unsupported
+    }
+}

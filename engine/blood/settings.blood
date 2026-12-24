@@ -1,0 +1,19 @@
+namespace beam_engine
+
+pub fn settings(scene: Scene) -> blood_editor_settings.Settings {
+    blood_editor_settings.Settings {
+        canvas: blood_editor_settings.Canvas { palette: scene.palette, padding: scene.padding, radius: scene.radius },
+        cursor: scene.cursor, zoom: scene.zoom,
+    }
+}
+
+pub fn configure(mut s: Scene, value: blood_editor_settings.Settings) -> bool {
+    if !blood_editor_settings.valid(value) { return false }
+    s.palette = value.canvas.palette
+    s.padding = value.canvas.padding
+    s.radius = value.canvas.radius
+    s.cursor = value.cursor
+    s.zoom = value.zoom
+    s.styled = true
+    true
+}

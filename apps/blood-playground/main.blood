@@ -1,5 +1,5 @@
 namespace playground
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    provide { ui.WindowHost } { beam_desktop.launch(true) }
+    provide { blood_x11_hotkeys.Native, ui.WindowHost, blood_video_reader.Native } { beam_desktop.launch(true) }
 }

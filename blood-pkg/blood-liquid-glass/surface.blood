@@ -9,9 +9,14 @@ fn straight(channel: u8, alpha: u8) -> u8 {
 
 pub fn texture(mut window: ui.Window, w: u64, h: u64, accent: i32, backdrop: [u8]) -> ui.ImageId
     needs { ui.WindowHost } {
+    glass_texture(mut window, w, h, accent, backdrop, h.to_f64()*0.5)
+}
+
+fn glass_texture(mut window: ui.Window, w: u64, h: u64, accent: i32, backdrop: [u8], corner: f64) -> ui.ImageId
+    needs { ui.WindowHost } {
     if h < 2 || h > 512 || w < h || w > 4096 { return ui.ImageId.none() }
     let dst = Vec.zeroed_u8(w*h*4)
-    render(mut dst, backdrop, w, h, accent)
+    rounded(mut dst, backdrop, w, h, accent, corner)
     for i in 0u64..(w*h) {
         let p = i*4
         let a = dst[p+3]
@@ -26,9 +31,16 @@ pub fn texture(mut window: ui.Window, w: u64, h: u64, accent: i32, backdrop: [u8
 // A frozen patch of the horizontal workspace gradient at the control's bounds.
 pub fn patch(mut window: ui.Window, width: u64, height: u64, accent: i32, left: u32, right: u32)
     -> ui.ImageId needs { ui.WindowHost } {
-    if height < 2 || height > 256 || width < height || width > 2048 { return ui.ImageId.none() }
-    let w = width * 2
-    let h = height * 2
+    if height > 256 { return ui.ImageId.none() }
+    sheet(mut window, width, height, accent, left, right, height.to_f64()*0.5)
+}
+
+pub fn sheet(mut window: ui.Window, width: u64, height: u64, accent: i32, left: u32, right: u32, radius: f64)
+    -> ui.ImageId needs { ui.WindowHost } {
+    if height < 2 || height > 512 || width < height || width > 2048 { return ui.ImageId.none() }
+    let factor = if height <= 128 { 2u64 } else { 1u64 }
+    let w = width * factor
+    let h = height * factor
     let pixels = Vec.zeroed_u8(w*h*4)
     for x in 0u64..w {
         for channel in 0u64..3u64 {
@@ -38,7 +50,7 @@ pub fn patch(mut window: ui.Window, width: u64, height: u64, accent: i32, left: 
             for y in 0u64..h { pixels[(y*w+x)*4+channel] = value }
         }
     }
-    texture(mut window, w, h, accent, pixels.view_of())
+    glass_texture(mut window, w, h, accent, pixels.view_of(), radius*factor.to_f64())
 }
 
 pub fn panel() -> ui.Style {

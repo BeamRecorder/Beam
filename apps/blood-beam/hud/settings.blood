@@ -1,0 +1,144 @@
+namespace beam_desktop
+
+fn change_option(mut o: beam_host.CaptureOptions, key: str) {
+    match key {
+        "hideTaskbar" => o.hide_taskbar = !o.hide_taskbar,
+        "hideDesktopIcons" => o.hide_desktop_icons = !o.hide_desktop_icons,
+        "alwaysOnTop" => o.always_on_top = !o.always_on_top,
+        "showTooltips" => o.show_tooltips = !o.show_tooltips,
+        "reduceMotion" => o.reduce_motion = !o.reduce_motion,
+        "mirrorCamera" => o.mirror_camera = !o.mirror_camera,
+        "largeIcons" => o.large_icons = !o.large_icons,
+        "showRealCursor" => { o.show_real_cursor = !o.show_real_cursor; if o.show_real_cursor { o.separate_cursor = false } }
+        "separateCursor" => { o.separate_cursor = !o.separate_cursor; if o.separate_cursor { o.show_real_cursor = false } }
+        _ => (),
+    }
+}
+
+fn on_preference(mut s: PreferencesPanel, move e: PreferenceAction, move cmds: ui.Cmds<PreferenceAction>) -> ui.Cmds<PreferenceAction> {
+    match e {
+        .Binding(action) => {
+            s.menu = ""
+            key_action(mut s.shortcuts,move action)
+            if s.shortcuts.submit { cmds.quit() }
+        }
+        .Preview => (),
+        .Menu(name) => s.menu = if s.menu == name { "" } else { name.clone() },
+        .BarMode(mode) => {
+            s.options.recording_bar.visibility = move mode
+            s.menu = ""
+            s.dirty = true
+        }
+        .Cursor(i) => { s.preference = s.pointers[i].id.clone(); s.cursor_changed = true }
+        .Select(key, n) => {
+            s.menu = ""
+            match key {
+                "start" => s.options.recording_start_automatically = n == 0,
+                "fps" => s.options.target_fps = n,
+                "bitrate" => s.options.video_bitrate_bps = n.to_u64()*1000000,
+                "interval" => s.options.keyframe_interval_seconds = n,
+                "countdown" => s.options.recording_countdown_seconds = n,
+                _ => return move cmds,
+            }
+            s.dirty = true
+        }
+        .Page(i) => s.page = i,
+        .Close => cmds.quit(),
+        .Show(i) => { cancel_key(mut s.shortcuts); s.menu = ""; s.tab = i }
+        .Change(key) => { change_option(mut s.options, key); s.dirty = true }
+        .Search(change) => { let _ = s.field.apply_change(change) }
+    }
+    move cmds
+}
+
+fn settings_panel(mut w: ui.Window, mut h: Hud)
+    needs { ui.WindowHost, blood_x11_hotkeys.Native, blood_x11_panel.Native, std.sys.Env, std.sys.Fs } {
+    let win = ui.Window.open(720.0, 680.0, "Beam Settings", .Dark, .FloatingPanel { focus: .Activating, start_hidden: true })
+    if !win.is_open() { h.notice = "Cannot open settings"; return }
+    defer win.close()
+    let _ = blood_x11_panel.undecorate("Beam Settings")
+    if w.window_display() is .Some(d) {
+        let r = d.visible_rect()
+        let _ = win.set_panel_origin(r.x+(r.w-720.0)*0.5, r.y+(r.h-680.0)*0.5)
+    }
+    reload_options(mut h)
+    let state = PreferencesPanel {
+        fonts: hud_fonts(mut win,std.sys.Env.var("BEAM_RESOURCE_ROOT").unwrap_or(".")),
+        shortcuts: KeyPanel { shifted: blood_x11_hotkeys.shifted_symbols(), rows: beam_host.shortcut_rows(h.preferences) },
+        allow_pointer: h.index < h.sources.len() && !h.sources[h.index].id.starts_with("portal:"),
+        pointers: pointer_previews(mut win, h.preferences, ""), preference: preferred_cursor(h.preferences),
+        assets: launcher_assets(mut win,std.sys.Env.var("BEAM_RESOURCE_ROOT").unwrap_or(".")),
+        options: h.options.clone(), field: ui.TextField {}, icons: glyphs(mut win, "#dadbe0") }
+    state.options.show_real_cursor = h.cursor
+    state.options.recording_countdown_seconds = h.delay
+    w.set_visible(false)
+    defer w.set_visible(true)
+    win.set_visible(true)
+    let _ = win.set_window_level(.Floating)
+    loop {
+        let scene = ui.Scene.new<PreferenceAction>(720.0, 680.0)
+        win.run_with(mut scene, mut state, 16u64, draw_preferences, on_preference)
+        if !state.shortcuts.submit { break }
+        commit_key(mut state.shortcuts,h.preferences)
+        if !win.is_open() { break }
+    }
+    if state.cursor_changed {
+        if h.preferences == "" { h.notice = "Missing preferences directory"; return }
+        let selection = CursorPreference { cursor_pack_id: state.preference.clone() }
+        let _ = try { blood_storage.save(std.path.join(h.preferences, "blood-cursor.json"), std.json.encode(selection))? }
+            catch { std.sys.IoError { .. } => { h.notice = "Cannot save cursor pack"; false } }
+    }
+    if !state.dirty { reload_options(mut h); return }
+    let before = h.options.clone()
+    h.options = state.options.clone()
+    h.cursor = h.options.show_real_cursor
+    h.delay = h.options.recording_countdown_seconds
+    save_options(mut h,before)
+}
+
+fn sync_quick_controls(mut h: Hud) needs { std.sys.Fs } {
+    if h.cursor == h.options.show_real_cursor && h.delay == h.options.recording_countdown_seconds { return }
+    let before = h.options.clone()
+    if h.cursor { h.options.separate_cursor = false }
+    h.options.show_real_cursor = h.cursor
+    h.options.recording_countdown_seconds = h.delay
+    if h.preferences != "" { save_options(mut h,before) }
+}
+
+fn reload_options(mut h: Hud) needs { std.sys.Fs } {
+    if h.preferences == "" { return }
+    h.options = beam_host.read_options(h.preferences)
+    h.cursor = h.options.show_real_cursor
+    h.delay = h.options.recording_countdown_seconds
+}
+
+// Compare against the snapshot shown to the user. The host merges only these
+// fields with the newest file while holding the same lock as the JSON CLI.
+fn changed_options(before: beam_host.CaptureOptions, after: beam_host.CaptureOptions) -> str fails { std.json.Bad } {
+    let previous = std.json.Value.parse(std.json.encode(before))?
+    let current = std.json.Value.parse(std.json.encode(after))?
+    let std.json.Value.Object { keys,values } = current else { return "{}" }
+    let changes = std.json.object()
+    for i in 0u64..keys.len() {
+        let key = keys[i]
+        // The two cursor modes are mutually exclusive, including when a
+        // concurrent writer enabled the opposite mode after the panel opened.
+        let paired = (key == "showRealCursor" && !before.separate_cursor && after.separate_cursor) ||
+            (key == "separateCursor" && !before.show_real_cursor && after.show_real_cursor)
+        if !paired && previous.get_view(key) is .Some(old) && old.encode() == values[i].encode() { continue }
+        changes.push(key,values[i])
+    }
+    changes.finish().encode()
+}
+
+fn save_options(mut h: Hud,before: beam_host.CaptureOptions) needs { std.sys.Fs } {
+    if h.preferences == "" { h.notice = "Settings for this session only"; return }
+    let json = try { changed_options(before,h.options)? } catch {
+        std.json.Bad { .. } => { h.notice = "Cannot encode settings"; reload_options(mut h); return }
+    }
+    if json != "{}" {
+        let reply = beam_host.patch_capture_settings(h.preferences,"hud",std.bytes.of_str(json))
+        if !accepted(mut h,reply) { h.notice = "Cannot save settings" }
+    }
+    reload_options(mut h)
+}

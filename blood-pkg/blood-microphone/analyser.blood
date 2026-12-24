@@ -1,0 +1,76 @@
+namespace blood_microphone
+
+pub fn analyser() -> Analyser { Analyser {} }
+
+fn tables(mut a: Analyser) {
+    for i in 0u64..128 {
+        let phase = std.f64.TAU*i.to_f64()/128.0
+        a.window.push(0.42-0.5*std.f64.cos(phase)+0.08*std.f64.cos(phase*2.0))
+        a.real.push(0.0)
+        a.imag.push(0.0)
+        let reversed = 0u64
+        let bits = i
+        for bit in 0u64..7 {
+            reversed = reversed*2+bits%2
+            bits /= 2
+        }
+        a.reversed.push(reversed)
+        if i < 64 {
+            a.cosine.push(std.f64.cos(phase))
+            a.sine.push(-std.f64.sin(phase))
+            a.magnitude.push(0.0)
+        }
+    }
+}
+
+fn transform(mut a: Analyser) {
+    let span = 2u64
+    while span <= 128 {
+        let half = span/2
+        let start = 0u64
+        while start < 128 {
+            for j in 0u64..half {
+                let left = start+j
+                let right = left+half
+                let k = j*(128/span)
+                let re = a.real[right]*a.cosine[k]-a.imag[right]*a.sine[k]
+                let im = a.real[right]*a.sine[k]+a.imag[right]*a.cosine[k]
+                a.real[right] = a.real[left]-re
+                a.imag[right] = a.imag[left]-im
+                a.real[left] += re
+                a.imag[left] += im
+            }
+            start += span
+        }
+        span *= 2
+    }
+}
+
+// Same 128-point Blackman window and byte mapping as the Beam Web Audio analyser.
+// The UI owns the subsequent 35/65 display smoothing.
+pub fn spectrum(mut a: Analyser, stereo: [u8]) -> Option<f64> {
+    if stereo.len != 1024 { return .None }
+    if a.window.len() == 0 { tables(mut a) }
+    for i in 0u64..128 {
+        let left = std.f32.from_bits(std.bytes.load_u32_le(stereo,i*8))
+        let right = std.f32.from_bits(std.bytes.load_u32_le(stereo,i*8+4))
+        if !left.is_finite() || !right.is_finite() { return .None }
+        let index = a.reversed[i]
+        a.real[index] = (left.to_f64()+right.to_f64())*0.5*a.window[i]
+        a.imag[index] = 0.0
+    }
+    transform(mut a)
+    let sum = 0.0f64
+    for i in 0u64..64 {
+        let re = a.real[i]
+        let im = a.imag[i]
+        let amplitude = std.f64.sqrt(re*re+im*im)/128.0
+        let smoothed = a.magnitude[i]*0.6+amplitude*0.4
+        a.magnitude[i] = smoothed
+        if smoothed > 0.00001 {
+            let db = 20.0*std.f64.ln(smoothed)/std.f64.ln(10.0)
+            sum += ((db+100.0)*255.0/70.0).clamp(0.0,255.0).floor()
+        }
+    }
+    .Some((sum/3200.0).min(1.0))
+}

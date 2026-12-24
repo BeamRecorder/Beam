@@ -1,0 +1,27 @@
+namespace beam_engine
+
+pub fn valid_snapshot(snapshot: Snapshot) -> bool {
+    let doc = snapshot.document
+    if snapshot.document_id.trim() == "" || snapshot.revision >= 9007199254740991u64 ||
+        !doc.source_duration_ms.is_finite() || doc.source_duration_ms < 40.0 || doc.source_duration_ms > 86400000.0 ||
+        !doc.overlay_duration_ms.is_finite() || doc.overlay_duration_ms < 0.0 || doc.overlay_duration_ms > 86400000.0 ||
+        !doc.blur_percent.is_finite() || doc.blur_percent < 0.0 || doc.blur_percent > 100.0 ||
+        doc.clips.len() > 4096 { return false }
+    let index = 0u64
+    for clip in doc.clips {
+        if (clip.kind != "audio" && clip.kind != "video") ||
+            (clip.asset_id != "source" && clip.asset_id != "overlay") { return false }
+        let limit = if clip.asset_id == "overlay" { doc.overlay_duration_ms } else { doc.source_duration_ms }
+        if !blood_timeline.valid(clip, limit) || !blood_timeline.available(doc.clips, clip) ||
+            blood_timeline.at(doc.clips, clip.id) != .Some(index) { return false }
+        index += 1
+    }
+    true
+}
+
+pub fn restored(move snapshot: Snapshot) -> Session {
+    Session {
+        scene: Scene { duration_ms: blood_timeline.duration(snapshot.document.clips) },
+        head: move snapshot, history: blood_history.new<blood_composition.Document>(50),
+    }
+}

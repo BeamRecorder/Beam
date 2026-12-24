@@ -2,4 +2,6 @@ Package {
     name: "blood_recording"
     version: "0.1.0"
     caps: []
+    deps: [
+        Dep { name: "blood_capture_clock" }, Dep { name: "blood_webcam" }]
 }

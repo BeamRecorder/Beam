@@ -1,0 +1,49 @@
+namespace blood_x11_panel
+
+pub extern service Native {
+    @target(os: "linux")
+    priv fn undecorate(name: std.ffi.CStr) -> i32 = "blood_x11_panel_undecorate";
+    @target(os: "linux")
+    priv fn watch(name: std.ffi.CStr) -> u64 = "blood_x11_panel_watch";
+    @target(os: "linux")
+    priv fn hover(handle: u64) -> i32 = "blood_x11_panel_hover";
+    @target(os: "linux")
+    priv fn unwatch(handle: u64) = "blood_x11_panel_unwatch";
+}
+
+// Apply between Window.open(start_hidden: true) and the first map. Keep
+// normal keyboard focus for Escape and Enter, unlike override-redirect.
+pub fn undecorate(title: str) -> bool needs { Native } {
+    if std.os.target() is .Linux {
+        provide { std.mem.Arena } {
+            let name = try { std.ffi.CStr.from_str(title)? } catch { std.Malformed { .. } => return false }
+            return Native.undecorate(name) == 1
+        }
+    }
+    false
+}
+
+// Subscribe before mapping the named panel. Pair with unwatch before closing.
+pub fn watch(title: str) -> Watch needs { Native } {
+    if std.os.target() is .Linux {
+        provide { std.mem.Arena } {
+            let name = try { std.ffi.CStr.from_str(title)? } catch { std.Malformed { .. } => return Watch { handle: 0 } }
+            return Watch { handle: Native.watch(name) }
+        }
+    }
+    Watch { handle: 0 }
+}
+
+pub fn hover(w: Watch) -> Option<bool> needs { Native } {
+    let handle = w.handle
+    if std.os.target() is .Linux && handle != 0 {
+        let value = Native.hover(handle)
+        if value >= 0 { return .Some(value == 1) }
+    }
+    .None
+}
+
+pub fn unwatch(move w: Watch) needs { Native } {
+    let Watch { handle } = w
+    if std.os.target() is .Linux && handle != 0 { Native.unwatch(handle) }
+}

@@ -1,0 +1,17 @@
+namespace blood_motion
+
+@derive(Copy, std.Json)
+pub struct Axis { pub position: f64, pub velocity: f64 = 0.0 }
+
+@derive(Copy)
+pub struct Spring {
+    pub duration: f32,
+    pub bounce: f32,
+    pub reduced: bool = false,
+}
+
+@derive(Copy)
+pub struct Track { segment: motion.Segment, start: f64, reduced: bool }
+
+@derive(Copy)
+pub struct Smoothing { pub amount: f64, pub mass: f64 }

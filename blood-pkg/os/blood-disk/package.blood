@@ -1,0 +1,10 @@
+Package {
+    name: "blood_disk"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: ["blood_disk_available"]
+        linux: Link { c_sources: ["available.c"] }
+        macos: Link { c_sources: ["available.c"] }
+        windows: Link { c_sources: ["available.c"] }
+    }
+}

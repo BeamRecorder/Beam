@@ -1,0 +1,122 @@
+namespace beam_host
+
+priv fn audio_track(enabled: bool, system: bool, path: str, duration: u32, device: str, optional: bool,
+    control: blood_capture_clock.Control) -> Option<str>
+    needs { std.sys.Fs, blood_audio_input.Inputs } {
+    if !enabled { return .None }
+    let ok = try { blood_audio_input.record_synced(path, system, duration, device, control)? }
+        catch {
+            std.sys.IoError { kind, .. } => {
+                blood_capture_clock.cancel(control)
+                return .Some(if blood_storage.disk_full(kind) { "disk-full" } else { "storage-error" })
+            }
+        }
+    if !ok { blood_capture_clock.fail_audio(control, system) }
+    if !ok && !optional && !blood_capture_clock.cancelled(control) {
+        blood_capture_clock.cancel(control)
+        return .Some("capture-error")
+    }
+    .None
+}
+
+priv fn camera_track(job: Job, path: str, control: blood_capture_clock.Control) -> Option<str>
+    needs { blood_video_reader.Native, std.sys.Clock, blood_screen.Screens, blood_camera_input.Cameras, std.sys.Process, std.sys.Fs } {
+    let .Some(device) = job.companion else { return .None }
+    let area = blood_recording.Region { width: job.camera_width, height: job.camera_height,
+        cursor: false, duration_ms: job.area.duration_ms }
+    let reply = try { grab(job.id, .Camera(device.clone()), path, area, false, control)? } catch {
+        std.sys.IoError { kind, .. } => storage_failure(job.id, kind),
+    }
+    let ok = try { std.json.decode<CaptureOutcome>(reply)?.ok } catch { std.json.Bad { .. } => false }
+    if ok { return .None }
+    if job.optional {
+        control.ready.count_down()
+        return .None
+    }
+    blood_capture_clock.cancel(control)
+    .Some(move reply)
+}
+
+priv fn mux_tracks(job: Job, inputs: MuxInputs, out: str) -> bool needs { std.sys.Process } {
+    let args: Vec<str> = ["-nostdin", "-loglevel", "error", "-n", "-i", inputs.video.clone()]
+    if job.companion.is_some() { args.push("-i"); args.push(inputs.camera.clone()) }
+    if job.system_audio { args.push("-i"); args.push(inputs.system.clone()) }
+    if job.microphone { args.push("-i"); args.push(inputs.mic.clone()) }
+    args.push("-map")
+    args.push("0:v:0")
+    if job.companion.is_some() {
+        for arg in ["-map", "1:v:0", "-metadata:s:v:1", "handler_name=Camera"] { args.push(arg.clone()) }
+    }
+    if job.system_audio || job.microphone {
+        let n = if job.companion.is_some() { 2u32 } else { 1u32 }
+        args.push("-map")
+        args.push("${n}:a:0")
+        if job.microphone && job.system_audio { args.push("-map"); args.push("${n+1}:a:0") }
+        for arg in ["-c:a", "aac", "-b:a", "192k", "-metadata:s:a:0"] { args.push(arg.clone()) }
+        args.push(if job.system_audio { "handler_name=System audio" } else { "handler_name=Microphone" })
+        if job.microphone && job.system_audio {
+            args.push("-metadata:s:a:1")
+            args.push("handler_name=Microphone")
+        }
+    }
+    args.push("-c:v")
+    args.push("copy")
+    args.push("-shortest")
+    args.push("-movflags")
+    args.push("+faststart")
+    args.push(out.clone())
+    run("ffmpeg", move args, 120).is_some()
+}
+
+fn multitrack(job: Job, control: blood_capture_clock.Control) -> str needs { blood_audio_input.Inputs, std.tasks.Tasks, blood_video_reader.Native,
+    std.sys.Clock, blood_screen.Screens, blood_camera_input.Cameras, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(job.output)? { return beam_engine.failure(job.id, "destination-exists", "Output already exists") }
+    let folder = blood_storage.begin(job.output)?
+    defer { let _ = blood_storage.discard(folder) }
+    let mic = std.path.join(folder, "microphone.wav")
+    let system = std.path.join(folder, "system-audio.wav")
+    let video = std.path.join(folder, "video.mp4")
+    let camera = std.path.join(folder, "camera.mp4")
+    let out = std.path.join(folder, "recording.mp4")
+    let result = scope {
+        let a = fork { audio_track(job.microphone, false, mic, job.area.duration_ms, job.mic_device, job.optional, control) }
+        let b = fork { audio_track(job.system_audio, true, system, job.area.duration_ms, "", job.optional, control) }
+        let c = fork { camera_track(job, camera, control) }
+        let reply = try { grab(job.id, job.source, video, job.area, false, control)? } catch {
+            std.sys.IoError { kind, .. } => storage_failure(job.id, kind),
+        }
+        let ok = try { std.json.decode<CaptureOutcome>(reply)?.ok } catch { std.json.Bad { .. } => false }
+        if !ok { blood_capture_clock.cancel(control) }
+        let first = a.join_ok()
+        let second = b.join_ok()
+        let webcam = c.join_ok()
+        (move reply, ok, if first.is_some() { move first } else { move second }, move webcam)
+    }
+    if result.2 is .Some(code) { return beam_engine.failure(job.id, code, "Audio capture failed") }
+    if result.3 is .Some(reason) { return reason.clone() }
+    if !result.1 { return result.0.clone() }
+    if job.segment != "" {
+        if blood_capture_clock.cancelled(control) { return beam_engine.failure(job.id, "cancelled", "Capture discarded") }
+        let durable = blood_storage.publish(video, job.output)?
+        if job.companion.is_some() && std.sys.Fs.exists(camera)? {
+            durable = blood_storage.publish(camera, std.path.join(job.root, "camera/${job.segment}.mp4"))? && durable
+        }
+        if job.system_audio && std.sys.Fs.exists(system)? {
+            durable = blood_storage.publish(system, std.path.join(job.root, "system-audio/${job.segment}.wav"))? && durable
+        }
+        if job.microphone && std.sys.Fs.exists(mic)? {
+            durable = blood_storage.publish(mic, std.path.join(job.root, "microphone/${job.segment}.wav"))? && durable
+        }
+        let bytes = std.sys.Fs.stat(job.output)?.len
+        return beam_engine.success(job.id, Grabbed { durable, file: job.output.clone(), bytes,
+            width: job.area.width, height: job.area.height })
+    }
+    if !mux_tracks(job, MuxInputs { video: move video, camera: move camera, system: move system, mic: move mic }, out) {
+        return beam_engine.failure(job.id, "capture-error", "Cannot mux capture tracks")
+    }
+    let bytes = std.sys.Fs.stat(out)?.len
+    if blood_capture_clock.cancelled(control) { return beam_engine.failure(job.id, "cancelled", "Capture discarded") }
+    let durable = blood_storage.publish(out, job.output)?
+    beam_engine.success(job.id, MultiCapture { file: job.output.clone(), bytes, durable,
+        camera: job.companion.is_some(), width: job.area.width, height: job.area.height, microphone: job.microphone, system_audio: job.system_audio })
+}

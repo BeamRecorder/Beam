@@ -1,0 +1,31 @@
+namespace beam_desktop
+
+@derive(std.Json)
+struct SourceFormats { formats: Vec<SourceRect> = [] }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct PreviewLine {
+    id: str = "thumb", command: str = "source-preview", source: str,
+    max_width: u32 = 360, max_height: u32 = 204,
+}
+
+@derive(std.Json)
+struct SourceThumb { thumbnail: str }
+
+struct SourceCard {
+    id: str, index: u64, title: str, detail: str, query: str, portal: bool,
+    image: ui.ImageId, aspect: f32, tried: bool = false,
+}
+
+struct SourcePicker {
+    windows: bool, width: f32, capacity: u64, selected: str,
+    cards: Vec<SourceCard> = [], results: Vec<u64> = [], field: ui.TextField,
+    first: u64 = 0, active: Option<u64> = .None, picked: Option<u64> = .None,
+    icons: Vec<ui.ImageId>, done: bool = false,
+}
+
+enum SourceEvent {
+    Search(ui.FieldChange), Hover(u64), Choose(u64), Previous, Next, First, Last, Accept, Cancel,
+    Scroll(bool), Leave,
+}

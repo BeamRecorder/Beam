@@ -1,0 +1,131 @@
+/// Counts stdin's lines by their first space-separated field, working on raw bytes: scan the
+/// `[u8]` view `std.os.filter` hands `report`, key groups by a hash of the field's bytes, and
+/// write the report into a `Bytes` buffer. No `str` per line. As a package's program, this needs
+/// `ffi: Ffi {}` in `package.blood`, because `std.os.Libc` is raw C access.
+namespace bytes_demo
+
+pub const NONE: u64 = 18446744073709551615
+
+/// A group is remembered as where its key first appeared in the data, not as a copy of it.
+pub struct Groups {
+    index: Map<u64, u64>,
+    starts: Vec<u64>,
+    ends: Vec<u64>,
+    counts: Vec<u64>,
+}
+
+/// FNV-1a over `d[a..b]`.
+pub fn fnv(d: [u8], a: u64, b: u64) -> u64 {
+    loop (i: u64 = a, h: u64 = 14695981039346656037) {
+        if i >= b {
+            break h
+        } else {
+            continue(i + 1, (h ^ d[i].to_u64()).wrapping_mul(1099511628211))
+        }
+    }
+}
+
+pub fn same_bytes(d: [u8], a1: u64, b1: u64, a2: u64, b2: u64) -> bool {
+    if b1 - a1 != b2 - a2 {
+        false
+    } else {
+        loop (i: u64 = 0) {
+            if a1 + i >= b1 { break true } else if d[a1 + i] != d[a2 + i] { break false } else { continue(i + 1) }
+        }
+    }
+}
+
+/// The group for key `d[a..b]`, created on first sight. Hash collisions probe the next slot.
+pub fn group_of(d: [u8], a: u64, b: u64, mut g: Groups) -> u64 {
+    loop (k: u64 = fnv(d, a, b)) {
+        let found = try { g.index.get(k)? } catch { std.NotFound {} => NONE }
+        if found == NONE {
+            let id = g.counts.len()
+            g.index.insert(k, id)
+            g.starts.push(a)
+            g.ends.push(b)
+            g.counts.push(0)
+            break id
+        } else if same_bytes(d, a, b, g.starts[found], g.ends[found]) {
+            break found
+        } else {
+            continue(k.wrapping_add(1))
+        }
+    }
+}
+
+/// Groups non-empty newline-delimited lines by their first space-separated token and counts each group.
+pub fn tally(d: [u8]) -> Groups {
+    let g = Groups {
+        index: Map.new(),
+        starts: [],
+        ends: [],
+        counts: [],
+    }
+    let n = d.len()
+    loop (ls: u64 = 0) {
+        if ls >= n {
+            break
+        } else {
+            let nl = std.bytes.find_byte(d, ls, n, '\n')
+            if nl > ls {
+                let fe = std.bytes.find_byte(d, ls, nl, ' ')
+                let id = group_of(d, ls, fe, mut g)
+                let c0 = g.counts[id]
+                g.counts.items.set(id, c0 + 1)
+            }
+            continue(nl + 1)
+        }
+    }
+    g
+}
+
+/// Group ids ordered by count, highest first; ties keep first-seen order.
+pub fn ranked(g: Groups) -> Vec<u64> {
+    let pairs = Vec.with_capacity(g.counts.len())
+    for i in 0..g.counts.len() {
+        pairs.push((g.counts[i], i))
+    }
+    pairs.sort_by { a, b => b.0.cmp(a.0) }
+    let ids = Vec.with_capacity(pairs.len())
+    for p in pairs {
+        ids.push(p.1)
+    }
+    ids
+}
+
+/// One line per group: the count right-aligned in 8 columns, a space, the key's raw bytes.
+pub fn report(d: [u8], mut out: std.bytes.Bytes) {
+    let g = tally(d)
+    for id in ranked(g) {
+        let num = ""
+        num.push_u64(g.counts[id])
+        let cell = ""
+        cell.push_pad_start(num, 8, std.text.Char(32))
+        out.push_str(cell)
+        out.push_byte(' ')
+        out.push_bytes(d[g.starts[id]..g.ends[id]])
+        out.push_byte('\n')
+    }
+}
+
+/// Reads stdin, runs `report`, writes stdout; `std.os.filter` owns both buffers.
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => report(s, mut o) }?
+    0
+}
+
+test "groups by first field" {
+    assert std.bytes.filter_str("GET /a\nPOST /b\nGET /c\n\nGET /d\n") { s, mut o => report(s, mut o) }? == "       3 GET\n       1 POST\n"
+}
+
+test "raw bytes need not be utf8" {
+    let d = std.bytes.Bytes.with_capacity(8)
+    d.push_byte(255)
+    d.push_str(" x\n")
+    d.push_byte(255)
+    d.push_str(" y\n")
+    let g = tally(d)
+    let n = g.counts.len() * 10 + g.counts[0]
+    assert n == 12
+}

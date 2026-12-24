@@ -1,0 +1,143 @@
+namespace beam_desktop
+
+fn input_label(label: str, limit: u64) -> str {
+    if label.len <= limit { return label.clone() }
+    let bytes = std.bytes.of_str(label)
+    let start = label.len-limit
+    while start < label.len && (bytes[start] & 192u8) == 128u8 { start += 1 }
+    let tail = try { std.text.from_utf8_slice(bytes[start..label.len])? } catch { std.Malformed { .. } => return short_name(label,limit) }
+    "…${tail}"
+}
+
+fn input_options(mut menu: InputMenu, mut h: Hud, key: str, mut child: std.sys.PipeChild)
+    needs { std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let camera = key == "camera"
+    let system = key == "system-audio"
+    let active = if camera { h.camera } else if system { h.system } else { h.mic }
+    let chosen = if camera { h.camera_id.clone() } else if system { "default-output" } else { h.mic_id.clone() }
+    let allowed = if camera { h.can_camera } else if system { h.can_system } else { h.can_mic }
+    if allowed && system {
+        menu.options.push(CaptureInput { id: "default-output",label: "System audio" })
+    } else if allowed {
+        let pinned = std.sys.Env.var(if camera { "BEAM_CAMERA_ID" } else { "BEAM_MIC_ID" }).unwrap_or("")
+        let response = exchange(mut child,hud_request(if camera { "camera-discover" } else { "microphone-discover" }))?
+        let items = try { std.json.decode<beam_engine.Success<Vec<CaptureInput>>>(response)?.result } catch {
+            std.json.Bad { .. } => { h.notice = "Device discovery failed"; [] }
+        }
+        for item in items {
+            if item.id != "" && (pinned == "" || item.id == pinned) {
+                menu.options.push(CaptureInput { id: item.id.clone(),label: item.label.clone() })
+            }
+        }
+        if !camera && pinned == "" { menu.options.push(CaptureInput { id: "",label: "Default microphone" }) }
+    }
+    menu.selected = menu.options.len()
+    if active {
+        for i in 0u64..menu.options.len() {
+            if menu.options[i].id == chosen { menu.selected = i; break }
+        }
+    }
+    menu.options.push(CaptureInput { id: "",label: if camera { "Camera Off" } else if system { "No system audio" } else { "No microphone" } })
+    menu.current = menu.selected
+    if menu.current >= 8 { menu.first = menu.current-7 }
+}
+
+fn input_event(mut m: InputMenu, move e: HudAction, move cmds: ui.Cmds<HudAction>) -> ui.Cmds<HudAction> {
+    let count = m.options.len()
+    match e.command {
+        "up" => m.current = if m.current == 0 { count-1 } else { m.current-1 },
+        "down" => m.current = (m.current+1)%count,
+        "cancel" => m.done = true,
+        "select" | "confirm" => {
+            if e.command == "select" { m.current = e.generation }
+            m.apply = m.current < count
+            m.done = true
+        }
+        _ => ()
+    }
+    if m.current < m.first { m.first = m.current }
+    if m.current >= m.first+8 { m.first = m.current-7 }
+    move cmds
+}
+
+fn input_view(m: InputMenu, mut v: ui.View<HudAction>) {
+    v.key(.Escape,ui.Mods {},HudAction { command: "cancel" })
+    v.key(.Enter,ui.Mods {},HudAction { command: "confirm" })
+    v.key(.Up,ui.Mods {},HudAction { command: "up" })
+    v.key(.Down,ui.Mods {},HudAction { command: "down" })
+    let surface = v.style(ui.Style { radius: 9.0,bg: .Some(ui.Color.from_rgb(0x252527,1.0)),
+        border: .Some(ui.Color.from_rgb(0x49494d,1.0)),border_w: 1.0 })
+    v.col("devices",ui.Box { style: surface,w: .Fill,h: .Fill }.with_pad_all(5.0)) { mut v =>
+        for i in m.first..m.options.len() {
+            if i >= m.first+8 { break }
+            let item = m.options[i]
+            let style = v.style(ui.Style { radius: 5.0,bg: .Some(ui.Color.from_rgb(if i == m.current { 0x38383c } else { 0x252527 },1.0)),
+                hover_bg: .Some(ui.Color.from_rgb(0x424247,1.0)),clip_children: true })
+            v.row("option-${i}",ui.Box { style,w: .Fill,h: .Fixed(30.0),gap: 7.0,align: .Center }.with_pad_xy(8.0,0.0)) { mut v =>
+                v.on_click(HudAction { command: "select",generation: i })
+                v.describe(0u8,item.label)
+                if i == m.selected { v.image("selected",ui.Size { w: 14.0,h: 14.0 },m.check) }
+                else { v.spacer("gap",.Fixed(14.0),.Fixed(1.0)) }
+                blood_ui.label(mut v,"name",input_label(item.label,52),0xf4f4f5,12.0)
+            }
+        }
+    }
+}
+
+fn choose_input(mut w: ui.Window, mut h: Hud, key: str, mut child: std.sys.PipeChild, anchor: Option<ui.Rect>)
+    needs { ui.WindowHost,blood_x11_panel.Native,std.sys.Env,std.sys.Process } fails { std.sys.IoError } {
+    let menu = InputMenu {}
+    input_options(mut menu,mut h,key,mut child)?
+    let width = if key == "system-audio" { 192.0f32 } else { 412.0f32 }
+    let height = 10.0f32+30.0*menu.options.len().to_f32().min(8.0)
+    let win = ui.Window.open(width,height,"Beam Devices",.Dark,.FloatingPanel { focus: .Activating,start_hidden: true })
+    if !win.is_open() { h.notice = "Cannot open device menu"; return }
+    defer win.close()
+    let _ = blood_x11_panel.undecorate("Beam Devices")
+    if blood_icons.raster("check","#ffffff",32) is .Some(bytes) { menu.check = win.upload_image(bytes.view_of(),32,32) }
+    if w.panel_origin() is .Some(pos) && w.window_display() is .Some(d) {
+        let r = d.visible_rect()
+        let offset = if key == "camera" { 0.0f32 } else if key == "microphone" { 34.0f32 } else { 68.0f32 }
+        let center = 548.0f32
+        if h.preparing {
+            center = if key == "camera" { 135.0+camera_width(h)*0.5 }
+                else if key == "microphone" { 139.0+camera_width(h)+microphone_width(h)*0.5 }
+                else { 217.0+camera_width(h)+microphone_width(h) }
+        }
+        let top = if h.preparing { 26.0f32 } else { 76.0f32+offset }
+        let parent_height = hud_height(h)
+        if anchor is .Some(rect) {
+            center = rect.x
+            top = rect.y
+            parent_height = rect.h
+        }
+        let x = (pos.0+center-width*0.5).clamp(r.x,(r.x+r.w-width).max(r.x))
+        let below = if d.top_left_origin() { pos.1+top+34.0 } else { pos.1+parent_height-top-34.0-height }
+        let above = if d.top_left_origin() { pos.1+top-height-6.0 } else { pos.1+parent_height-top+6.0 }
+        let y = if below < r.y || below+height > r.y+r.h { above } else { below }
+        let _ = win.set_panel_origin(x,y.clamp(r.y,(r.y+r.h-height).max(r.y)))
+    }
+    win.set_visible(true)
+    let _ = win.set_window_level(.Floating)
+    let scene = ui.Scene.new<HudAction>(width,height)
+    let empty = ui.engine.HostEvent { kind: 0u32,mods: 0u32,a: 0,b: 0,t_ns: 0u64 }
+    let events = std.buf.filled<ui.engine.HostEvent>(16u64,empty)
+    let focused = false
+    while win.is_open() && !menu.done {
+        let kind = scene.step_host_with(menu,mut win,input_view)
+        if !(kind is ui.engine.FrameKind.Idle) { let _ = win.present(mut scene,kind,scene.wants_frame()) }
+        let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events,0u64,16u64)
+        if !win.poll_inputs_with(16u64,mut into,mut scene,mut menu,ui.OutlineText {},input_view,input_event) { break }
+        if win.panel_has_key_focus() { focused = true } else if focused { break }
+    }
+    if !menu.apply { return }
+    let choice = menu.options[menu.current]
+    let enabled = menu.current+1 < menu.options.len()
+    if key == "camera" {
+        h.camera = enabled
+        if enabled { h.camera_id = choice.id.clone(); h.camera_label = choice.label.clone() }
+    } else if key == "microphone" {
+        h.mic = enabled
+        if enabled { h.mic_id = choice.id.clone(); h.mic_label = choice.label.clone() }
+    } else { h.system = enabled }
+}

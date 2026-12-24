@@ -4,7 +4,7 @@ pub fn raster(name: str, ink: str, size: u64) -> Option<Vec<u8>> {
     let path = elements(name)
     if path == "" || size == 0 || size > 512 { return .None }
     let xml = "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='${ink}' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'>${path}</svg>"
-    let surface = try { svg.render(std.bytes.of_str(xml), size, size)? } catch { svg.Error.InvalidDimension => return .None, svg.Error.CanvasTooLarge { .. } => return .None }
+    let surface = try { svg.render(std.bytes.of_str(xml), size, size)? } catch { svg.Error.InvalidDimension | svg.Error.LimitExceeded => return .None, svg.Error.CanvasTooLarge { .. } => return .None }
     .Some(move surface.pixels)
 }
 
@@ -14,42 +14,85 @@ fn load(mut window: ui.Window, name: str, color: str) -> ui.ImageId needs { ui.W
 }
 
 pub fn upload(mut window: ui.Window) -> Glyphs needs { ui.WindowHost } {
+    tinted(mut window, "#44343d")
+}
+
+pub fn tinted(mut window: ui.Window, ink: str) -> Glyphs needs { ui.WindowHost } {
     Glyphs {
-        ic_undo_2: load(mut window, "undo-2", "#44343d"),
-        ic_redo_2: load(mut window, "redo-2", "#44343d"),
-        ic_scissors: load(mut window, "scissors", "#44343d"),
-        ic_crop: load(mut window, "crop", "#44343d"),
-        ic_layers: load(mut window, "layers-plus", "#44343d"),
-        ic_unlink: load(mut window, "unlink-2", "#44343d"),
-        ic_speed: load(mut window, "gauge", "#44343d"),
-        ic_eye: load(mut window, "eye", "#44343d"),
-        ic_eye_off: load(mut window, "eye-off", "#44343d"),
+        ic_refresh_cw: load(mut window, "refresh-cw", ink),
+        ic_info: load(mut window, "info", ink),
+        ic_keyboard: load(mut window, "keyboard", ink),
+        ic_accessibility: load(mut window, "accessibility", ink),
+        ic_square: load(mut window, "square", ink),
+        ic_panels_top_left: load(mut window, "panels-top-left", ink),
+        ic_scroll_text: load(mut window, "scroll-text", ink),
+        ic_folder_open: load(mut window, "folder-open", ink),
+        ic_highlighter: load(mut window, "highlighter", ink),
+        ic_rotate_ccw: load(mut window, "rotate-ccw", ink),
+        ic_circle_dashed: load(mut window, "circle-dashed", ink),
+        ic_focus: load(mut window, "focus", ink),
+        ic_maximize: load(mut window, "maximize", ink),
+        ic_captions: load(mut window, "captions", ink),
+        ic_trash: load(mut window, "trash", ink),
+        ic_copy: load(mut window, "copy", ink),
+        ic_ellipsis: load(mut window, "ellipsis", ink),
+        ic_paintbrush: load(mut window, "paintbrush", ink),
+        ic_pencil: load(mut window, "pencil", ink),
+        ic_shapes: load(mut window, "shapes", ink),
+        ic_type: load(mut window, "type", ink),
+        ic_arrow_right: load(mut window, "arrow-right", ink),
+        ic_panel_left: load(mut window, "panel-left", ink),
+        ic_grip_vertical: load(mut window, "grip-vertical", ink),
+        ic_zoom_out: load(mut window, "zoom-out", ink),
+        ic_magnet: load(mut window, "magnet", ink),
+        ic_undo_2: load(mut window, "undo-2", ink),
+        ic_redo_2: load(mut window, "redo-2", ink),
+        ic_scissors: load(mut window, "scissors", ink),
+        ic_crop: load(mut window, "crop", ink),
+        ic_layers: load(mut window, "layers-plus", ink),
+        ic_unlink: load(mut window, "unlink-2", ink),
+        ic_speed: load(mut window, "gauge", ink),
+        ic_lock: load(mut window, "lock", ink),
+        ic_lock_open: load(mut window, "lock-open", ink),
+        ic_eye: load(mut window, "eye", ink),
+        ic_eye_off: load(mut window, "eye-off", ink),
         ic_play: load(mut window, "play", "#ffffff"),
         ic_pause: load(mut window, "pause", "#ffffff"),
-        ic_skip_back: load(mut window, "skip-back", "#44343d"),
-        ic_skip_forward: load(mut window, "skip-forward", "#44343d"),
+        ic_skip_back: load(mut window, "skip-back", ink),
+        ic_skip_forward: load(mut window, "skip-forward", ink),
         ic_download: load(mut window, "download", "#ffffff"),
-        ic_camera: load(mut window, "camera", "#44343d"),
-        ic_video: load(mut window, "video", "#44343d"),
-        ic_globe: load(mut window, "globe", "#44343d"),
-        ic_monitor: load(mut window, "monitor", "#44343d"),
-        ic_app_window: load(mut window, "app-window", "#44343d"),
-        ic_scan: load(mut window, "scan", "#44343d"),
-        ic_timer: load(mut window, "timer", "#44343d"),
-        ic_x: load(mut window, "x", "#44343d"),
-        ic_zoom_in: load(mut window, "zoom-in", "#44343d"),
-        ic_minus: load(mut window, "minus", "#44343d"),
-        ic_plus: load(mut window, "plus", "#44343d"),
-        ic_volume_2: load(mut window, "volume-2", "#44343d"),
-        ic_volume_x: load(mut window, "volume-x", "#44343d"),
-        ic_clapperboard: load(mut window, "clapperboard", "#44343d"),
-        ic_image: load(mut window, "image", "#44343d"),
-        ic_palette: load(mut window, "palette", "#44343d"),
-        ic_settings: load(mut window, "sliders-horizontal", "#44343d"),
-        ic_scroll: load(mut window, "text-align-start", "#44343d"),
-        ic_pointer: load(mut window, "mouse-pointer-2", "#44343d"),
-        ic_film: load(mut window, "film", "#44343d"),
+        ic_camera: load(mut window, "camera", ink),
+        ic_video: load(mut window, "video", ink),
+        ic_globe: load(mut window, "globe", ink),
+        ic_monitor: load(mut window, "monitor", ink),
+        ic_app_window: load(mut window, "app-window", ink),
+        ic_scan: load(mut window, "scan", ink),
+        ic_timer: load(mut window, "timer", ink),
+        ic_x: load(mut window, "x", ink),
+        ic_zoom_in: load(mut window, "zoom-in", ink),
+        ic_minus: load(mut window, "minus", ink),
+        ic_plus: load(mut window, "plus", ink),
+        ic_volume_2: load(mut window, "volume-2", ink),
+        ic_volume_x: load(mut window, "volume-x", ink),
+        ic_clapperboard: load(mut window, "clapperboard", ink),
+        ic_image: load(mut window, "image", ink),
+        ic_palette: load(mut window, "palette", ink),
+        ic_settings: load(mut window, "sliders-horizontal", ink),
+        ic_scroll: load(mut window, "text-align-start", ink),
+        ic_pointer: load(mut window, "mouse-pointer-2", ink),
+        ic_film: load(mut window, "film", ink),
         ic_check: load(mut window, "check", "#ffffff"),
-        ic_move_horizontal: load(mut window, "move-horizontal", "#44343d"),
+        ic_move_horizontal: load(mut window, "move-horizontal", ink),
     }
+}
+
+// Like CaptureModeIcon.vue, preserve the original viewBox and tint its mask.
+pub fn mask(data: [u8], ink: str, size: u64) -> Option<Vec<u8>> {
+    if size == 0 || size > 512 { return .None }
+    let source = try { std.text.from_utf8_slice(data)? } catch { std.Malformed { .. } => return .None }
+    let xml = std.text.replace(source, "currentColor", ink)
+    let surface = try { svg.render(std.bytes.of_str(xml), size, size)? } catch {
+        svg.Error.InvalidDimension | svg.Error.LimitExceeded | svg.Error.CanvasTooLarge { .. } => return .None
+    }
+    .Some(move surface.pixels)
 }

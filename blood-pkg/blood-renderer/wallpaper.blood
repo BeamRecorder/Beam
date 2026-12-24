@@ -1,0 +1,42 @@
+namespace blood_renderer
+
+// The cache is optional. Only bundled, catalogued assets are resolved.
+pub fn wallpaper_pixels(root: str, index: u8) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    let name = blood_color.wallpaper(index)?
+    let cached = std.path.join(root, ".blood/wallpapers/${name}.rgba")
+    let bytes: Option<std.bytes.Bytes> = try { .Some(std.sys.Fs.read_regular_bounded_nofollow(cached, 921600)?) }
+        catch { std.sys.IoError { .. } => .None }
+    if bytes is .Some(data) && data.len() == 921600 {
+        let pixels = Vec.zeroed_u8(921600)
+        pixels.copy_from_slice(0, data.view_of(), 0, 921600)
+        return .Some(move pixels)
+    }
+    let file = std.path.join(root, "public/wallpapers/image/${name}")
+    let scaled = try {
+        let raw = std.sys.Fs.read_regular_bounded_nofollow(file, 33554432)?
+        let img = image.decode(raw.view_of(), image.Caps { max_pixels: 67108864 })?
+        let factor = (640.0f64/img.w.to_f64()).max(360.0/img.h.to_f64())
+        let w = (img.w.to_f64()*factor).round().max(640.0).to_u32()
+        let h = (img.h.to_f64()*factor).round().max(360.0).to_u32()
+        image.resample(img, w, h, .Bilinear)?
+    } catch { std.sys.IoError { .. } | image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => return .None }
+    let out = Vec.zeroed_u8(921600)
+    let w = scaled.w.to_u64()
+    let x = (w-640)/2
+    let y = (scaled.h.to_u64()-360)/2
+    for row in 0u64..360 {
+        out.copy_from_slice(row*2560,scaled.pixels.view_of(),((row+y)*w+x)*4,2560)
+    }
+    .Some(move out)
+}
+
+pub fn fill_image(mut data: Vec<u8>, photo: Vec<u8>) {
+    if photo.len() != 921600 || data.len() < 921600 { return }
+    let start = data.len()-921600
+    for i in 0u64..230400 {
+        let j = i*4
+        data[start+j] = photo[j]
+        data[start+j+1] = photo[j+1]
+        data[start+j+2] = photo[j+2]
+    }
+}

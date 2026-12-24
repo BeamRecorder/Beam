@@ -1,0 +1,63 @@
+namespace beam_host
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct VideoFormat {
+    @std.Json(rename: "type")
+    kind: str = "video",
+    width: u32, height: u32, fps: u32 = 30, pixel_format: str = "bgra8",
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct SourceCaps { formats: Vec<VideoFormat> = [], supports_cursor_exclusion: bool = true }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Descriptor {
+    id: str, kind: str, label: str, is_default: bool, selection_mode: str,
+    display_id: Option<str> = .None, capabilities: SourceCaps,
+}
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+struct Capabilities {
+    display_capture: bool = false, window_capture: bool = false, application_capture: bool = false,
+    portal_selection: bool = false, embedded_cursor: bool = false, separate_cursor: bool = false,
+    cursor_shapes: bool = false, cursor_clicks: bool = false, input_shortcuts: bool = false,
+    hardware_h264: bool = false, hardware_hevc: bool = false, hardware_av1: bool = false, hardware_vp9: bool = false,
+}
+
+@derive(std.Json)
+struct Permissions { screen: str = "unknown", accessibility: str = "not-applicable" }
+
+@derive(std.Json)
+struct Diagnostics { platform: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Sources {
+    generation: u64, created_at_utc: str, capabilities: Capabilities,
+    permissions: Permissions, diagnostics: Diagnostics, limitations: Vec<str> = [], sources: Vec<Descriptor> = [],
+}
+
+@derive(std.Json)
+struct SourceRequest { source: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct PreviewRequest { source: str, max_width: u32, max_height: u32 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Thumbnail { source_id: str, thumbnail: str }
+
+@derive(std.Json, Copy)
+struct PointRequest { x: i32, y: i32 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct WindowBounds { bounds: blood_screen.Bounds, raise_error: Option<str> = .None }
+
+@derive(std.Json)
+struct WindowRequest { source: str, raise: bool = false }

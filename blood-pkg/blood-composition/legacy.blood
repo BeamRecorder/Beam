@@ -1,0 +1,40 @@
+namespace blood_composition
+
+// Read-only projection. Never serialize this reduced timeline over project.json.
+pub fn source_clips(data: [u8], media: str, duration: f64) -> Option<Vec<blood_timeline.Clip>> {
+    let project = try { std.json.decode_bytes<OriginalProject>(data)? } catch { std.json.Bad { .. } => return .None }
+    let editor = project.editor?
+    let composition = editor.composition?
+    if composition.clips.len() > 4096 || composition.assets.len() > 4096 { return .None }
+    let path = std.text.replace(media, "\\", "/")
+    let asset_id = ""
+    for asset in composition.assets {
+        if asset.session_path is .Some(relative) {
+            let .Some(sid) = asset.session_id else { continue }
+            let prefix = "/session-${sid}/screen/"
+            if path.ends_with("/session-${sid}/${relative}") || (relative == "screen/primary" && path.contains(prefix)) {
+                asset_id = asset.id.clone()
+                break
+            }
+        } else if asset.file_name is .Some(file) {
+            if path.ends_with("/media/${file}") { asset_id = asset.id.clone(); break }
+        }
+    }
+    if asset_id == "" { return .None }
+    let clips: Vec<blood_timeline.Clip> = []
+    for c in composition.clips {
+        if c.kind != "screen" && c.kind != "video" { continue }
+        let .Some(id) = c.asset_id else { return .None }
+        if id != asset_id { return .None }
+        let clip = blood_timeline.Clip { id: c.id.clone(), order: 0, z_index: .Some(c.order),
+            group_id: c.group_id.clone().unwrap_or(""), timeline_start_ms: c.timeline_start_ms,
+            timeline_duration_ms: c.timeline_duration_ms, source_in_ms: c.source_in_ms,
+            source_duration_ms: c.source_duration_ms, playback_rate: c.playback_rate,
+            enabled: c.enabled, locked: c.locked }
+        if !blood_timeline.valid(clip, duration) || !blood_timeline.available(clips, clip) ||
+            blood_timeline.at(clips, clip.id).is_some() { return .None }
+        clips.push(move clip)
+    }
+    if clips.len() == 0 { return .None }
+    .Some(move clips)
+}

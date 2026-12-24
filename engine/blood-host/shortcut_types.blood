@@ -1,0 +1,36 @@
+namespace beam_host
+
+@derive(std.Json)
+struct LegacyHotkey { keys: str }
+
+@derive(std.Json)
+pub struct HudShortcuts {
+    @std.Json(rename: "hud.startStopRecording") pub record: str = "Alt+Shift+R",
+    @std.Json(rename: "hud.playPause") pub pause: str = "Alt+Shift+P",
+}
+
+@derive(std.Json)
+struct ResolveShortcut { action: str, phase: str }
+
+@derive(std.Json)
+struct ShortcutCommand { command: str }
+
+@derive(std.Json)
+pub struct ShortcutRow {
+    pub id: str, pub group: str, pub category: str, pub section: str, pub title: str,
+    pub contexts: Vec<str>, pub scope: str, pub kind: str,
+    pub keys: str, pub original: str, pub aliases: Vec<str>,
+}
+
+@derive(std.Json)
+struct BindingEdit {
+    action: str, keys: str, reset: bool = false, release: Vec<str> = [],
+}
+
+@derive(std.Json)
+struct BindingValue { keys: str, scope: str, category: str }
+
+@derive(std.Json)
+pub struct BindingResult {
+    pub applied: bool, pub conflicts: Vec<str> = [], pub durable: bool = false,
+}

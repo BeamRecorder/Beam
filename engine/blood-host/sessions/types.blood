@@ -1,0 +1,124 @@
+namespace beam_host
+
+@derive(std.Json)
+struct Prepare { config: Config }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Config {
+    microphone_id: Option<str> = .None, camera_id: Option<str> = .None,
+    teleprompter: Option<blood_teleprompter.Document> = .None,
+    instant: bool = false,
+    camera_width: u32 = 640, camera_height: u32 = 480,
+    project_id: str, screen: ScreenChoice, system_audio: Option<Mode> = .None,
+    microphone: bool = false, camera: bool = false, cursor: Mode = Mode { mode: "disabled" },
+    recording: Settings, failure_policy: str,
+    @std.Json(rename: "region")
+    crop: Option<Crop> = .None,
+    excluded_process_id: Option<u32> = .None, excluded_window_handles: Vec<str> = [],
+    hide_taskbar: bool = false, hide_desktop_icons: bool = false,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct ScreenChoice { mode: str, source_id: str = "", kind: str = "" }
+
+@derive(std.Json)
+struct Mode { mode: str }
+
+@derive(std.Json, Copy)
+struct Crop { x: f64, y: f64, width: f64, height: f64 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Settings {
+    output_root: str, target_fps: u32 = 60, video_bitrate_bps: u64 = 12000000,
+    keyframe_interval_seconds: u32 = 2, queue_capacity: u32 = 8, minimum_free_bytes: u64 = 536870912,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Segment { segment_id: str, path: str, start_ns: u64, end_ns: Option<u64> = .None, complete: bool = false }
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+struct Metrics { samples_received: u64 = 0, frames_encoded: u64 = 0 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Track {
+    track_id: str, kind: str, source_id: str, format: std.json.Value, segments: Vec<Segment> = [],
+    metrics: Metrics = Metrics {}, status: str = "preparing", termination_reason: Option<str> = .None,
+}
+
+@derive(std.Json)
+struct Platform { os: str, architecture: str, backend: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct SelectedSources {
+    screen: str, system_audio: Option<str> = .None, microphone: Option<str> = .None, camera: Option<str> = .None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Manifest {
+    schema_version: u32 = 2, project_id: str, session_id: str, created_at_utc: str,
+    session_start_monotonic_ns: u64 = 0, duration_ns: u64 = 0,
+    platform: Platform, selected_sources: SelectedSources, tracks: Vec<Track> = [],
+    permissions: Permissions = Permissions {}, warnings: Vec<str> = [],
+    completed: bool = false, cursor_embedded: bool,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct ProjectSession { session_id: str, relative_path: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Project {
+    schema_version: u32 = 2, project_id: str, name: str = "", created_at_utc: str, updated_at_utc: str,
+    sessions: Vec<ProjectSession> = [],
+}
+
+pub struct Take {
+    priv camera_width: u32, priv camera_height: u32,
+    pub durable: bool = true,
+    priv positions: Vec<blood_cursor.RecordedMove> = [],
+    priv optional: bool, priv created: bool, priv project: str, priv folder: str, priv manifest: Manifest,
+    priv source: Input, priv area: blood_recording.Region, priv mic_device: str,
+    pub state: str = "armed", priv minimum: u64, priv generation: u64 = 0,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct SessionReply { durable: bool, state: str, session_id: str, manifest_path: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct CaptureStatus {
+    failed_tracks: Vec<str> = [], microphone_level: Option<f64> = .None,
+    durable: bool = true,
+    state: str, session_id: str, manifest_path: str, system_audio_level: Option<f64> = .None,
+    screen_available: bool, screen_capture_error: Option<str> = .None, input_capture_error: Option<str> = .None,
+}
+
+@derive(std.Json)
+struct Idle { state: str = "idle" }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Health { event: str = "track-health", track_id: str, session_ns: u64, metrics: Metrics }
+
+@derive(std.Json)
+struct EditorDefaults { zoom: ZoomDefaults = ZoomDefaults {} }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct ZoomDefaults { elements: Vec<str> = [], generated_sessions: Vec<str> = [] }
+
+@derive(std.Json)
+struct SnapshotScreen { source: str, copy: bool = false, cursor: bool = false, @std.Json(rename: "region") crop: Option<Crop> = .None }
+
+@derive(std.Json)
+struct CopiedSnapshot { file: str, bytes: u64, width: u32, height: u32, durable: bool, copied: bool }

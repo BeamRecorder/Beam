@@ -1,0 +1,75 @@
+namespace beam_host
+
+pub fn storage_failure(id: str, kind: std.sys.IoKind) -> str {
+    if blood_storage.disk_full(kind) { return beam_engine.failure(id, "disk-full", "No space left on device") }
+    match kind {
+        .Exists => beam_engine.failure(id, "already-exists", "Output already exists"),
+        .NotFound => beam_engine.failure(id, "not-found", "File or directory not found"),
+        .Denied => beam_engine.failure(id, "permission-denied", "Storage access denied"),
+        _ => beam_engine.failure(id, "storage-error", "Cannot read or publish file"),
+    }
+}
+
+fn restore_timeline(mut host: Host, move stored: Stored) {
+    let next = beam_engine.restored(move stored.snapshot)
+    if host.media.is_some() {
+        let duration = next.scene.duration_ms
+        next.scene = host.session.scene.clone()
+        next.scene.duration_ms = duration
+        next.scene.position_ms = 0.0
+        next.scene.playing = false
+    }
+    host.session = move next
+}
+
+fn persist(mut host: Host, id: str, command: str, path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let lower = std.text.lower(path)
+    if lower.ends_with("screenshot.json") || lower.ends_with("blood-editor-v1.json") || lower.ends_with("project.json") || lower.ends_with("manifest.json") || lower.ends_with("manifest.partial.json") || lower.ends_with(".jsonl") {
+        return beam_engine.failure(id, "invalid-configuration", "Reserved capture path")
+    }
+    let pending = blood_storage.draft(path)?
+    let sentinel = "${path}.lock"
+    let guard = std.sys.Fs.open(sentinel, .ReadWriteCreateNoFollow)?
+    defer std.sys.Fs.close_quiet(move guard)
+    if std.sys.Fs.stat_fd(guard)?.kind != .File { fail std.sys.io(.Invalid, sentinel) }
+    std.sys.Fs.lock(guard, .Exclusive)?
+    let _ = blood_storage.cleanup_locked(path)?
+    let staged = command == "document-stage"
+    if staged || command == "document-save" {
+        if !beam_engine.valid_snapshot(host.session.head) {
+            return beam_engine.failure(id, "invalid-document", "Open a valid document before saving")
+        }
+        let text = std.json.encode(Stored { version: 1, snapshot: host.session.head.clone() })
+        if text.len > 8388608 { return beam_engine.failure(id, "too-large", "Document exceeds 8 MiB") }
+        let durable = blood_storage.save(if staged { pending } else { path }, text)?
+        return beam_engine.success(id, Saved { revision: host.session.head.revision, staged, durable })
+    }
+    let bytes = blood_storage.read(if command == "document-load" { path } else { pending }, 8388608)?
+    let stored = try { std.json.decode_bytes<Stored>(bytes.view_of())? } catch {
+        std.json.Bad { .. } => return beam_engine.failure(id, "invalid-document", "Malformed document")
+    }
+    if stored.version != 1 || !beam_engine.valid_snapshot(stored.snapshot) {
+        return beam_engine.failure(id, "invalid-document", "Unsupported or invalid snapshot")
+    }
+    if command == "document-recovery" { return beam_engine.success(id, stored.snapshot) }
+    if host.media.is_some() && (stored.snapshot.document.source_duration_ms != host.session.head.document.source_duration_ms ||
+        stored.snapshot.document.overlay_duration_ms != host.session.head.document.overlay_duration_ms) {
+        return beam_engine.failure(id, "media-mismatch", "Saved durations differ from open media")
+    }
+    if command == "document-recover" {
+        let durable = blood_storage.promote(path)?
+        restore_timeline(mut host, move stored)
+        return beam_engine.success(id, Saved { revision: host.session.head.revision, durable, staged: false })
+    }
+    restore_timeline(mut host, move stored)
+    beam_engine.success(id, host.session.head)
+}
+
+fn persistence(mut host: Host, id: str, command: str) -> str needs { std.sys.Fs } {
+    let .Some(path) = host.document_path else {
+        return beam_engine.failure(id, "permission-denied", "Set BEAM_DOCUMENT to a local document path")
+    }
+    try { persist(mut host, id, command, path)? } catch {
+        std.sys.IoError { kind, .. } => storage_failure(id, kind),
+    }
+}

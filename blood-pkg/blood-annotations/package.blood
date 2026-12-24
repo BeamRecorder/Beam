@@ -1,0 +1,5 @@
+Package {
+    name: "blood_annotations"
+    version: "0.1.0"
+    caps: []
+}

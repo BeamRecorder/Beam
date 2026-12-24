@@ -1,0 +1,59 @@
+namespace blood_ffmpeg_devices
+
+priv layer Camera(device: str): blood_recording.VideoSource {
+    fn input(area: blood_recording.Region) -> Option<Vec<str>> {
+        if area.x != 0 || area.y != 0 { return .None }
+        camera_input(std.os.target(), device, area.width, area.height)
+    }
+}
+
+priv layer MacDisplay(index: u32): blood_recording.VideoSource {
+    fn input(area: blood_recording.Region) -> Option<Vec<str>> {
+        if index > 65535 { return .None }
+        let cursor = if area.cursor { "1" } else { "0" }
+        .Some([
+            "-f", "avfoundation", "-capture_cursor", cursor, "-framerate", "30",
+            "-i", "Capture screen ${index}:none",
+            "-vf", "crop=${area.width}:${area.height}:${area.x}:${area.y}:exact=1",
+        ])
+    }
+}
+
+priv layer WindowsDesktop: blood_recording.VideoSource {
+    fn input(area: blood_recording.Region) -> Option<Vec<str>> {
+        let cursor = if area.cursor { "1" } else { "0" }
+        .Some([
+            "-f", "gdigrab", "-framerate", "30", "-draw_mouse", cursor,
+            "-offset_x", "${area.x}", "-offset_y", "${area.y}",
+            "-video_size", "${area.width}x${area.height}", "-i", "desktop",
+        ])
+    }
+}
+
+pub fn arguments(source: Source, area: blood_recording.Region, photo: bool, path: str) -> Option<Vec<str>> {
+    match source {
+        .Camera(device) => provide { Camera(device) } { blood_recording.arguments(area, photo, path) },
+        .X11(number) => provide { blood_x11.Desktop(number) } { blood_recording.arguments(area, photo, path) },
+        .Mac(index) => provide { MacDisplay(index) } { blood_recording.arguments(area, photo, path) },
+        .Windows => provide { WindowsDesktop } { blood_recording.arguments(area, photo, path) },
+    }
+}
+
+pub fn display_number(value: str) -> Option<u32> {
+    let n = try { std.num.parse_u32(value)? } catch {
+        std.Malformed { .. } => return .None,
+        std.Overflow { .. } => return .None,
+    }
+    if n > 65535 { return .None }
+    .Some(n)
+}
+
+// No implicit selection. An embedding app owns the grant for this exact source.
+pub fn screen(id: str) -> Option<Source> {
+    match std.os.target() {
+        .Linux => .Some(.X11(display_number(id)?)),
+        .MacOs => .Some(.Mac(display_number(id)?)),
+        .Windows => if id == "desktop" { .Some(.Windows) } else { .None },
+        .Wasm => .None,
+    }
+}

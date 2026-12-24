@@ -1,0 +1,46 @@
+namespace blood_geometry
+
+// Top-left origin, positive angles turn clockwise in a y-down coordinate space.
+pub fn apply(m: Affine, p: Point) -> Option<Point> {
+    let x = m.a * p.x + m.c * p.y + m.tx
+    let y = m.b * p.x + m.d * p.y + m.ty
+    if !x.is_finite() || !y.is_finite() { return .None }
+    .Some(Point { x, y })
+}
+
+pub fn inverse(m: Affine) -> Option<Affine> {
+    let det = m.a * m.d - m.b * m.c
+    if !det.is_finite() || det == 0.0 { return .None }
+    let out = Affine {
+        a: m.d / det, b: -m.b / det, c: -m.c / det, d: m.a / det,
+        tx: (m.c * m.ty - m.d * m.tx) / det, ty: (m.b * m.tx - m.a * m.ty) / det,
+    }
+    let _ = apply(out, Point { x: 0.0, y: 0.0 })?
+    .Some(out)
+}
+
+pub fn then_apply(first: Affine, next: Affine) -> Affine {
+    Affine {
+        a: next.a * first.a + next.c * first.b, b: next.b * first.a + next.d * first.b,
+        c: next.a * first.c + next.c * first.d, d: next.b * first.c + next.d * first.d,
+        tx: next.a * first.tx + next.c * first.ty + next.tx,
+        ty: next.b * first.tx + next.d * first.ty + next.ty,
+    }
+}
+
+pub fn rotation(degrees: f64, center: Point) -> Affine {
+    let angle = degrees * std.f64.PI / 180.0
+    let c = std.f64.cos(angle)
+    let s = std.f64.sin(angle)
+    Affine { a: c, b: s, c: -s, d: c,
+        tx: center.x * (1.0 - c) + center.y * s,
+        ty: center.y * (1.0 - c) - center.x * s }
+}
+
+// Pixel origins are explicit. Scaling an absolute desktop coordinate breaks mixed DPI.
+pub fn display(logical: Point, pixels: Point, scale: f64) -> Option<Affine> {
+    if !scale.is_finite() || scale <= 0.0 { return .None }
+    let m = Affine { a: scale, d: scale, tx: pixels.x - logical.x * scale, ty: pixels.y - logical.y * scale }
+    let _ = apply(m, logical)?
+    .Some(m)
+}

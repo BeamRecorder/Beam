@@ -1,0 +1,84 @@
+/// Reading stdin, counting words in a `Map`, and serving TCP requests with host services.
+namespace io_demo
+
+/// Read all of stdin as UTF-8 text.
+pub fn stdin_text() -> str needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let buf = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut buf)? > 0 {}
+    buf.to_str()?
+}
+
+pub fn count_words(text: str) -> Map<str, u64> {
+    let m = Map.new()
+    for w in text.split(" ") {
+        if !w.is_empty() {
+            let n = m.lookup(w) ?? 0
+            m.insert_str_view(w, n + 1)
+        }
+    }
+    m
+}
+
+pub fn http_response(body: str) -> str {
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${body.len()}\r\nConnection: close\r\n\r\n$body"
+}
+
+/// Answer one connection, always closing `client` on exit.
+pub fn answer(move client: std.os.Fd) needs { std.sys.Net } fails { std.sys.IoError } {
+    defer std.sys.Net.close_quiet(move client)
+    let rx = std.bytes.Bytes.with_capacity(4096)
+    let _ = std.sys.Net.recv_upto(client, mut rx, 4096)?
+    std.sys.Net.send(client, http_response("hello from blood\n"))?
+}
+
+/// One request per connection on localhost; errors on one client drop only that connection.
+pub fn serve(port: u16, max: u64) needs { std.sys.Net } fails { std.sys.IoError } {
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions {})?
+    defer std.sys.Net.close_quiet(move listener)
+    for _ in 0..max {
+        let client = std.sys.Net.accept(listener)?
+        let _ = try answer(move client)
+    }
+}
+
+/// Default host layers wire automatically on `main`; helpers keep `needs` so tests can swap them.
+pub fn server_main() -> u8 needs { std.sys.Net } {
+    try {
+        serve(8099, 3)?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+    }
+}
+
+pub fn wc_main() -> u8 needs { std.sys.Stdio } {
+    try {
+        let m = count_words(stdin_text()?.trim())
+        let out = ""
+        m.for_each { w, n => out.push("$w=$n\n") }
+        std.sys.Stdio.write_out(out)?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        std.Malformed { .. } => 1,
+    }
+}
+
+test "words counted" {
+    let m = count_words("a b a")
+    assert m.lookup("a") == .Some(2)
+    assert m.lookup("b") == .Some(1)
+}
+
+test "wc_main reads stdin and writes counts" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("a b a\n")
+        assert wc_main() == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "a=2\nb=1\n"
+    }
+}
+
+test "response has length" {
+    assert http_response("hi").starts_with("HTTP/1.1 200 OK")
+    assert http_response("hi").contains("Content-Length: 2\r\n")
+}

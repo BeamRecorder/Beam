@@ -1,0 +1,92 @@
+namespace blood_capture_clock
+
+pub fn new(participants: u64) -> Control {
+    gated(participants, false)
+}
+
+pub fn gated(participants: u64, armed: bool) -> Control {
+    Control { positions: std.sync.Mutex.new<Vec<PointerSample>>([]), wanted: std.sync.Atomic.new(false), preview: std.sync.Mutex.new<Option<Preview>>(.None),
+        epoch: std.sync.Atomic.new(0u64), pause_ns: std.sync.Atomic.new(0u64), stop_ns: std.sync.Atomic.new(0u64),
+        system_peak: std.sync.Atomic.new(std.u32.MAX), mic_peak: std.sync.Atomic.new(std.u32.MAX),
+        armed: std.sync.Latch.new(1), release: std.sync.Latch.new(if armed { 1u64 } else { 0u64 }),
+        muted: std.sync.Atomic.new(false), state: std.sync.Atomic.new(0u32), ready: std.sync.Latch.new(participants), start: std.sync.Latch.new(1) }
+}
+
+pub fn begin(c: Control, now: u64) {
+    let _ = c.epoch.compare_exchange(0, now, .AcqRel, .Acquire)
+    c.start.count_down()
+}
+
+pub fn pause(c: Control) -> bool needs { std.sys.Clock } {
+    if !c.start.try_wait() || c.state.load(.Acquire) != 0 { return false }
+    c.pause_ns.store(std.sys.Clock.now(), .Release)
+    c.state.compare_exchange(0, 1, .AcqRel, .Acquire).1
+}
+
+pub fn resume(c: Control) -> bool needs { std.sys.Clock } {
+    if !paused(c) { return false }
+    let _ = c.epoch.fetch_add(std.sys.Clock.now() - c.pause_ns.load(.Acquire), .AcqRel)
+    c.state.compare_exchange(1, 0, .AcqRel, .Acquire).1
+}
+
+pub fn stop(c: Control) -> bool needs { std.sys.Clock } {
+    if !c.start.try_wait() || c.state.load(.Acquire) > 1 { return false }
+    let at = if paused(c) { c.pause_ns.load(.Acquire) } else { std.sys.Clock.now() }
+    c.stop_ns.store(at, .Release)
+    c.state.compare_exchange(0, 2, .AcqRel, .Acquire).1 || c.state.compare_exchange(1, 2, .AcqRel, .Acquire).1
+}
+
+pub fn duration_ns(c: Control) -> u64 {
+    let first = c.epoch.load(.Acquire)
+    let last = c.stop_ns.load(.Acquire)
+    if first == 0 || last <= first { return 0 }
+    last - first
+}
+
+pub fn cancel(c: Control) { c.state.store(3, .Release); c.ready.count_down_by(std.u64.MAX); c.release.count_down(); c.armed.count_down() }
+
+pub fn paused(c: Control) -> bool { c.state.load(.Acquire) == 1 }
+pub fn stopping(c: Control) -> bool { c.state.load(.Acquire) == 2 }
+pub fn cancelled(c: Control) -> bool { c.state.load(.Acquire) == 3 }
+
+pub fn status(c: Control) -> str {
+    match c.state.load(.Acquire) {
+        1 => "paused", 2 => "stopping", 3 => "cancelled",
+        _ => if c.start.try_wait() { "recording" } else { "preparing" },
+    }
+}
+
+pub fn mute(c: Control, muted: bool) { c.muted.store(muted, .Release) }
+pub fn muted(c: Control) -> bool { c.muted.load(.Acquire) }
+
+pub fn meter(c: Control, system: bool, peak: f32) {
+    if !peak.is_finite() || peak < 0.0 { return }
+    if system { c.system_peak.store(peak.to_bits(), .Release) }
+    else { c.mic_peak.store(peak.to_bits(), .Release) }
+}
+
+pub fn level(c: Control, system: bool) -> Option<f64> {
+    let bits = if system { c.system_peak.load(.Acquire) } else { c.mic_peak.load(.Acquire) }
+    if bits >= std.u32.MAX - 1 { return .None }
+    .Some(std.f32.from_bits(bits).to_f64().min(1.0))
+}
+
+pub fn elapsed_ns(c: Control) -> u64 needs { std.sys.Clock } {
+    if stopping(c) { return duration_ns(c) }
+    let epoch = c.epoch.load(.Acquire)
+    let now = if paused(c) { c.pause_ns.load(.Acquire) } else { std.sys.Clock.now() }
+    if epoch == 0 || now <= epoch { return 0 }
+    now - epoch
+}
+
+// Reserved bit pattern outside finite audio amplitudes. A fresh gate on resume
+// starts with unknown levels, without retaining failures from the prior take.
+pub fn audio_failed(c: Control, system: bool) -> bool {
+    let bits = if system { c.system_peak.load(.Acquire) } else { c.mic_peak.load(.Acquire) }
+    bits == std.u32.MAX - 1
+}
+
+pub fn fail_audio(c: Control, system: bool) {
+    if system { c.system_peak.store(std.u32.MAX - 1, .Release) }
+    else { c.mic_peak.store(std.u32.MAX - 1, .Release) }
+}

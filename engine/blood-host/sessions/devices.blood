@@ -1,0 +1,42 @@
+namespace beam_host
+
+pub fn microphones() -> Option<Vec<blood_microphone.Device>> needs { blood_audio_input.Inputs } {
+    let bytes = Vec.zeroed_u8(65536)
+    let out = bytes.slice_mut(0, 65536)
+    let n = blood_audio_input.Inputs.list(mut out)
+    if n < 0 || n > 65536 { return .None }
+    let backend = match std.os.target() {
+        .Linux => "pipewire", .Windows => "wasapi", .MacOs => "coreaudio", .Wasm => "unsupported",
+    }
+    blood_microphone.devices(bytes.view_of()[0..n.to_u64()], backend)
+}
+
+fn selected_microphone(host: Host, config: Config) -> Option<str> needs { blood_audio_input.Inputs } {
+    if !config.microphone && config.microphone_id.is_some() { return .None }
+    resolve_microphone(host,config.microphone_id)
+}
+
+pub fn resolve_microphone(host: Host, device: Option<str>) -> Option<str> needs { blood_audio_input.Inputs } {
+    let .Some(uid) = device else { return .Some(host.mic_device.clone()) }
+    if host.mic_output.is_none() || uid == "" { return .None }
+    if host.mic_device != "" && host.mic_device != uid { return .None }
+    let .Some(items) = microphones() else { return .None }
+    for item in items { if item.id == uid { return .Some(uid.clone()) } }
+    .None
+}
+
+fn selected_camera(host: Host, config: Config) -> Option<str> needs { blood_camera_input.Cameras } {
+    if !config.camera { return .None }
+    let .Some(uid) = config.camera_id else { return host.camera.clone() }
+    if uid == "" { return .None }
+    if host.camera is .Some(fixed) {
+        if fixed != uid { return .None }
+    } else if !host.camera_selection { return .None }
+    let devices = try { blood_camera_input.Cameras.discover()? } catch {
+        std.sys.IoError { .. } | blood_webcam.CaptureError.Denied | blood_webcam.CaptureError.Unavailable |
+        blood_webcam.CaptureError.Unsupported | blood_webcam.CaptureError.Timeout | blood_webcam.CaptureError.Lost |
+        blood_webcam.CaptureError.InvalidFrame | blood_webcam.CaptureError.Cancelled | blood_webcam.CaptureError.Busy => return .None
+    }
+    for item in devices { if item.id == uid { return .Some(uid.clone()) } }
+    .None
+}

@@ -1,0 +1,63 @@
+namespace blood_transcript
+
+priv const MAX_BYTES: u64 = 16777216
+
+// JS String.length counts UTF-16 code units, including both halves of a surrogate pair.
+priv fn identifier(id: str) -> bool {
+    if id == "" || id.len() > 1800 { return false }
+    let units = 0u64
+    for scalar: u32 in id.chars() {
+        units += if scalar > 65535 { 2u64 } else { 1u64 }
+    }
+    units <= 600
+}
+
+priv fn optional_id(id: Option<str>) -> bool {
+    match id { .None => true, .Some(value) => identifier(value) }
+}
+
+// The builder also represents empty selections. Publication requires visible text.
+pub fn export_json(doc: Transcript) -> Option<str> {
+    if doc.format != "beam-transcript" || doc.schema_version != 1 || doc.time_unit != "ms" ||
+        !doc.timeline_duration_ms.is_finite() || doc.timeline_duration_ms < 0.0 ||
+        doc.segments.len() == 0 || doc.segments.len() > 100000 || doc.text.len() > MAX_BYTES { return .None }
+    let count = 0u64
+    let bytes = doc.text.len()
+    for s in doc.segments {
+        if !identifier(s.clip_id) || !optional_id(s.caption_layer_id) || !optional_id(s.sentence_id) ||
+            !s.start_ms.is_finite() || !s.end_ms.is_finite() || s.start_ms < 0.0 ||
+            s.end_ms <= s.start_ms || s.end_ms > doc.timeline_duration_ms || blank(s.text) { return .None }
+        count += s.words.len()
+        bytes += s.text.len()
+        if count > 1000000 || bytes > MAX_BYTES { return .None }
+        for word in s.words {
+            bytes += word.text.len()
+            if bytes > MAX_BYTES || blank(word.text) || !word.start_ms.is_finite() ||
+                !word.end_ms.is_finite() || word.start_ms < s.start_ms ||
+                word.end_ms < word.start_ms || word.end_ms > s.end_ms { return .None }
+        }
+    }
+    let output = try {
+        std.json.format_pretty_with(compact(doc), std.json.PrettyOptions { max_output: MAX_BYTES - 1 })?
+    } catch { std.json.Bad { .. } => return .None }
+    output.push("\n")
+    .Some(move output)
+}
+
+// Serde defaults are useful to producers, but imported documents must have all v1 keys.
+pub fn normalize(json: [u8]) -> Option<str> {
+    try {
+        let root = std.json.Cursor.new(json)
+        let _ = root.field("format")?
+        let _ = root.field("schemaVersion")?
+        let _ = root.field("timeUnit")?
+        let segments = root.field("segments")?
+        loop {
+            let .Some(s) = segments.next_elem()? else { break }
+            let _ = s.field("captionLayerId")?
+            let _ = s.field("sentenceId")?
+        }
+        let doc = std.json.decode_bytes<Transcript>(json)?
+        export_json(doc)
+    } catch { std.json.Bad { .. } => .None }
+}

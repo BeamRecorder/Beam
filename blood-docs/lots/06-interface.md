@@ -2,9 +2,9 @@
 
 [Plan](../README.md) · [Index des paquets](../PAQUETS.md) · [Contrat de livraison](../ARCHITECTURE.md#livraison)
 
-Le client natif part des observations Shotbase. Les primitives officielles Blood UI et Motion sont prioritaires. Les composants Vue, tokens et proportions de Beam ne servent pas à construire cette interface.
+Reproduire les composants Vue de Beam avec les primitives Blood UI et Motion. Comparer les dimensions, couleurs, icônes et interactions dans les deux applications, état par état.
 
-[Spécification visuelle](../INTERFACE.md) · [Galerie Shotbase](../shotbase/README.md)
+[Spécification visuelle](../INTERFACE.md) · [Galerie Vue et Blood](../preview/README.md)
 
 ## blood-window
 
@@ -21,7 +21,7 @@ Le client natif part des observations Shotbase. Les primitives officielles Blood
 
 [Point de départ](../../blood-pkg/blood-liquid-glass/) — Styles Blood UI expérimentaux. Parité à établir.
 
-- [ ] Identifier les matériaux réellement visibles dans Shotbase et les limites de chaque compositeur. Relever les licences du shader existant.
+- [ ] Identifier les matériaux réellement visibles dans Beam Vue et les limites de chaque compositeur. Relever les licences du shader existant.
 - [ ] Porter le matériau seulement où il est justifié, avec bord, diffusion, contraste et variante opaque accessible.
 - [ ] Comparer le même contrôle sur fond sombre, clair et détaillé sur les trois OS, y compris transparence réduite.
 - [ ] Livrer `blood-pkg/blood-liquid-glass/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
@@ -39,7 +39,7 @@ Le client natif part des observations Shotbase. Les primitives officielles Blood
 
 **À prévoir** — Blood UI, Motion, icons, liquid-glass.
 
-- [ ] Établir couleurs, typographie, rayons, espacements et comportements à partir des planches Shotbase documentées.
+- [ ] Établir couleurs, typographie, rayons, espacements et comportements à partir des composants Vue et des captures de Beam.
 - [ ] Créer segments, boutons, menus, curseurs, champs, panneaux, infobulles, dialogues, clavier et focus visible.
 - [ ] Dans le playground, examiner les états normal, actif, indisponible, erreur et chargement, textes longs et mouvement réduit.
 - [ ] Livrer `blood-pkg/blood-ui/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).

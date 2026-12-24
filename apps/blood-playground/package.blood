@@ -1,5 +1,5 @@
 Package {
     name: "playground"
     entry: "playground.main"
-    deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "beam_desktop" }]
+    deps: [Dep { name: "blood_x11_hotkeys", allow_ffi: true }, Dep { name: "blood_video_reader", allow_ffi: true }, Dep { name: "ui", source: .Git { url: "https://github.com/anomalyco/blood.git", rev: "eb05554ef412b3f28ac1a83e6b825ce3909313fc", path: "pkg/ui" }, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "beam_desktop", allow_ffi: true }]
 }

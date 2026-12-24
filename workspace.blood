@@ -1,6 +1,6 @@
 Workspace {
     members: [
-        "blood-pkg/*",
+        "blood-pkg/**",
         "engine/blood",
         "engine/blood-host",
         "apps/blood-beam",

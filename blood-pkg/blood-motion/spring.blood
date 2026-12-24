@@ -1,0 +1,68 @@
+namespace blood_motion
+
+pub fn begin(s: Spring, at: f64, from: Axis, target: f64) -> Track {
+    let curve = motion.Spring { duration: s.duration, bounce: s.bounce }
+    Track {
+        segment: motion.segment(curve, from.position.to_f32(), from.velocity.to_f32(), target.to_f32()),
+        start: at, reduced: s.reduced,
+    }
+}
+
+pub fn sample(track: Track, at: f64) -> Axis {
+    if track.reduced && at >= track.start { return Axis { position: track.segment.target.to_f64() } }
+    let pose = motion.pose(track.segment, (at - track.start).max(0.0).to_f32())
+    Axis { position: pose.x.to_f64(), velocity: pose.v.to_f64() }
+}
+
+pub fn retarget(track: Track, s: Spring, at: f64, target: f64) -> Track {
+    begin(s, at, sample(track, at), target)
+}
+
+// Beam camera uses a critically damped step in double precision (omega 10, tilt 7).
+pub fn camera_step(axis: Axis, target: f64, delta_ms: f64, omega: f64) -> Axis {
+    let dt = (delta_ms / 1000.0).clamp(0.001, 0.08)
+    let diff = axis.position - target
+    let decay = std.f64.exp(-omega * dt)
+    let b = axis.velocity + omega * diff
+    Axis { position: target + (diff + b * dt) * decay, velocity: (axis.velocity - omega * b * dt) * decay }
+}
+
+// Cursor damping follows the velocity of the moving target, not a stationary endpoint.
+pub fn follow(axis: Axis, previous: f64, target: f64, delta: f64, settings: Smoothing) -> Axis {
+    let dt = delta.clamp(0.0, 0.1)
+    if dt <= 0.0 { return axis }
+    let amount = settings.amount.clamp(0.0, 1.0)
+    let frequency = ((420.0 - 300.0 * amount) / settings.mass.clamp(0.5, 2.0)).sqrt()
+    let ratio = 0.82 + amount * 0.42
+    let speed = (target - previous) / dt
+    let d = axis.position - previous
+    let v = axis.velocity - speed
+    let x = 0.0
+    let velocity = 0.0
+    if ratio < 0.9999 {
+        let w = frequency * (1.0 - ratio * ratio).sqrt()
+        let b = (v + ratio * frequency * d) / w
+        let decay = std.f64.exp(-ratio * frequency * dt)
+        let cosine = std.f64.cos(w * dt)
+        let sine = std.f64.sin(w * dt)
+        let mix = d * cosine + b * sine
+        x = decay * mix
+        velocity = decay * (-d * w * sine + b * w * cosine - frequency * ratio * mix)
+    } else if (ratio - 1.0).abs() <= 0.0001 {
+        let decay = std.f64.exp(-frequency * dt)
+        let b = v + frequency * d
+        x = decay * (d + b * dt)
+        velocity = decay * (v - frequency * b * dt)
+    } else {
+        let root = (ratio * ratio - 1.0).sqrt()
+        let r1 = -frequency * (ratio - root)
+        let r2 = -frequency * (ratio + root)
+        let a = (v - r2 * d) / (r1 - r2)
+        let first = a * std.f64.exp(r1 * dt)
+        let second = (d - a) * std.f64.exp(r2 * dt)
+        x = first + second
+        velocity = r1 * first + r2 * second
+    }
+    let position = (target + x).clamp(0.0, 1.0)
+    Axis { position, velocity: if position == target + x { speed + velocity } else { 0.0 } }
+}

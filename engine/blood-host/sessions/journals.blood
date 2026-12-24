@@ -1,0 +1,34 @@
+namespace beam_host
+
+// Native positions count output frames within a track. A pause advances only the session clock.
+fn save_journals(mut take: Take) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let timing = ""
+    let health = ""
+    for track in take.manifest.tracks {
+        let rate = match track.kind {
+            "cursor" => 1000u64,
+            "screen" => take.area.fps.to_u64(),
+            "camera" => 30u64,
+            _ => 48000u64,
+        }
+        let offset = 0u64
+        for segment in track.segments {
+            let .Some(end) = segment.end_ns else { continue }
+            let frames = ((end - segment.start_ns) * rate + 500000000) / 1000000000
+            let first = blood_time.Anchor { track_id: track.track_id.clone(), session_ns: segment.start_ns,
+                native_rate: rate, native_position: offset }
+            offset += frames
+            let last = blood_time.Anchor { track_id: track.track_id.clone(), session_ns: end,
+                native_rate: rate, native_position: offset }
+            timing.push(std.json.encode(first))
+            timing.push("\n")
+            timing.push(std.json.encode(last))
+            timing.push("\n")
+        }
+        health.push(std.json.encode(Health { track_id: track.track_id.clone(),
+            session_ns: take.manifest.duration_ns, metrics: track.metrics }))
+        health.push("\n")
+    }
+    take.durable = blood_storage.save(std.path.join(take.folder, "timing.jsonl"), timing)? && take.durable
+    take.durable = blood_storage.save(std.path.join(take.folder, "health.jsonl"), health)? && take.durable
+}

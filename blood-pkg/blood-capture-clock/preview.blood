@@ -1,0 +1,25 @@
+namespace blood_capture_clock
+
+pub fn requested(c: Control) -> bool { c.wanted.swap(false, .AcqRel) }
+
+pub fn offer(c: Control, width: u32, height: u32, pixel: str, bytes: [u8]) {
+    if bytes.len == 0 || bytes.len > 2097152 { return }
+    let _ = std.sync.Mutex.try_with<Option<Preview>, ()>(c.preview, |mut slot: Option<Preview>| {
+        let data = Vec.with_capacity_u8(bytes.len)
+        data.push_bytes(bytes)
+        slot = .Some(Preview { width, height, pixel: pixel.clone(), data: move data })
+    })
+}
+
+pub fn preview(c: Control) -> Option<Preview> {
+    let last = std.sync.Mutex.with<Option<Preview>, Option<Preview>>(c.preview, |mut slot: Option<Preview>| {
+        std.mem.replace<Option<Preview>>(mut slot, .None)
+    })
+    c.wanted.store(true, .Release)
+    move last
+}
+
+pub fn close(move c: Control) {
+    let _ = std.sync.Mutex.into_inner(move c.preview)
+    let _ = std.sync.Mutex.into_inner(move c.positions)
+}

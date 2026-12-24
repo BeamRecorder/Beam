@@ -3,6 +3,52 @@ namespace beam_engine
 fn apply(mut s: Scene, request: Request) -> Option<str> {
     match request.command {
         "scene-get" => (),
+        "properties-toggle" => s.properties = !s.properties,
+        "timeline-snap-toggle" => s.snapping = !s.snapping,
+        "timeline-scale" => {
+            let .Some(n) = request.value else { return .Some("missing_value") }
+            if !n.is_finite() || n < 1.0 || n > 8.0 { return .Some("invalid_value") }
+            s.magnification = n
+        }
+        "static-annotate" => {
+            let .Some(m) = request.mark else { return .Some("missing_mark") }
+            if s.motion || !blood_annotations.valid(m) || s.marks.len() >= 512 { return .Some("invalid_mark") }
+            s.marks.push(m)
+            s.undone = []
+            s.styled = true
+            if m.tool == 1 { s.tool = 0 }
+        }
+        "static-undo" | "static-redo" => {
+            if s.motion { return .Some("invalid-transition") }
+            if request.command == "static-undo" {
+                if s.marks.len() > 0 { s.undone.push(s.marks[s.marks.len()-1]); let _ = s.marks.try_remove(s.marks.len()-1) }
+            } else if s.undone.len() > 0 {
+                s.marks.push(s.undone[s.undone.len()-1])
+                let _ = s.undone.try_remove(s.undone.len()-1)
+            }
+        }
+        "static-tool" => {
+            let .Some(n) = request.value else { return .Some("missing_value") }
+            if s.motion || !n.is_finite() || (n != 0.0 && n != 1.0 && n != 2.0 && n != 4.0 && n != 5.0 && n != 8.0) { return .Some("invalid_tool") }
+            s.tool = n.to_u8()
+        }
+        "background-tab" | "wallpaper-page" => {
+            let .Some(n) = request.value else { return .Some("missing_value") }
+            if !n.is_finite() || n < 0.0 || n.floor() != n { return .Some("invalid_value") }
+            if request.command == "background-tab" && n <= 2.0 { s.background_tab = n.to_u8() }
+            else if request.command == "wallpaper-page" && n <= 3.0 { s.wallpaper_page = n.to_u8() }
+            else { return .Some("invalid_value") }
+        }
+        "cursor-enable" | "cursor-size-set" | "inspector-select" => {
+            let .Some(n) = request.value else { return .Some("missing_value") }
+            if !n.is_finite() || n.floor() != n { return .Some("invalid_value") }
+            match request.command {
+                "cursor-enable" if n == 0.0 || n == 1.0 => s.cursor.enabled = n == 1.0,
+                "cursor-size-set" if n >= 16.0 && n <= 384.0 => s.cursor.size = n.to_u32(),
+                "inspector-select" if n >= 0.0 && n <= 5.0 => { s.inspector = n.to_u8(); s.properties = true },
+                _ => return .Some("invalid_value"),
+            }
+        }
         "frame-enable" => s.styled = true,
         "frame-disable" => s.styled = false,
         "editor-open" => s.editor = true,
@@ -15,7 +61,7 @@ fn apply(mut s: Scene, request: Request) -> Option<str> {
         "motion-open" => { s.editor = true; s.motion = true }
         "background-set" | "padding-set" | "radius-set" => {
             let .Some(n) = request.value else { return .Some("missing_value") }
-            let limit = match request.command { "background-set" => 3.0, "padding-set" => 80.0, _ => 40.0 }
+            let limit = match request.command { "background-set" => 68.0, "padding-set" => 80.0, _ => 40.0 }
             if !n.is_finite() || n < 0.0 || n > limit || n.floor() != n { return .Some("invalid_value") }
             match request.command {
                 "background-set" => s.palette = n.to_u8(),
@@ -94,6 +140,20 @@ pub fn invalid_line() -> str {
 fn execute(mut s: Scene, request: Request, json: [u8]) -> str fails { std.json.Bad } {
     let id = request.id
     match request.command {
+        "panel-place" => {
+            let input = std.json.decode_bytes<blood_geometry.Placement>(json)?
+            if !blood_geometry.valid_placement(input) { return failure(id,"invalid-configuration","Invalid panel geometry") }
+            success(id,blood_geometry.place(input))
+        }
+        "background-list" => success(id, blood_color.catalog()),
+        "editor-settings-schema" => success(id, blood_editor_settings.schema()),
+        "editor-settings-get" => success(id, settings(s)),
+        "editor-settings-apply" => {
+            let raw = std.json.Cursor.new(json).field("settings")?.raw()?
+            let values = std.json.decode_bytes<blood_editor_settings.Settings>(raw)?
+            if !configure(mut s, values) { return failure(id, "invalid-configuration", "Invalid editor settings") }
+            success(id, settings(s))
+        }
         "ffmpeg-arguments" => {
             let config = std.json.decode_bytes<blood_ffmpeg.Config>(json)?
             let .Some(args) = blood_ffmpeg.recording_arguments(config) else {
@@ -122,9 +182,33 @@ fn execute(mut s: Scene, request: Request, json: [u8]) -> str fails { std.json.B
             }
             success(id, blood_webcam.compute_layout(layout))
         }
-        "build-transcript" => {
-            let source = std.json.decode_bytes<Captions>(json)?
-            if source.duration_ms < 0.0 { return failure(id, "invalid-configuration", "Negative duration") }
+        "map-timestamps" => timestamps(id, json),
+        "frame-cadence" => {
+            let input = std.json.decode_bytes<blood_recording.Timing>(json)?
+            let clock = blood_recording.cadence(input.fps)
+            let accepted: Vec<u64> = []
+            for t in input.ticks {
+                if blood_recording.accepts(mut clock, t) { accepted.push(t) }
+            }
+            success(id, accepted)
+        }
+        "normalize-transcript" => {
+            let raw = try { std.json.Cursor.new(json).field("transcript")?.raw()? }
+                catch { std.json.Bad { .. } => return failure(id, "invalid-configuration", "Missing transcript") }
+            let .Some(text) = blood_transcript.normalize(raw) else {
+                return failure(id, "invalid-configuration", "Invalid transcript export")
+            }
+            success(id, text)
+        }
+        "build-transcript" | "has-transcript" => {
+            let source = try { std.json.decode_bytes<Captions>(json)? }
+                catch { std.json.Bad { .. } => return failure(id, "invalid-configuration", "Expected durationMs and clips") }
+            if !source.duration_ms.is_finite() || source.duration_ms < 0.0 {
+                return failure(id, "invalid-configuration", "Invalid duration")
+            }
+            if request.command == "has-transcript" {
+                return success(id, blood_transcript.has_transcript(source.clips, source.duration_ms))
+            }
             success(id, blood_transcript.build(source.clips, source.duration_ms))
         }
         _ => {

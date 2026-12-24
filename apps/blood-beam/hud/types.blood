@@ -1,0 +1,131 @@
+namespace beam_desktop
+
+@derive(std.Json, Copy)
+struct Fraction { x: f64 = 0.125, y: f64 = 0.125, width: f64 = 0.75, height: f64 = 0.75 }
+
+@derive(std.Json)
+struct HudAction {
+    command: str, sx: f32 = 0.0, sy: f32 = 0.0, generation: u64 = 0, crop: Option<Fraction> = .None, dx: f32 = 0.0, dy: f32 = 0.0,
+}
+
+struct AreaPanels {
+    screen: ui.Rect, capture: ui.Rect, bar: Option<ui.Rect> = .None,
+    reader: Option<ui.Rect> = .None, camera: Option<ui.Rect> = .None,
+}
+
+struct CaptureKey {
+    key: ui.KeyIn, mods: ui.Mods, command: str,
+}
+
+struct Hud {
+    quick: bool = false, saved_mode: str = "", saved_collapsed: bool = false,
+    local_keys: Vec<CaptureKey> = [], snip_keys: str = "",
+    fonts: HudFonts = HudFonts {},
+    microphone_level: f64 = 0.0, system_level: f64 = 0.0,
+    camera_id: str = "", mic_id: str = "", camera_label: str = "Camera On", mic_label: str = "Microphone",
+    hover: Option<bool> = .None, preparing: bool = false,
+    panels: Option<AreaPanels> = .None,
+    prompt: blood_teleprompter.Reader = blood_teleprompter.Reader {}, prompt_enabled: bool = false,
+    instant_root: str = "",
+    assets: Vec<ui.ImageId> = [], instant: bool = false, confirming: bool = false, collapsed: bool = false,
+    options: beam_host.CaptureOptions = beam_host.CaptureOptions {}, preferences: str = "",
+    icons: Vec<ui.ImageId>, accent: Vec<ui.ImageId>,
+    video: bool = true, target: str = "display", mic: bool = false, camera: bool = false,
+    system: bool = false, cursor: bool = true, delay: u32 = 0, remaining: u32 = 0,
+    area_map: bool = false, crop: Fraction = Fraction {}, active: bool = false, paused: bool = false, muted: bool = false,
+    hint_x: f32 = 0.0, hint: u64 = 0, action: str = "", notice: str = "", root: str, sources: Vec<HudSource> = [], index: u64 = 0,
+    since: u64 = 0, elapsed: u64 = 0, seconds: u64 = 0,
+    generation: u64 = 0, pulse: u64 = 0, phase: u32 = 10, can_camera: bool, can_mic: bool, can_system: bool,
+}
+
+@derive(std.Json)
+struct HudSource { id: str, label: str, kind: str, capabilities: SourceFormats = SourceFormats {} }
+
+@derive(std.Json)
+struct HudCatalog { sources: Vec<HudSource> }
+
+@derive(std.Json)
+struct HudFailure { code: str }
+
+@derive(std.Json)
+struct HudReply { ok: bool, error: Option<HudFailure> = .None }
+
+@derive(std.Json)
+struct HudPhoto { copy: bool = false, id: str = "photo", command: str = "screen-snapshot", source: str, cursor: bool,
+    @std.Json(rename: "region") crop: Option<Fraction> }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct HudScreen { mode: str, kind: str, source_id: str }
+
+@derive(std.Json)
+struct HudMode { mode: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct HudRecording { output_root: str, target_fps: u32, video_bitrate_bps: u64, keyframe_interval_seconds: u32 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct HudConfig {
+    microphone_id: Option<str> = .None, camera_id: Option<str> = .None,
+    teleprompter: Option<blood_teleprompter.Document> = .None,
+    instant: bool = false,
+    hide_taskbar: bool, hide_desktop_icons: bool,
+    project_id: str, screen: HudScreen, recording: HudRecording, cursor: HudMode,
+    system_audio: Option<HudMode>, camera: bool, microphone: bool, failure_policy: str = "fail-fast",
+    @std.Json(rename: "region") crop: Option<Fraction>,
+}
+
+@derive(std.Json)
+struct HudPrepare { id: str = "arm", command: str = "prepare", config: HudConfig }
+
+@derive(Copy)
+struct Bubble {
+    frame: ui.ImageId, next: u64 = 0, closed: bool = false, dx: f32 = 0.0, dy: f32 = 0.0,
+}
+
+struct AreaPicker {
+    width: f32, height: f32, pixels_w: f64, pixels_h: f64, hud: Hud,
+    origin: Fraction, dragging: bool = false, presets: bool = false,
+}
+
+@derive(std.Json, Copy)
+struct SourceRect { x: i32 = 0, y: i32 = 0, width: u32, height: u32 }
+
+@derive(std.Json)
+struct HudBounds { id: str = "bounds", command: str = "source-bounds", source: str }
+
+@derive(std.Json, Copy)
+struct SavedCapture { durable: bool = true }
+
+@derive(std.Json)
+struct CaptureInput { id: str, label: str }
+
+struct InputMenu {
+    options: Vec<CaptureInput> = [], check: ui.ImageId = ui.ImageId.none(),
+    selected: u64 = 0, current: u64 = 0, first: u64 = 0, done: bool = false, apply: bool = false,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct MicPreview {
+    id: str = "meter", command: str = "start-microphone-preview", microphone_id: str,
+}
+
+@derive(std.Json, Copy)
+struct MeterReading { level: f64 }
+
+@derive(Copy)
+struct AudioMeter {
+    system: bool = false, enabled: bool = false, next: u64 = 0,
+    level: f64 = 0.0, target: f64 = 0.0, from: f64 = 0.0, started: u64 = 0,
+}
+
+@derive(Copy)
+struct HudFonts {
+    regular: u8 = ui.FACE_REGULAR, semibold: u8 = ui.FACE_SEMIBOLD, bold: u8 = ui.FACE_BOLD,
+}
+
+@derive(Copy, std.Json)
+struct SnipCopy { copied: bool }

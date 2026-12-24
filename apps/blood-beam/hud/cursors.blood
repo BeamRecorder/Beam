@@ -1,0 +1,58 @@
+namespace beam_desktop
+
+fn preferred_cursor(root: str) -> str needs { std.sys.Fs } {
+    blood_cursor_packs.preferred(root)
+}
+
+fn pointer_previews(mut w: ui.Window, root: str, only: str) -> Vec<PointerPreview> needs { ui.WindowHost, std.sys.Fs, std.sys.Env } {
+    let icons: Vec<PointerPreview> = []
+    let assets = blood_cursor_packs.catalog(root, std.sys.Env.var("BEAM_RESOURCE_ROOT").unwrap_or("."))
+    for a in assets {
+        if only != "" && only != a.id { continue }
+        let .Some(sprite) = blood_cursor_packs.sprite(a) else { continue }
+        let id = w.upload_image(sprite.pixels.view_of(), sprite.width, sprite.height)
+        if id.is_none() { continue }
+        icons.push(PointerPreview { image: id, id: a.id.clone(), name: a.name.clone(), x: a.x, y: a.y, aspect: a.aspect })
+    }
+    move icons
+}
+
+fn pointer_grid(mut v: ui.View<PreferenceAction>, s: PreferencesPanel) {
+    blood_ui.label(mut v, "cursors", "Cursor packs", blood_ui.INK, 14.0)
+    if s.pointers.len() == 0 { blood_ui.label(mut v, "missing", "No cursor packs found", 0xe4e4e9, 14.0); return }
+    for row in 0u64..3 {
+        v.row("line-${row}", ui.Box { gap: 8.0, h: .Fixed(88.0) }) { mut v =>
+            for col in 0u64..3 {
+                let i = s.page*9+row*3+col
+                if i >= s.pointers.len() { break }
+                let p = s.pointers[i]
+                let selected = p.id == s.preference
+                let style = v.style(ui.Style { radius: 11.0, bg: .Some(ui.Color.from_rgb(if selected { 0x393a40 } else { 0x29292f }, 0.96)),
+                    hover_bg: .Some(ui.Color.from_rgb(0x393a40, 0.97)), border_w: 1.0,
+                    border: .Some(ui.Color.from_rgb(if selected { blood_ui.ACCENT } else { 0x404248 }, 1.0)) })
+                v.col(p.id, ui.Box { style, w: .Fixed(152.0), h: .Fixed(88.0), gap: 6.0, align: .Center, justify: .Center }) { mut v =>
+                    v.on_click(.Cursor(i))
+                    let width = (40.0*p.aspect).min(40.0)
+                    v.image("icon", ui.Size { w: width, h: width/p.aspect }, p.image)
+                    blood_ui.label(mut v, "label", short_name(p.name, 22), blood_ui.INK, 12.0)
+                }
+            }
+        }
+    }
+    if s.pointers.len() > 9 {
+        v.row("pages", ui.Box { gap: 18.0, h: .Fixed(34.0), align: .Center }) { mut v =>
+            if s.page > 0 {
+                v.row("prev", ui.Box {}) { mut v =>
+                    v.on_click(.Page(s.page-1))
+                    blood_ui.label(mut v, "caption", "Previous", 0xe4e4e9, 14.0)
+                }
+            }
+            if (s.page+1)*9 < s.pointers.len() {
+                v.row("next", ui.Box {}) { mut v =>
+                    v.on_click(.Page(s.page+1))
+                    blood_ui.label(mut v, "caption", "Next", 0xe4e4e9, 14.0)
+                }
+            }
+        }
+    }
+}

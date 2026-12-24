@@ -1,0 +1,35 @@
+namespace headless
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct JobState { job_id: str, state: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct JobRequest { job_id: str }
+
+@derive(std.Json, Copy)
+priv struct Level { level: f64 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct PreviewRequest { microphone_id: Option<str> = .None }
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+priv struct AudioRequest { duration_ms: u32 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct AudioResult { file: str, sample_rate: u32 = 48000, channels: u32 = 2, frames: u64, durable: bool }
+
+struct Action { id: str, name: str, at: u64 = 0, eof: bool = false }
+
+@derive(std.Json)
+struct ResultEnvelope { ok: bool, error: Option<Failure> = .None }
+
+@derive(std.Json)
+struct Failure { code: str, message: str }
+
+@derive(std.Json, Copy)
+struct SegmentWrite { durable: bool }

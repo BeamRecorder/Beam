@@ -1,0 +1,43 @@
+namespace blood_wasapi
+
+pub shareable extern service Native {
+    @target(os: "windows")
+    priv fn list(mut out: [u8]) -> i32 = "blood_wa_list";
+    @target(os: "windows")
+    priv fn open(source: u32, device: std.ffi.CStr) -> u64 = "blood_wa_open";
+    @target(os: "windows")
+    priv fn read(handle: u64, mut data: [u8]) -> i32 = "blood_wa_read";
+    @target(os: "windows")
+    priv fn level(handle: u64) -> f64 = "blood_wa_level";
+    @target(os: "windows")
+    priv fn close(handle: u64) = "blood_wa_close";
+}
+
+pub fn list(mut out: [u8]) -> i32 needs { Native } {
+    if std.os.target() is .Windows { return Native.list(mut out) }
+    -1
+}
+
+pub fn open(source: u32, device: str) -> u64 needs { Native } {
+    if std.os.target() is .Windows {
+        provide { std.mem.Arena } {
+            let uid = try { std.ffi.CStr.from_str(device)? } catch { std.Malformed { .. } => return 0 }
+            return Native.open(source, uid)
+        }
+    }
+    0
+}
+
+pub fn read(handle: u64, mut data: [u8]) -> i32 needs { Native } {
+    if std.os.target() is .Windows { return Native.read(handle, mut data) }
+    -1
+}
+
+pub fn level(handle: u64) -> f64 needs { Native } {
+    if std.os.target() is .Windows { return Native.level(handle) }
+    -1.0
+}
+
+pub fn close(handle: u64) needs { Native } {
+    if std.os.target() is .Windows { Native.close(handle) }
+}

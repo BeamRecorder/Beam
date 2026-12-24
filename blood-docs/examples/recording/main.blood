@@ -1,0 +1,20 @@
+namespace example
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let path: Vec<blood_recording.State> = [.Preparing, .Armed, .Recording, .Paused, .Recording, .Stopping, .Finalizing, .Completed]
+    let state: blood_recording.State = .Idle
+    for next in path {
+        let .Some(s) = blood_recording.transition(state, next) else { fail std.sys.io(.Invalid, "transition") }
+        state = s
+    }
+    for width in [1920u32, 3840u32, 7680u32] {
+        let .Some(n) = blood_recording.frame_queue_capacity(width, width * 9 / 16) else {
+            fail std.sys.io(.Invalid, "dimensions")
+        }
+        std.sys.Stdio.write_out("width=${width} frames=${n}\n")?
+    }
+    let pressure = blood_recording.Pressure {}
+    let _ = blood_recording.admit(mut pressure, false, 0, 1000)
+    let stalled = blood_recording.admit(mut pressure, false, 0, 31000) is .Stalled
+    std.sys.Stdio.write_out("completed=${state == .Completed} stalled=${stalled}\n")?
+}

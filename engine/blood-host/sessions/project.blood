@@ -1,0 +1,92 @@
+namespace beam_host
+
+fn uuid() -> str needs { std.sys.Random, std.sys.Clock } fails { std.sys.IoError } {
+    try { std.Uuid.v7()?.text() } catch { std.os.Errno { .. } => fail std.sys.io(.Invalid, "") }
+}
+
+fn project_folder(root: str, project: std.Uuid, utc: str) -> (str, bool, bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let names: Vec<str> = []
+    let id = project.text()
+    let entries = std.sys.Fs.list(root)?
+    for entry in entries {
+        let directory = std.path.join(root, entry.name)
+        let info = try { std.sys.Fs.stat(directory)? } catch { std.sys.IoError { .. } => continue }
+        if info.kind != .Dir { continue }
+        let existing = try {
+            let bytes = blood_storage.read(std.path.join(directory, "project.json"), 16777216)?
+            std.json.decode_bytes<Project>(bytes.view_of())?
+        } catch { std.sys.IoError { .. } | std.json.Bad { .. } => continue }
+        if existing.project_id == id { return (move directory, false, true) }
+        names.push(existing.name.clone())
+    }
+    let adjectives = ["Bright", "Calm", "Clever", "Golden", "Quiet", "Rapid", "Soft", "Vivid"]
+    let nouns = ["Aurora", "Canvas", "Comet", "Horizon", "Orbit", "Pixel", "Signal", "Studio"]
+    let adj = adjectives[(project.hi >> 56) % 8]
+    let noun = nouns[(project.hi >> 48) % 8]
+    for n in 1u64..65536 {
+        let name = if n == 1 { "${adj} ${noun}" } else { "${adj} ${noun} ${n}" }
+        let taken = for other in names { if other == name { break true } } else { false }
+        if taken { continue }
+        let base = std.text.lower("${adj}-${noun}")
+        let slug = if n == 1 { "project-${base}" } else { "project-${base}-${n}" }
+        let directory = std.path.join(root, slug)
+        try { std.sys.Fs.create_dir_mode(directory, 448u32)? } catch {
+            std.sys.IoError { kind: .Exists, .. } => continue,
+            e => fail e,
+        }
+        let data = Project { project_id: id.clone(), name: move name, created_at_utc: utc.clone(), updated_at_utc: utc.clone() }
+        let raw = std.json.encode(data)
+        let object = try { std.json.Value.parse(raw)? } catch { std.json.Bad { .. } => fail std.sys.io(.Invalid, directory) }
+        let std.json.Value.Object { keys, values } = object else { fail std.sys.io(.Invalid, directory) }
+        let builder = std.json.object()
+        for i in 0u64..keys.len() { builder.push(keys[i], values[i]) }
+        let editor = try { std.json.Value.parse(std.json.encode(EditorDefaults {}))? } catch { std.json.Bad { .. } => fail std.sys.io(.Invalid, directory) }
+        builder.push("editor", editor)
+        let durable = blood_storage.save(std.path.join(directory, "project.json"), builder.finish().encode())?
+        return (move directory, true, durable)
+    }
+    fail std.sys.io(.Exists, root)
+}
+
+// Preserve editor state, unknown fields and earlier sessions when appending.
+priv fn append_session(take: Take) -> bool needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let path = std.path.join(take.project, "project.json")
+    let bytes = blood_storage.read(path, 16777216)?
+    let data = try { std.json.decode_bytes<Project>(bytes.view_of())? } catch {
+        std.json.Bad { .. } => fail std.sys.io(.Invalid, path)
+    }
+    if data.project_id != take.manifest.project_id { fail std.sys.io(.Invalid, path) }
+    let sid = take.manifest.session_id
+    for old in data.sessions { if old.session_id == sid { return true } }
+    let addition = ProjectSession { session_id: sid.clone(), relative_path: "session-${sid}" }
+    let original = try { std.json.Value.parse_bytes(bytes.view_of())? } catch {
+        std.json.Bad { .. } => fail std.sys.io(.Invalid, path)
+    }
+    let std.json.Value.Object { keys, values } = original else { fail std.sys.io(.Invalid, path) }
+    let builder = std.json.object()
+    for i in 0u64..keys.len() {
+        if keys[i] != "sessions" && keys[i] != "updatedAtUtc" { builder.push(keys[i], values[i]) }
+    }
+    let list = "["
+    for i in 0u64..keys.len() {
+        if keys[i] == "sessions" {
+            let previous = values[i].encode()
+            let prefix = try { std.text.strip_suffix(previous, "]")? } catch { std.NotFound {} => fail std.sys.io(.Invalid, path) }
+            list = prefix.clone()
+        }
+    }
+    if data.sessions.len() > 0 { list.push(",") }
+    list.push(std.json.encode(addition))
+    list.push("]")
+    let sessions = try { std.json.Value.parse(list)? } catch {
+        std.json.Bad { .. } => fail std.sys.io(.Invalid, path)
+    }
+    builder.push("sessions", sessions)
+    builder.push("updatedAtUtc", .Str(std.time.format_rfc3339(std.sys.Clock.wall())))
+    blood_storage.save(path, builder.finish().encode())?
+}
+
+fn index_session(take: Take) -> bool needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let path = std.path.join(take.project, ".beam-index.lock")
+    std.sys.Fs.with_lock(path, .Exclusive, || { append_session(take)? })?
+}

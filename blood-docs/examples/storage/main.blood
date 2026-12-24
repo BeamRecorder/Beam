@@ -1,0 +1,16 @@
+namespace example
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let dir = blood_storage.begin("project")?
+    defer { let _ = blood_storage.discard(dir) }
+    let file = std.path.join(dir, "cut.json")
+    let pending = blood_storage.draft(file)?
+    let saved = blood_storage.save(file, "1")?
+    let staged = blood_storage.save(pending, "2")?
+    let before = blood_storage.read(file, 64)?
+    let recovered = blood_storage.promote(file)?
+    let after = blood_storage.read(file, 64)?
+    let first = try { std.json.decode_bytes<u64>(before.view_of())? } catch { _ => 0u64 }
+    let last = try { std.json.decode_bytes<u64>(after.view_of())? } catch { _ => 0u64 }
+    std.sys.Stdio.write_out("revision=${first}->${last} synced=${saved && staged && recovered}\n")?
+}

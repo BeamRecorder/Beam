@@ -1,0 +1,43 @@
+namespace blood_transcript
+
+// ECMAScript trim covers non-breaking spaces and BOM, but excludes U+0085.
+priv fn blank(text: str) -> bool {
+    for c: u32 in text.chars() {
+        if (c >= 9 && c <= 13) || c == 32 || c == 160 || c == 0x1680 ||
+            (c >= 0x2000 && c <= 0x200a) || c == 0x2028 || c == 0x2029 ||
+            c == 0x202f || c == 0x205f || c == 0x3000 || c == 0xfeff { continue }
+        return false
+    }
+    true
+}
+
+priv fn bounds(clip: Clip, duration_ms: f64) -> Option<(f64, f64)> {
+    if clip.kind != "caption" || !clip.enabled || !duration_ms.is_finite() ||
+        !clip.timeline_start_ms.is_finite() || !clip.timeline_duration_ms.is_finite() { return .None }
+    let end = clip.timeline_start_ms + clip.timeline_duration_ms
+    let a = clip.timeline_start_ms.max(0.0)
+    let b = end.min(duration_ms)
+    if !end.is_finite() || b <= a { return .None }
+    .Some((a, b))
+}
+
+priv fn visible(s: Sentence, start: f64, end: f64) -> bool {
+    s.start_ms.is_finite() && s.end_ms.is_finite() &&
+        s.end_ms.min(end) > s.start_ms.max(start) && !blank(s.text)
+}
+
+pub fn has_transcript(clips: Vec<Clip>, duration_ms: f64) -> bool {
+    for clip in clips {
+        let .Some(range) = bounds(clip, duration_ms) else { continue }
+        let .Some(caption) = clip.caption else { continue }
+        if caption.kind != "text" { continue }
+        if caption.style.custom_text is .Some(text) {
+            if !blank(text) { return true }
+            continue
+        }
+        for sentence in caption.sentences {
+            if visible(sentence, range.0, range.1) { return true }
+        }
+    }
+    false
+}

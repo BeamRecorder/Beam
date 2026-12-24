@@ -4,12 +4,19 @@
 
 Le code applicatif et les bibliothèques développées pour Beam seront entièrement en Blood. Le produit final ne chargera ni Electron, ni Chromium, ni WebView, ni code applicatif Rust, Vue, JavaScript ou TypeScript. Les API d’OS, FFmpeg, pilotes, shaders et dépendances natives du SDK Blood doivent être identifiés et conditionnés par plateforme. La promesse « 100 % Blood » concerne le code propriétaire de l’application. Les dépendances tierces ont leurs propres langages et licences.
 
+## Frontière native actuelle
+
+Le CLI fournit les services caméra, écran, lecture vidéo, horloge et processus. Les appels JSON ne peuvent pas fournir un chemin arbitraire au pilote. La lecture des périphériques, la lecture des médias et l’encodage ont des contrats distincts. [État des backends](CAPTURE.md).
+
+La cible intégralement Blood reste ouverte. Les sessions V4L2 appellent directement les primitives Linux depuis Blood. Des adaptateurs C et Objective-C dans `blood-pkg/os/` portent encore les interactions avec les autres SDK. Les sources de chaque système sont sélectionnées au lien par les manifestes. Le moteur de documents n’importe ni SDK graphique ni pilote.
+
 ## Migration du workspace
 
 | Départ | Destination | Rôle |
 |---|---|---|
 | `blood/workspace.blood`, `blood/package.lock` | `workspace.blood`, `package.lock` | Résolution commune, versions reproductibles |
 | `blood/blood-*` | `blood-pkg/blood-*` | Paquets génériques et publiables |
+| `blood-pkg/os/blood-*` | Adaptateurs par API ou famille | Services natifs, durée de vie et traduction des erreurs |
 | `blood/beam-engine` | `engine/blood/` | Domaine et point d’entrée JSON de Beam |
 | `blood/apps/headless` | `apps/blood-cli/` | JSONL et commandes shell |
 | `blood/apps/playground` | `apps/blood-playground/` | Catalogue isolé et scénarios visuels |

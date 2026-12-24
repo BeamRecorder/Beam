@@ -4,15 +4,16 @@ pub fn catalog() -> Catalog {
     Catalog {
         commands: [
             "commands-list", "status", "document-open", "scene-get", "session-close",
+            "background-list", "background-tab", "wallpaper-page", "editor-settings-schema", "editor-settings-get", "editor-settings-apply", "cursor-enable", "cursor-size-set", "inspector-select", "properties-toggle", "static-tool", "static-annotate", "static-undo", "static-redo", "timeline-snap-toggle", "timeline-scale",
             "frame-enable", "frame-disable", "track-select", "static-open", "motion-open", "background-set", "padding-set", "radius-set",
             "editor-open", "capture-open", "capture-photo", "capture-video", "capture-web",
             "target-display", "target-window", "target-area", "scroll-toggle", "timer-next",
             "play", "playback-pause", "seek", "advance", "zoom-set",
-            "ffmpeg-arguments", "frame-queue-capacity", "window-pixel-dimensions",
-            "webcam-layout", "build-transcript",
+            "ffmpeg-arguments", "frame-queue-capacity", "window-pixel-dimensions", "panel-place",
+            "webcam-layout", "build-transcript", "has-transcript", "normalize-transcript", "frame-cadence", "map-timestamps",
         ],
-        methods: ["snapshot", "transaction", "undo", "redo"],
-        edits: ["clip.split", "clip.trim", "clip.rate", "clip.move", "clip.enable", "clip.delete", "clip.overlay", "clip.unlink", "render.patch"],
+        methods: ["snapshot", "history-snapshot", "transaction", "undo", "redo"],
+        edits: ["clip.split", "clip.trim", "clip.rate", "clip.move", "timeline.closeGap", "clip.enable", "clip.volume", "clip.detach", "clip.lock", "track.lock", "track.enable", "track.zIndex", "clip.delete", "clip.duplicate", "clip.rippleDelete", "clip.overlay", "clip.unlink", "render.patch"],
     }
 }
 

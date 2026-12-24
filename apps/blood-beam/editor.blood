@@ -1,6 +1,21 @@
 namespace beam_desktop
 
-fn stage(frame: beam_engine.Reply, image: ui.ImageId, overlay: ui.ImageId, demo: bool, mut v: ui.View<Tool>) {
+fn pointer_position(state: State) -> Option<(f32, f32, f32)> {
+    if !state.snapshot.scene.cursor.enabled { return .None }
+    let .Some(playback) = state.host.pointer else { return .None }
+    let .Some(media) = state.host.media else { return .None }
+    let time = state.snapshot.scene.position_ms.min(state.snapshot.scene.duration_ms-0.001)
+    let slot = blood_timeline.lookup(state.base_index, state.host.session.head.document.clips, time)?
+    let clip = state.host.session.head.document.clips[slot]
+    if clip.asset_id == "overlay" { return .None }
+    let source = blood_timeline.source_time(clip, time)?
+    let pos = blood_cursor_packs.at(playback, source)?
+    let aspect = media.width.to_f32()/media.height.to_f32()
+    let width = (360.0*aspect).min(640.0)
+    .Some(((pos.cx.to_f32()-0.5)*width, (pos.cy.to_f32()-0.5)*width/aspect, width*state.snapshot.scene.cursor.size.to_f32()/900.0))
+}
+
+fn stage(position: Option<(f32, f32, f32)>, frame: beam_engine.Reply, fill: ui.ImageId, image: ui.ImageId, overlay: ui.ImageId, pointers: Vec<PointerPreview>, demo: bool, mut v: ui.View<Tool>) {
     let s = frame.scene
     let preview = v.style(ui.Style {
         gradient: .Some(wallpaper(s.palette)), radius: 9.0, clip_children: true,
@@ -12,16 +27,30 @@ fn stage(frame: beam_engine.Reply, image: ui.ImageId, overlay: ui.ImageId, demo:
     })
     let pad = s.padding.to_f32() * 2.0
     v.stack("stage", ui.Box { style: preview, w: .Fixed(640.0), h: .Fixed(360.0) }) { mut v =>
+        if s.palette >= 4 { v.image("wallpaper", ui.Size { w: 640.0, h: 360.0 }, fill) }
         v.col("content", ui.Box { w: .Fixed(640.0), h: .Fixed(360.0), align: .Center, justify: .Center }) { mut v =>
             let width = 640.0 - pad
-            v.col("card", ui.Box {
+            v.stack("card", ui.Box {
                 style: card, w: .Fixed(width), h: .Fixed(width * 0.5625), align: .Center, justify: .Center,
             }) { mut v =>
                 let scale = frame.scale.to_f32()
+                v.col("media", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                 if demo {
                     blood_ui.label(mut v, "wordmark", "Beam", 0xffffff, 48.0 * scale)
                 } else if !image.is_none() {
                     v.image("proxy", ui.Size { w: width * scale, h: width * 0.5625 * scale }, image)
+                }
+                }
+                if position is .Some(point) && pointers.len() > 0 {
+                    let p = pointers[0]
+                    let k = scale*width/640.0
+                    let w = point.2*k*p.aspect.min(1.0)
+                    let h = w/p.aspect
+                    let x = width*0.5+point.0*k-p.x*w
+                    let y = width*0.28125+point.1*k-p.y*h
+                    v.col("recorded", area_offset(x, y)) { mut v =>
+                        v.image("pointer", ui.Size { w, h }, p.image)
+                    }
                 }
             }
         }
@@ -35,7 +64,16 @@ fn stage(frame: beam_engine.Reply, image: ui.ImageId, overlay: ui.ImageId, demo:
                 }
             }
         }
-        if demo {
+        if !s.motion { annotation_layer(mut v, s) }
+        if demo && s.cursor.enabled && pointers.len() > 0 {
+            let p = pointers[0]
+            let side = 640.0*s.cursor.size.to_f32()/900.0
+            let w = (side*p.aspect).min(side)
+            let height = w/p.aspect
+            v.col("pointer", area_offset((frame.cursor_x.to_f32()*640.0-p.x*w).max(0.0), 227.0-p.y*height)) { mut v =>
+                v.image("cursor", ui.Size { w, h: height }, p.image)
+            }
+        } else if demo && s.cursor.enabled {
             v.canvas_static("cursor", ui.Size { w: 640.0, h: 360.0 }) { mut c =>
                 let x = frame.cursor_x.to_f32() * 640.0
                 let a = ui.canvas.Pt.new(x, 227.0)
@@ -51,41 +89,48 @@ fn editor(state: State, mut v: ui.View<Tool>) {
     let demo = state.frames.len() == 0
     let frame = state.snapshot
     let image = frame_at(state, "video-1")
+    let clips = state.host.session.head.document.clips
+    let above = blood_timeline.track_depth(clips, "video-2", 1) >= blood_timeline.track_depth(clips, "video-1", 0)
+    let secondary = if above || image.is_none() { frame_at(state, "video-2") } else { ui.ImageId.none() }
     let s = frame.scene
-    let paper = v.style(ui.Style { gradient: .Some(ui.Gradient { from: ui.Color.from_rgb(0xf9e7eb, 1.0), to: ui.Color.from_rgb(0xfff8f6, 1.0) }) })
-    v.col("studio", ui.Box { h: .Fill, style: paper, align: .Center, gap: 12.0 }.with_pad_all(12.0)) { mut v =>
+    v.col("studio", ui.Box { h: .Fill, style: v.style(studio_surface(0x151517,0.0)), align: .Center, gap: 12.0 }.with_pad_all(12.0)) { mut v =>
         let skin = state.skin
         v.row("header", ui.Box { h: .Fixed(40.0), align: .Center, gap: 8.0 }) { mut v =>
             v.row("identity", ui.Box { w: .Fixed(154.0), align: .Center, gap: 8.0 }) { mut v =>
                 v.image("film", ui.Size { w: 20.0, h: 20.0 }, skin.icons.ic_clapperboard)
-                blood_ui.label(mut v, "brand", "Beam", 0x321a27, 16.0)
-                blood_ui.label(mut v, "project", if demo { "/   Demo" } else { "/   Studio" }, 0x826873, 13.0)
+                blood_ui.label(mut v, "brand", "Beam", blood_ui.INK, 16.0)
+                blood_ui.label(mut v, "project", if demo { "/   Demo" } else { "/   Studio" }, blood_ui.MUTED, 13.0)
             }
             v.spacer("before", .Fill, .Fixed(1.0))
-            v.stack("mode", ui.Box { w: .Fixed(164.0), h: .Fixed(40.0) }) { mut v =>
-                v.image("glass", ui.Size { w: 164.0, h: 40.0 }, skin.group)
+            v.stack("mode", ui.Box { style: v.style(blood_ui.input()), w: .Fixed(164.0), h: .Fixed(40.0) }) { mut v =>
                 v.row("modes", ui.Box { w: .Fixed(164.0), h: .Fixed(40.0), align: .Center, justify: .Center }) { mut v =>
                     if s.motion {
                         mode_choice(mut v, "Static", .Static)
-                        capsule(mut v, "Motion", "Motion", skin.mode, ui.ImageId.none(), 84.0, .Motion)
+                        capsule(mut v, "Motion", "Motion", false, ui.ImageId.none(), 84.0, .Motion)
                     } else {
-                        capsule(mut v, "Static", "Static", skin.mode, ui.ImageId.none(), 84.0, .Static)
+                        capsule(mut v, "Static", "Static", false, ui.ImageId.none(), 84.0, .Static)
                         mode_choice(mut v, "Motion", .Motion)
                     }
                 }
             }
             v.spacer("after", .Fill, .Fixed(1.0))
-            v.row("output", ui.Box { w: .Fixed(154.0), justify: .Center, align: .Center }) { mut v =>
-                v.spacer("margin", .Fixed(40.0), .Fixed(1.0))
-                if demo { capsule(mut v, "Capture", "Capture", skin.ruby, ui.ImageId.none(), 110.0, .Back) }
-                else { capsule(mut v, "Export", if s.motion { "MP4" } else { "PNG" }, skin.ruby, skin.icons.ic_download, 110.0, .Export) }
+            v.row("output", ui.Box { w: .Fixed(if state.host.project_file.is_some() { 190.0 } else { 154.0 }), justify: .Center, align: .Center }) { mut v =>
+                if state.host.project_file.is_some() {
+                    blood_ui.chip(mut v, "save", "Save style", 78.0, false, .SaveSettings)
+                } else { v.spacer("margin", .Fixed(40.0), .Fixed(1.0)) }
+                if demo { capsule(mut v, "Capture", "Capture", true, ui.ImageId.none(), 110.0, .Back) }
+                else { capsule(mut v, "Export", if s.motion { "MP4" } else { "PNG" }, true, skin.icons.ic_download, 110.0, .Export) }
             }
         }
         v.row("workspace", ui.Box { h: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            if s.motion { navigation(mut v, s, skin.icons) }
+            if s.properties { inspector(s, state.notice, skin, clips, mut v) }
             v.col("canvas", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                stage(frame, image, frame_at(state, "video-2"), demo, mut v)
+                if !s.motion { v.spacer("upper", .Fill, .Fill) }
+                stage(pointer_position(state), frame, skin.fills[s.palette.to_u64()], image, secondary, state.pointers, demo, mut v)
+                if !s.motion { v.spacer("lower", .Fill, .Fill); static_dock(mut v, s, skin.icons); v.spacer("bottom", .Fill, .Fixed(20.0)) }
             }
-            inspector(s, state.notice, skin.icons, mut v)
+
         }
         if s.motion { timeline(state, mut v) }
     }

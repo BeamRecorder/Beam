@@ -1,0 +1,13 @@
+namespace example
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    provide { blood_pipewire.Native, blood_coreaudio.Native, blood_wasapi.Native } {
+        provide { blood_audio_input.Live } {
+            let .Some(id) = blood_system_audio.start() else { fail std.sys.io(.Invalid, "loopback") }
+            let level = blood_system_audio.level(id)
+            blood_system_audio.stop(id)
+            let saved = blood_system_audio.record("loopback.wav", 500)?
+            std.sys.Stdio.write_out("level=${level.is_some()} saved=${saved}\n")?
+        }
+    }
+}

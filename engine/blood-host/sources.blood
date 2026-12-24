@@ -1,0 +1,38 @@
+namespace beam_host
+
+priv fn resolve(host: Host, command: str) -> Option<blood_ffmpeg_devices.Source> {
+    if command.starts_with("camera-") {
+        let .Some(device) = host.camera else { return .None }
+        return .Some(.Camera(device.clone()))
+    }
+    if command.starts_with("x11-") {
+        if !(std.os.target() is .Linux) { return .None }
+        let .Some(value) = host.display else { return .None }
+        return blood_ffmpeg_devices.screen(value)
+    }
+    if host.screen is .Some(value) { return blood_ffmpeg_devices.screen(value) }
+    if std.os.target() is .Linux {
+        if host.display is .Some(value) { return blood_ffmpeg_devices.screen(value) }
+    }
+    .None
+}
+
+priv fn select_input(host: Host, command: str, choice: Selection) -> Option<Input> {
+    if choice.backend == "ffmpeg" || command.starts_with("x11-") {
+        if choice.target == "window" { return .None }
+        return .Some(.Ffmpeg(resolve(host, command)?))
+    }
+    if command.starts_with("camera-") {
+        let .Some(device) = host.camera else { return .None }
+        return .Some(.Camera(device.clone()))
+    }
+    if choice.target == "window" {
+        let .Some(window) = host.window else { return .None }
+        return .Some(.Screen(window.clone(), true))
+    }
+    if host.screen is .Some(screen) { return .Some(.Screen(screen.clone(), false)) }
+    if std.os.target() is .Linux {
+        if host.display is .Some(display) { return .Some(.Screen(display.clone(), false)) }
+    }
+    .None
+}

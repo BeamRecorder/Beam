@@ -1,0 +1,7 @@
+namespace blood_color
+
+@derive(std.Json, Copy)
+pub struct Stop { pub position: f64, pub color: u32 }
+
+@derive(std.Json)
+pub struct Fill { pub id: str, pub index: u8, pub angle: u32, pub stops: Vec<Stop> }

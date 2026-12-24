@@ -1,0 +1,100 @@
+namespace beam_desktop
+
+fn chord_name(mods: ui.Mods,key: str) -> str {
+    let mac = std.os.target() is .MacOs
+    let ctrl = if mac { mods.ctrl } else { mods.cmd }
+    let system = if mac { mods.cmd } else { mods.ctrl }
+    let name = if ctrl { if mac { "Control" } else { "Ctrl" } } else { "" }
+    for value in [if mods.opt { "Alt" } else { "" },if mods.shift { "Shift" } else { "" },
+        if system { if mac { "Command" } else { "Super" } } else { "" },key.clone()] {
+        if value == "" { continue }
+        name = if name == "" { value.clone() } else { "${name}+${value}" }
+    }
+    move name
+}
+
+fn input_name(key: ui.KeyIn) -> str {
+    match key {
+        .Char { ch } => if ch >= 32 && ch <= 126 { std.text.upper(std.text.from_scalar(ch)) } else { "" },
+        .F { n } => "F${n}", .Home => "Home", .End => "End", .Enter => "Enter", .Space => "Space",
+        .Up => "Up", .Down => "Down", .Left => "Left", .Right => "Right",
+        .Delete => "Delete", .Backspace => "Backspace", _ => "",
+    }
+}
+
+fn captured_name(key: str,shifted: Vec<u8>,mods: ui.Mods) -> str {
+    if mods.shift && key.len == 1 {
+        let sym = std.bytes.of_str(key)[0]
+        for i in 0u64..shifted.len() {
+            if shifted[i] != 0 && shifted[i] == sym { return std.text.from_scalar(i.to_u32()) }
+        }
+    }
+    if key.len == 1 { std.text.upper(key) } else { key.clone() }
+}
+
+fn key_input(row: beam_host.ShortcutRow,shifted: Vec<u8>,active: bool,move e: ui.InputEvent) -> ui.Reply<PreferenceAction> {
+    let id = row.id
+    let modifier = row.kind == "modifier"
+    match e.kind {
+        .Down { button: .Right, .. } => return .Send(.Binding(.Context(id.clone()))),
+        .Key { key: .F { n: 10 },repeat: false } if e.mods.shift => return .Send(.Binding(.Context(id.clone()))),
+        .Down { button: .Left, .. } => return .Send(.Binding(.Listen(id.clone()))),
+        _ => (),
+    }
+    if !active { return .Pass }
+    match e.kind {
+        .Blur | .Key { key: .Escape, .. } | .Key { key: .Tab, .. } => .Send(.Binding(.Cancel)),
+        .Mods => .Send(.Binding(.Mods(chord_name(e.mods,"")))),
+        .Text { text } => if modifier { .Take } else { .Send(.Binding(.Key(chord_name(e.mods,captured_name(text,shifted,e.mods))))) },
+        .Key { key,repeat } => {
+            if repeat { return .Take }
+            let name = input_name(key)
+            if (name == "Backspace" || name == "Delete") && chord_name(e.mods,"") == "" { return .Send(.Binding(.Key(""))) }
+            if modifier || name == "" { return .Take }
+            .Send(.Binding(.Key(chord_name(e.mods,captured_name(name,shifted,e.mods)))))
+        }
+        _ => .Pass,
+    }
+}
+
+fn cancel_key(mut k: KeyPanel) {
+    k.context = ""
+    k.listening = ""
+    k.error = ""
+    k.draft = ""
+    k.conflicts = []
+    k.reset = false
+}
+
+fn key_action(mut k: KeyPanel,move action: KeyAction) {
+    match action {
+        .Query(change) => { cancel_key(mut k); let _ = k.query.apply_change(change) }
+        .Group(id) => { cancel_key(mut k); k.group = move id; k.query = ui.TextField {} }
+        .Cancel => cancel_key(mut k),
+        .Listen(id) => { cancel_key(mut k); k.listening = move id }
+        .Context(id) => { cancel_key(mut k); k.context = move id }
+        .Clear(id) => { cancel_key(mut k); k.listening = move id; k.pending = ""; k.submit = true }
+        .Restore(id) => { cancel_key(mut k); k.listening = move id; k.reset = true; k.pending = ""; k.submit = true }
+        .Confirm => k.submit = k.conflicts.len() > 0,
+        .Key(keys) => { k.pending = move keys; k.submit = k.listening != "" }
+        .Mods(mods) => {
+            if mods == "" && k.draft != "" {
+                for row in k.rows {
+                    if row.id == k.listening && row.kind == "modifier" { k.pending = k.draft.clone(); k.submit = true }
+                }
+            }
+            k.draft = move mods
+        }
+    }
+}
+
+fn commit_key(mut k: KeyPanel,root: str) needs { std.sys.Fs } {
+    k.submit = false
+    let command = ShortcutChange { action: k.listening.clone(),keys: k.pending.clone(),reset: k.reset,release: k.conflicts.clone() }
+    let reply = beam_host.change_binding(root,"settings",std.bytes.of_str(std.json.encode(command)))
+    let saved = try { std.json.decode<ShortcutReply>(reply)? } catch {
+        std.json.Bad { .. } => { cancel_key(mut k); k.error = "Unable to save shortcut"; return }
+    }
+    k.rows = beam_host.shortcut_rows(root)
+    if saved.result.applied { cancel_key(mut k) } else { k.conflicts = saved.result.conflicts.clone() }
+}

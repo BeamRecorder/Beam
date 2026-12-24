@@ -1,14 +1,49 @@
 namespace blood_storage
 
-// Staging beside the destination keeps hard-link publication on the same filesystem.
-pub fn begin(destination: str) -> str needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
-    let path = "${destination}.beam-${std.sys.Process.pid()}"
-    std.sys.Fs.create_dir_mode(path, 448u32)?
-    move path
+fn parent(path: str) -> std.path.OsPath fails { std.sys.IoError } {
+    let name = std.path.OsPath.from_str(path)
+    let flavor = std.path.host_flavor()
+    if path.trim() == "" || path.contains("://") || path.ends_with("/") || path.ends_with("\\") ||
+        name.file_name_in(flavor).is_none() { fail std.sys.io(.Invalid, path) }
+    for byte in name.view_of() {
+        if byte == 0 { fail std.sys.io(.Invalid, path) }
+    }
+    let .Some(dir) = name.parent_in(flavor) else { fail std.sys.io(.Invalid, path) }
+    if dir.len == 0 { return std.path.OsPath.from_str(".") }
+    std.path.OsPath.from_bytes(dir)
 }
 
-pub fn publish(file: str, destination: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn begin(destination: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let _ = parent(destination)?
+    let (pid, seed) = std.sys.Fs.temp_seed(destination)
+    for attempt: u64 in 0..64 {
+        let nonce = std.u64.wrapping_add(seed, attempt)
+        let path = "${destination}.beam-${pid}-${nonce}"
+        try { std.sys.Fs.create_dir_mode(path, 448u32)? } catch {
+            std.sys.IoError { kind: .Exists, .. } => continue,
+            e => fail e,
+        }
+        return move path
+    }
+    fail std.sys.io(.Exists, destination)
+}
+
+// The name is already visible if a directory flush fails.
+fn sync_parent(dir: std.path.OsPath) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.sync_dir_os(dir)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn publish(file: str, destination: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = parent(destination)?
+    let _ = parent(file)?
+    if std.sys.Fs.stat(file)?.kind != .File { fail std.sys.io(.Invalid, file) }
+    let fd = std.sys.Fs.open(file, .WriteOnlyNoFollow)?
+    try { std.sys.Fs.sync(fd, .Stable)? } catch {
+        e => { std.sys.Fs.close(move fd)?; fail e }
+    }
+    std.sys.Fs.close(move fd)?
     std.sys.Fs.link_os(std.path.OsPath.from_str(file), std.path.OsPath.from_str(destination))?
+    sync_parent(dir)
 }
 
 pub fn discard(folder: str) -> bool needs { std.sys.Fs } {

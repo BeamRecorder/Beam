@@ -1,0 +1,59 @@
+/// A stdin -> stdout filter: number each non-empty line. `std.os.filter` reads stdin, owns the
+/// buffers and writes stdout once (`number` scans with `find_byte`, while `shout_main` uses `std.bytes.each_line`);
+/// the tests run the same body through `std.bytes.filter_str`, with no I/O. As a package's program,
+/// this needs `ffi: Ffi {}` in `package.blood`, because `std.os.Libc` is raw C access.
+namespace filter_demo
+
+/// `src` with each non-empty line prefixed by its 1-based number and a tab. Bytes pass through
+/// untouched, so non-UTF-8 input is fine.
+pub fn number(src: [u8], mut out: std.bytes.Bytes) {
+    let n = src.len()
+    loop (at: u64 = 0, k: u64 = 1) {
+        if at >= n {
+            break
+        } else {
+            let nl = std.bytes.find_byte(src, at, n, '\n')
+            if nl > at {
+                out.push_u64(k)
+                out.push_byte('\t')
+                out.push_bytes(src[at..nl])
+                out.push_byte('\n')
+                continue(nl + 1, k + 1)
+            } else {
+                continue(nl + 1, k)
+            }
+        }
+    }
+}
+
+/// One line at a time, with no state across lines: upper-case ASCII letters.
+pub fn shout_line(line: [u8], mut out: std.bytes.Bytes) {
+    for i in 0..line.len() {
+        let c = line[i]
+        out.push_byte(if c >= 'a' && c <= 'z' { c - 32 } else { c })
+    }
+    out.push_byte('\n')
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => number(s, mut o) }?
+    0
+}
+
+/// A per-line filter: `each_line` inside the body.
+pub fn shout_main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => std.bytes.each_line(s, mut o) { ln, mut out => shout_line(ln, mut out) } }?
+    0
+}
+
+test "numbers non empty lines" {
+    assert std.bytes.filter_str("a\n\nb\nc") { s, mut o => number(s, mut o) }? == "1\ta\n2\tb\n3\tc\n"
+}
+
+test "empty input prints nothing" {
+    assert std.bytes.filter_str("") { s, mut o => number(s, mut o) }? == ""
+}
+
+test "shouts each line" {
+    assert std.bytes.filter_str("hi\r\nyo") { s, mut o => std.bytes.each_line(s, mut o) { ln, mut out => shout_line(ln, mut out) } }? == "HI\nYO\n"
+}

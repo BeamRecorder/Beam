@@ -1,0 +1,170 @@
+namespace beam_desktop
+
+fn area_offset(x: f32, y: f32) -> ui.Box {
+    ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: x, top: y } }
+}
+
+fn area_handle(mut v: ui.View<HudAction>, key: str, x: f32, y: f32, p: AreaPicker) {
+    let knob = v.style(ui.Style { radius: 7.0, bg: .Some(ui.Color.from_rgb(blood_ui.BRAND, 1.0)),
+        border: .Some(ui.Color.from_rgb(0xffffff, 1.0)), border_w: 2.0, shadow_blur: 4.0, shadow_alpha: 0.3 })
+    v.col(key, area_offset((x-7.0).clamp(0.0, p.width-14.0), (y-7.0).clamp(0.0, p.height-14.0))) { mut v =>
+        v.rect("knob", ui.Box { w: .Fixed(14.0), h: .Fixed(14.0), style: knob })
+    }
+}
+
+fn area_mask(mut v: ui.View<HudAction>, p: AreaPicker, box: ui.Rect) {
+    let shade = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x080c14, 0.42)) })
+    let edge = v.style(ui.Style { border: .Some(ui.Color.from_rgb(blood_ui.BRAND, 1.0)), border_w: 2.0 })
+    v.col("mask", ui.Box.fill()) { mut v =>
+        v.on_drag(|e: ui.DragEvent| -> Option<HudAction> {
+            let command = match e.kind { .Start => "press", .Move => "draw", .End => "release", .Cancel => "abort-drag" }
+            .Some(HudAction { command, sx: e.start_x, sy: e.start_y, dx: e.x, dy: e.y })
+        })
+        v.rect("above", ui.Box { w: .Fill, h: .Fixed(box.y), style: shade })
+        v.row("selection", ui.Box { w: .Fill, h: .Fixed(box.h) }) { mut v =>
+            v.rect("left", ui.Box { w: .Fixed(box.x), h: .Fill, style: shade })
+            v.rect("area", ui.Box { w: .Fixed(box.w), h: .Fill, style: edge })
+            v.rect("right", ui.Box { w: .Fill, h: .Fill, style: shade })
+        }
+        v.rect("below", ui.Box { w: .Fill, h: .Fill, style: shade })
+    }
+    if p.hud.quick { return }
+    area_handle(mut v, "nw", box.x, box.y, p)
+    area_handle(mut v, "ne", box.x+box.w, box.y, p)
+    area_handle(mut v, "sw", box.x, box.y+box.h, p)
+    area_handle(mut v, "se", box.x+box.w, box.y+box.h, p)
+}
+
+fn area_surface() -> ui.Style {
+    dark_panel(14.0)
+}
+
+fn area_preset(mut v: ui.View<HudAction>, label: str, w: f32, h: f32) {
+    let hover = v.style(ui.Style { hover_bg: .Some(ui.Color.from_rgb(0x393a40, 1.0)), radius: 9.0 })
+    v.row(label, ui.Box { style: hover, w: .Fixed(146.0), h: .Fixed(30.0), align: .Center, justify: .Center }) { mut v =>
+        v.on_click(HudAction { command: "preset", dx: w, dy: h })
+        blood_ui.label(mut v, "text", label, blood_ui.INK, 13.0)
+    }
+}
+
+fn area_header(mut v: ui.View<HudAction>, p: AreaPicker, box: ui.Rect) {
+    let c = p.hud.crop
+    let width = (c.width*p.pixels_w).round().to_u32()
+    let height = (c.height*p.pixels_h).round().to_u32()
+    let x = box.x.clamp(16.0, (p.width-312.0).max(16.0))
+    let y = (if box.y >= 66.0 { box.y-50.0 } else { box.y+12.0 }).min(p.height-50.0)
+    let surface = v.style(area_surface())
+    v.col("header", area_offset(x, y)) { mut v =>
+        v.row("size", ui.Box { gap: 8.0, h: .Fixed(38.0) }) { mut v =>
+            v.row("dimensions", ui.Box { style: surface, w: .Fixed(150.0), h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                blood_ui.label(mut v, "px", "${width} × ${height}  px", blood_ui.INK, 14.0)
+            }
+            if !p.dragging {
+                v.row("preset", ui.Box { style: surface, w: .Fixed(138.0), h: .Fill, align: .Center, justify: .Center, gap: 16.0 }) { mut v =>
+                    v.on_click(HudAction { command: "presets" })
+                    blood_ui.label(mut v, "name", if c.width == 1.0 && c.height == 1.0 { "Full screen" } else { "Presets" }, blood_ui.INK, 13.0)
+                    v.image("chevron", ui.Size { w: 15.0, h: 15.0 }, p.hud.icons[19])
+                }
+            }
+        }
+    }
+    if p.presets {
+        let menu_y = if y+268.0 < p.height { y+44.0 } else { (y-228.0).max(0.0) }
+        v.col("dropdown", area_offset(x+150.0, menu_y)) { mut v =>
+            v.col("list", ui.Box { style: surface, w: .Fixed(162.0), h: .Fixed(224.0), align: .Center, justify: .Center }) { mut v =>
+                area_preset(mut v, "Full screen", 0.0, 0.0)
+                area_preset(mut v, "640 × 480", 640.0, 480.0)
+                area_preset(mut v, "800 × 600", 800.0, 600.0)
+                area_preset(mut v, "1024 × 768", 1024.0, 768.0)
+                area_preset(mut v, "1366 × 768", 1366.0, 768.0)
+                area_preset(mut v, "1440 × 990", 1440.0, 990.0)
+                area_preset(mut v, "1920 × 1080", 1920.0, 1080.0)
+            }
+        }
+    }
+}
+
+fn area_input(mut v: ui.View<HudAction>, h: Hud, key: str, label: str, icon: u64, enabled: bool) {
+    let tint = v.style(ui.Style { radius: 11.0, bg: .Some(ui.Color.from_rgb(if enabled { 0x36373c } else { 0x292a2d }, 0.78)),
+        hover_bg: .Some(ui.Color.from_rgb(0x393c42, 1.0)), border_w: 1.0, border: .Some(ui.Color.from_rgb(0xffffff, 0.08)) })
+    v.row(key, ui.Box { style: tint, w: .Fixed(89.0), h: .Fixed(36.0), align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
+        v.on_click(HudAction { command: key.clone() })
+        v.image("icon", ui.Size { w: 17.0, h: 17.0 }, if enabled { h.accent[icon] } else { h.icons[icon] })
+        blood_ui.label(mut v, "name", label, if enabled { blood_ui.ACCENT } else { blood_ui.INK }, 12.0)
+    }
+}
+
+fn area_bar_width(video: bool, viewport: f32) -> u64 {
+    if !video { 354 } else if viewport < 630.0 { 436 } else { 590 }
+}
+
+fn area_toolbar_origin(p: AreaPicker, box: ui.Rect) -> (f32,f32) {
+    let header_y = if box.y >= 66.0 { box.y-50.0 } else { box.y+12.0 }
+    let width = area_bar_width(p.hud.video, p.width).to_f32()
+    let x = box.x.clamp(16.0, (p.width-width-16.0).max(16.0))
+    let bottom = box.y+box.h
+    let y = if bottom+86.0 <= p.height { bottom+12.0 } else { bottom-70.0 }
+    y = y.clamp(12.0, p.height-70.0)
+    if y < header_y+46.0 && y+62.0 > header_y { y = (header_y-74.0).max(12.0) }
+    (x,y)
+}
+
+fn area_toolbar(mut v: ui.View<HudAction>, p: AreaPicker, box: ui.Rect) {
+    let (x,y) = area_toolbar_origin(p,box)
+    let h = p.hud
+    let compact = p.width < 630.0
+    let width = area_bar_width(h.video,p.width).to_f32()
+    let shell = area_surface()
+    shell.radius = 16.0
+    let surface = v.style(shell)
+    v.col("actions", area_offset(x, y)) { mut v =>
+        v.stack("surface", ui.Box { style: surface, w: .Fixed(width), h: .Fixed(58.0) }) { mut v =>
+            v.row("buttons", ui.Box { w: .Fixed(width), h: .Fixed(58.0), align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
+                hud_button(mut v, h, "cancel", "", 12, false, 32.0)
+                if h.video {
+                    if compact {
+                        hud_button(mut v, h, "camera", "", if h.camera { 5 } else { 6 }, h.camera, 37.0)
+                        hud_button(mut v, h, "microphone", "", if h.mic { 7 } else { 8 }, h.mic, 37.0)
+                        hud_button(mut v, h, "system-audio", "", if h.system { 9 } else { 10 }, h.system, 37.0)
+                    } else {
+                        area_input(mut v, h, "camera", "Camera", if h.camera { 5 } else { 6 }, h.camera)
+                        area_input(mut v, h, "microphone", "Mic", if h.mic { 7 } else { 8 }, h.mic)
+                        area_input(mut v, h, "system-audio", "System", if h.system { 9 } else { 10 }, h.system)
+                    }
+                } else {
+                    v.row("reset", ui.Box { w: .Fixed(67.0), h: .Fixed(36.0), align: .Center, justify: .Center }) { mut v =>
+                        v.on_click(HudAction { command: "preset" })
+                        blood_ui.label(mut v, "text", "Reset", blood_ui.INK, 13.0)
+                    }
+                }
+                hud_divider(mut v, "separator")
+                hud_button(mut v, h, "cursor", "", 14, h.cursor, 35.0)
+                hud_button(mut v, h, "timer-next", if h.delay == 0 { "" } else { "${h.delay}s" }, 11, h.delay != 0, 38.0)
+                hud_primary(mut v, h)
+            }
+        }
+        if h.notice != "" || h.hint > 0 {
+            v.row("notice", ui.Box { w: .Fixed(210.0), h: .Fixed(30.0), style: surface, align: .Center, justify: .Center }) { mut v =>
+                blood_ui.label(mut v, "message", if h.notice != "" { h.notice.clone() } else { hint_text(h, h.hint) }, blood_ui.INK, 12.0)
+            }
+        }
+    }
+}
+
+fn draw_picker(p: AreaPicker, mut v: ui.View<HudAction>) {
+    if !p.dragging {
+        v.key(.Hotkey { id: 1u32 },ui.Mods {},HudAction { command: if p.hud.remaining > 0 { "cancel-timer" } else { "take" } })
+    }
+    v.key(.Escape, ui.Mods {}, HudAction { command: "cancel" })
+    if !p.dragging && !p.presets && p.hud.crop.width > 0.0 && p.hud.crop.height > 0.0 { bind_capture_keys(mut v,p.hud) }
+    let c = p.hud.crop
+    let box = ui.Rect.new(c.x.to_f32()*p.width, c.y.to_f32()*p.height, c.width.to_f32()*p.width, c.height.to_f32()*p.height)
+    v.stack("overlay", ui.Box.fill()) { mut v =>
+        area_mask(mut v, p, box)
+        if p.hud.quick { return }
+        if !p.dragging && !p.presets {
+            area_toolbar(mut v,p,box)
+        }
+        area_header(mut v, p, box)
+    }
+}

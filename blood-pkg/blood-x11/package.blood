@@ -1,5 +1,0 @@
-Package {
-    name: "blood_x11"
-    version: "0.1.0"
-    caps: []
-}

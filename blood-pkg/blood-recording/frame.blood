@@ -16,3 +16,33 @@ pub fn window_pixel_dimensions(width: f64, height: f64, scale: f64) -> Option<Di
     if w < 2.0 || h < 2.0 || w > 4294967295.0 || h > 4294967295.0 { return .None }
     .Some(Dimensions { width: w.ceil().to_u32() & 0xfffffffeu32, height: h.ceil().to_u32() & 0xfffffffeu32 })
 }
+
+// WGC clock ticks are 100 ns. Track the original phase even when refresh rates differ.
+pub fn cadence(fps: u32) -> Cadence {
+    Cadence { fps: if fps == 0 { 1 } else { fps.to_u64() } }
+}
+
+pub fn accepts(mut clock: Cadence, tick: u64) -> bool {
+    if clock.last is .Some(previous) {
+        if tick <= previous { return false }
+    }
+    if tick > (std.u64.MAX - 10000000) / clock.fps { return false }
+    let phase = tick * clock.fps
+    let deadline = match clock.deadline { .Some(t) => t, .None => phase }
+    if phase + 100000 < deadline { return false }
+    let lag = if phase > deadline { phase - deadline } else { 0u64 }
+    if deadline > std.u64.MAX - 10000000 { return false }
+    clock.deadline = .Some(deadline + (lag / 10000000 + 1) * 10000000)
+    clock.last = .Some(tick)
+    true
+}
+
+pub fn admit(mut pressure: Pressure, available: bool, progress: u64, now_ms: u64) -> Admission {
+    if available || pressure.progress != progress { pressure.blocked_since = .None }
+    pressure.progress = progress
+    if available { return .Ready }
+    if pressure.blocked_since is .Some(start) {
+        if now_ms >= start && now_ms - start >= 30000 { return .Stalled }
+    } else { pressure.blocked_since = .Some(now_ms) }
+    .Wait
+}

@@ -21,8 +21,8 @@ fn probe(path: str) -> Option<Media> needs { std.sys.Process, std.sys.Fs } {
     ], 30)?
     let meta = try { std.json.decode<Probe>(json)? }
         catch { std.json.Bad { .. } => return .None }
-    let seconds = try { std.num.parse_f64(meta.format.duration)? }
-        catch { std.Malformed { .. } => return .None }
+    let seconds = if path.ends_with(".png") { 5.0 } else { try { std.num.parse_f64(meta.format.duration)? }
+        catch { std.Malformed { .. } => return .None } }
     if !seconds.is_finite() || seconds < 0.04 || seconds > 86400.0 { return .None }
     let width = 0u32
     let height = 0u32
@@ -40,6 +40,15 @@ fn probe(path: str) -> Option<Media> needs { std.sys.Process, std.sys.Fs } {
 
 fn open_media(mut host: Host, id: str) -> str needs { std.sys.Process, std.sys.Fs } {
     if host.media is .Some(current) { return beam_engine.success(id, current) }
+    if host.input is .Some(requested) {
+        if requested.ends_with("project.json") || requested.ends_with("screenshot.json") {
+            let .Some(file) = blood_library.source(requested) else {
+                return beam_engine.failure(id, "source-not-found", "Project has no readable local screen recording or image")
+            }
+            host.project_file = .Some(requested.clone())
+            host.input = .Some(move file)
+        }
+    }
     let .Some(input) = host.input else {
         return beam_engine.failure(id, "permission-denied", "Set BEAM_INPUT to a local media file")
     }
@@ -53,16 +62,40 @@ fn open_media(mut host: Host, id: str) -> str needs { std.sys.Process, std.sys.F
         }
         secondary_ms = other.duration_ms
     }
+    host.pointer = try { blood_cursor_packs.load(input, host.telemetry, host.preferences, host.resources, host.pack_id)? }
+        catch { std.sys.IoError { .. } => return beam_engine.failure(id, "invalid-cursor", "Cannot read cursor track or pack") }
     host.session = beam_engine.new_session("media", media.duration_ms)
     host.session.head.document.overlay_duration_ms = secondary_ms
     if media.audio { beam_engine.attach_audio(mut host.session) }
+    if host.project_file is .Some(path) {
+        let data = try { blood_storage.read(path, 16777216)? } catch { std.sys.IoError { .. } => return beam_engine.failure(id, "invalid-document", "Project is unavailable") }
+        if blood_editor_settings.original_cursor(data.view_of()) is .Some(style) { host.session.scene.cursor = style }
+        if !media.audio && blood_composition.source_clips(data.view_of(), input, media.duration_ms) is .Some(clips) {
+            host.session.scene.duration_ms = blood_timeline.duration(clips)
+            host.session.head.document.clips = move clips
+            host.restored_cuts = true
+        }
+        host.style_unreadable = false
+        if blood_library.editor_file(path, false) is .Some(file) {
+            let exists = try { std.sys.Fs.exists(file)? } catch { std.sys.IoError { .. } => true }
+            if exists {
+                if read_style(file) is .Some(saved) {
+                    let _ = beam_engine.configure(mut host.session.scene, style_values(saved))
+                    host.session.scene.marks = saved.marks.clone()
+                } else { host.style_unreadable = true }
+            }
+        }
+    }
     host.media = .Some(media)
     beam_engine.success(id, media)
 }
 
-fn encode(input: str, overlay: Option<str>, matte: Option<str>, file: str, plan: blood_export.Plan, still_ms: Option<f64>) -> bool needs { std.sys.Process } {
+fn encode(host: Host, source: Media, folder: str, input: str, overlay: Option<str>, matte: Option<str>, file: str, plan: blood_export.Plan, still_ms: Option<f64>) -> bool needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let args: Vec<str> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-n",
-        "-protocol_whitelist", "file", "-i", input.clone()]
+        "-protocol_whitelist", "file"]
+    if input.ends_with(".png") { args.push("-loop"); args.push("1") }
+    args.push("-i")
+    args.push(input.clone())
     if overlay is .Some(path) {
         for arg in ["-protocol_whitelist", "file", "-i", path.clone()] { args.push(arg.clone()) }
     }
@@ -71,17 +104,37 @@ fn encode(input: str, overlay: Option<str>, matte: Option<str>, file: str, plan:
     }
     args.push("-filter_complex_threads")
     args.push("4")
-    args.push("-filter_complex")
     let graph = plan.graph.clone()
-    if still_ms is .Some(position) {
-        if plan.audio { graph.push(";[audio]anullsink") }
+    if host.session.scene.cursor.enabled && host.pointer is .Some(p) {
+        let index = 1u32
+        if overlay.is_some() { index += 1 }
+        if matte.is_some() { index += 1 }
+        graph = pointer_graph(mut args, p, source, index, plan.graph, folder, host.session.scene.cursor.size)?
+    }
+    if still_ms.is_some() && blood_annotations.crop(host.session.scene.marks) is .Some(m) {
+        let x = m.x.min(m.u)/640.0
+        let y = m.y.min(m.v)/360.0
+        let w = (m.u-m.x).abs()/640.0
+        let h = (m.v-m.y).abs()/360.0
+        graph.push(";[video]crop=w='max(2,iw*${w})':h='max(2,ih*${h})':x=iw*${x}:y=ih*${y}[cropped]")
+    }
+    if still_ms.is_some() && plan.audio { graph.push(";[audio]anullsink") }
+    if host.session.scene.cursor.enabled && host.pointer.is_some() {
+        let script = std.path.join(folder, "filters.txt")
+        std.sys.Fs.write_atomic(script, std.bytes.of_str(graph))?
+        args.push("-filter_complex_script")
+        args.push(move script)
+    } else {
+        args.push("-filter_complex")
         args.push(move graph)
+    }
+    if still_ms is .Some(position) {
         let index = (position.min(plan.duration_ms - 0.001) * 0.03).floor().to_u64()
-        for arg in ["-map", "[video]", "-ss", "${index.to_f64() / 30.0}", "-frames:v", "1",
+        let output = if blood_annotations.crop(host.session.scene.marks).is_some() { "[cropped]" } else { "[video]" }
+        for arg in ["-map", output, "-ss", "${index.to_f64() / 30.0}", "-frames:v", "1",
             "-c:v", "png", "-threads", "2", "-update", "1", "-f", "image2", file.clone()] { args.push(arg.clone()) }
         return run("ffmpeg", move args, 120).is_some()
     }
-    args.push(move graph)
     let .Some(profile) = blood_encoder.h264(18, 4) else { return false }
     for arg in ["-map", "[video]"] { args.push(arg.clone()) }
     for arg in profile { args.push(arg.clone()) }
@@ -121,11 +174,18 @@ fn publish(host: Host, id: str, input: str, output: str, source: Media, still: b
     if style is .Some(frame) {
         let mask = std.path.join(folder, "matte.pam")
         let data = blood_renderer.matte(frame)
+        if frame.palette >= 20 {
+            let .Some(photo) = blood_renderer.wallpaper_pixels(host.resources, frame.palette) else {
+                return beam_engine.failure(id, "missing-background", "Wallpaper unavailable")
+            }
+            blood_renderer.fill_image(mut data, photo)
+        }
+        if still { blood_annotations.paint(mut data, scene.marks) }
         std.sys.Fs.write_atomic(mask, data.view_of())?
         matte = .Some(move mask)
     }
     let time: Option<f64> = if still { .Some(scene.position_ms) } else { .None }
-    if !encode(input, host.overlay, matte, staged, plan, time) {
+    if !encode(host, source, folder, input, host.overlay, matte, staged, plan, time)? {
         return beam_engine.failure(id, "export-error", "FFmpeg failed or timed out")
     }
     if still {
@@ -133,8 +193,8 @@ fn publish(host: Host, id: str, input: str, output: str, source: Media, still: b
         let .Some(dim) = blood_screenshot.dimensions(bytes.view_of()) else {
             return beam_engine.failure(id, "export-error", "Invalid PNG")
         }
-        blood_storage.publish(staged, output)?
-        return beam_engine.success(id, Grabbed { file: output.clone(), bytes: bytes.len(), width: dim.0, height: dim.1 })
+        let durable = blood_storage.publish(staged, output)?
+        return beam_engine.success(id, Grabbed { durable, file: output.clone(), bytes: bytes.len(), width: dim.0, height: dim.1 })
     }
     let .Some(media) = probe(staged) else {
         return beam_engine.failure(id, "export-error", "No readable video produced")
@@ -143,8 +203,8 @@ fn publish(host: Host, id: str, input: str, output: str, source: Media, still: b
         return beam_engine.failure(id, "export-error", "Unexpected track count or duration")
     }
     let stat = std.sys.Fs.stat(staged)?
-    blood_storage.publish(staged, output)?
-    beam_engine.success(id, Published {
+    let durable = blood_storage.publish(staged, output)?
+    beam_engine.success(id, Published { durable,
         file: output.clone(), bytes: stat.len, revision: host.session.head.revision, media,
     })
 }
@@ -159,6 +219,6 @@ fn export_media(host: Host, id: str, still: bool) -> str needs { std.sys.Process
         return beam_engine.failure(id, "missing-output", if still { "Set BEAM_STILL" } else { "Set BEAM_OUTPUT" })
     }
     try { publish(host, id, input, output, source, still)? } catch {
-        std.sys.IoError { .. } => beam_engine.failure(id, "storage-error", "Unable to stage or publish the file")
+        std.sys.IoError { kind, .. } => storage_failure(id, kind)
     }
 }

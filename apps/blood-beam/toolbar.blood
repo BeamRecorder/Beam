@@ -2,8 +2,8 @@ namespace beam_desktop
 
 fn item(mut v: ui.View<Tool>, glyph: ui.ImageId, tool: Tool, name: str, active: bool) {
     let surface = v.style(ui.Style {
-        bg: .Some(ui.Color.from_rgb(0xffffff, if active { 0.81 } else { 0.0 })),
-        hover_bg: .Some(ui.Color.from_rgb(0xffffff, 0.58)), radius: 17.0,
+        bg: .Some(ui.Color.from_rgb(0x641d2f, if active { 0.81 } else { 0.0 })),
+        hover_bg: .Some(ui.Color.from_rgb(0x34343b, 0.95)), radius: 17.0,
     })
     v.col(name, ui.Box {
         w: .Fixed(62.0), h: .Fixed(56.0), align: .Center, justify: .Center, gap: 4.0, style: surface,
@@ -11,24 +11,23 @@ fn item(mut v: ui.View<Tool>, glyph: ui.ImageId, tool: Tool, name: str, active: 
         v.on_click(tool)
         v.describe(0u8, name)
         v.image("icon", ui.Size { w: 21.0, h: 21.0 }, glyph)
-        blood_ui.label(mut v, "title", name, if active { 0xb0163a } else { 0x39232e }, 11.0)
+        blood_ui.label(mut v, "title", name, if active { blood_ui.ACCENT } else { blood_ui.INK }, 11.0)
     }
 }
 
 fn separator(mut v: ui.View<Tool>, key: str) {
-    let style = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x5e263d, 0.2)), radius: 1.0 })
+    let style = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xeeeeff, 0.2)), radius: 1.0 })
     v.rect(key, ui.Box { w: .Fixed(1.0), h: .Fixed(26.0), style })
 }
 
 fn toolbar(s: beam_engine.Scene, skin: Skin, mut v: ui.View<Tool>) {
     let i = skin.icons
     let background = v.style(ui.Style {
-        gradient: .Some(ui.Gradient { from: ui.Color.from_rgb(0x91173e, 1.0), to: ui.Color.from_rgb(0xffbb95, 1.0) }),
+        gradient: .Some(ui.Gradient { from: ui.Color.from_rgb(0x1b1c20, 1.0), to: ui.Color.from_rgb(0x0c0c10, 1.0) }),
     })
-    let shadow = v.style(ui.Style { radius: 43.0, shadow_blur: 28.0, shadow_alpha: 0.24, shadow_dy: 10.0 })
+    let shadow = v.style(blood_ui.surface(18.0))
     v.col("preview", ui.Box { h: .Fill, align: .Center, justify: .Center, style: background }) { mut v =>
         v.stack("hud", ui.Box { w: .Fixed(732.0), h: .Fixed(86.0), style: shadow }) { mut v =>
-            v.image("glass", ui.Size { w: 732.0, h: 86.0 }, skin.hud)
             v.row("capture", ui.Box { w: .Fixed(732.0), h: .Fixed(86.0), gap: 6.0, align: .Center, justify: .Center }) { mut v =>
                 item(mut v, i.ic_camera, .Photo, "Photo", s.mode == "photo")
                 item(mut v, i.ic_video, .Video, "Video", s.mode == "video")
@@ -41,7 +40,7 @@ fn toolbar(s: beam_engine.Scene, skin: Skin, mut v: ui.View<Tool>) {
                 item(mut v, i.ic_scroll, .Scroll, "Scroll", s.scrolling)
                 let delay = match s.delay_s { 3 => "3 s", 5 => "5 s", 10 => "10 s", _ => "Timer" }
                 item(mut v, i.ic_timer, .Timer, delay, s.delay_s != 0)
-                capsule(mut v, "Editor", "Editor", skin.mode, ui.ImageId.none(), 84.0, .Editor)
+                capsule(mut v, "Editor", "Editor", false, ui.ImageId.none(), 84.0, .Editor)
                 control(mut v, "Close", i.ic_x, .Close)
             }
         }

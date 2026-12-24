@@ -4,7 +4,7 @@
 
 Développer les services sans interface graphique. Les demandes de permission et les choix imposés par l’OS restent visibles même depuis le CLI.
 
-[Protocole](../../packages/capture/src/protocol/) · [Session](../../packages/capture/src/session/) · [HUD Shotbase](../shotbase/capture.md) · [Recording](../shotbase/recording.md)
+[Protocole](../../packages/capture/src/protocol/) · [Session](../../packages/capture/src/session/) · [HUD Beam](../INTERFACE.md#capture) · [Enregistrement](../CAPTURE.md)
 
 ## blood-permissions
 
@@ -17,7 +17,7 @@ Développer les services sans interface graphique. Les demandes de permission et
 
 ## blood-screen
 
-**À prévoir** — screencapturekit, wgc, portal, pipewire, x11.
+**En cours** — [Catalogue et lecture](../../blood-pkg/os/blood-screen/) avec XCB, portail PipeWire, WGC et ScreenCaptureKit.
 
 - [ ] Unifier identifiants, écran, fenêtre, région, aperçus et coordonnées entre les backends.
 - [ ] Porter filtres d’exclusion, changement de résolution, curseur et détection de disparition.
@@ -53,34 +53,39 @@ Développer les services sans interface graphique. Les demandes de permission et
 
 ## blood-webcam
 
-**À prévoir** — avfoundation, media-foundation, pipewire ou v4l2.
+**En cours** — Adaptateurs AVFoundation, Media Foundation et V4L2.
 
-[Point de départ](../../blood-pkg/blood-webcam/) — Placement de l’incrustation. Parité à établir.
+[Flux et incrustation](../../blood-pkg/blood-webcam/) · [Sélection du pilote](../../blood-pkg/blood-camera-input/) · [État par système](../CAPTURE.md)
 
-- [ ] Conserver le calcul d’incrustation existant et séparer le flux physique du modèle de cadrage.
+- [x] Conserver le calcul d’incrustation existant et séparer le flux physique du modèle de cadrage.
 - [ ] Porter découverte, choix du format, preview, miroir, lecture des frames et écriture de piste caméra.
 - [ ] Rouvrir une prise avec webcam indépendante et conserver sa position après plusieurs zooms et pauses.
-- [ ] Livrer `blood-pkg/blood-webcam/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
+- [x] Livrer `blood-pkg/blood-webcam/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
 
 ## blood-microphone
 
-**À prévoir** — coreaudio, wasapi, pipewire.
+**En cours** — [Entrée native](../../blood-pkg/blood-audio-input/) avec PipeWire, WASAPI et CoreAudio.
 
-- [ ] Lister les entrées, choisir un micro et traiter les changements de format.
+- [x] Lister les entrées, sélectionner un micro virtuel PipeWire par identifiant et lire les niveaux.
+- [ ] Traiter les changements de format et vérifier la sélection sur les trois OS.
 - [ ] Porter niveau en direct, gain, timestamps, silence et stockage de la piste séparée.
 - [ ] Obtenir un signal audible synchronisé et libérer le micro après annulation ou perte de périphérique.
-- [ ] Livrer `blood-pkg/blood-microphone/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
+- [x] Livrer `blood-pkg/blood-microphone/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
 
 ## blood-system-audio
 
-**À prévoir** — screencapturekit, wasapi, pipewire.
+**En cours** — [Sortie par défaut](../../blood-pkg/blood-system-audio/) avec PipeWire, WASAPI et ScreenCaptureKit.
 
-- [ ] Définir source de sortie, exclusions, préécoute de niveau et arrêt de la préécoute.
+- [x] Utiliser la sortie par défaut, démarrer et arrêter la préécoute via Electron sur Linux isolé.
+- [ ] Traiter les exclusions et vérifier la préécoute sur Windows et macOS.
 - [ ] Capturer les paquets PCM en gérant silence, discontinuités et changement de périphérique.
-- [ ] Exporter deux pistes indépendantes micro et système sans double comptage du son.
-- [ ] Livrer `blood-pkg/blood-system-audio/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
+- [x] Exporter deux pistes indépendantes micro et système dans un MP4 sur [Linux isolé](../CAPTURE.md#sessions-et-audio).
+- [ ] Vérifier la séparation et la synchronisation sur les périphériques physiques des trois OS.
+- [x] Livrer `blood-pkg/blood-system-audio/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
 
 ## blood-cursor
+
+[API et limites](../../blood-pkg/blood-cursor/README.md) · Le HUD X11 permet de choisir une piste séparée. La lecture et les exports utilisent la même interpolation. Les cases ci-dessous portent sur la parité complète.
 
 **À prévoir** — geometry, time.
 
@@ -100,20 +105,22 @@ Développer les services sans interface graphique. Les demandes de permission et
 
 ## blood-hotkeys
 
-**À prévoir** — adaptateurs OS.
+[Accords et limites](../../blood-pkg/blood-hotkeys/README.md) · [Preuves](../CAPTURE.md#raccourcis-du-hud)
 
-- [ ] Décrire raccourcis globaux et locaux, conflits et layouts de clavier.
+- [x] Décrire raccourcis globaux et locaux, conflits et layouts de clavier.
 - [ ] Enregistrer, modifier et libérer les raccourcis. Émettre la même commande que le bouton correspondant.
 - [ ] Un raccourci réassigné ne déclenche qu’une action et respecte les restrictions du bureau.
-- [ ] Livrer `blood-pkg/blood-hotkeys/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
+- [x] Livrer `blood-pkg/blood-hotkeys/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
 
 ## blood-recording
 
-**À prévoir** — time, screen, stockage et services de pistes.
+**En cours** — [Sessions](../../engine/blood-host/sessions/) et [horloge commune](../../blood-pkg/blood-capture-clock/).
 
-[Point de départ](../../blood-pkg/blood-recording/) — Capacité de file et dimensions macOS. Parité à établir.
+[Implémentation](../../blood-pkg/blood-recording/) · [Preuves et limites](../CAPTURE.md)
 
 - [ ] Porter machine d’états, politique d’échec, départ commun, limite de file de 64 Mio et de 1 à 3 images.
-- [ ] Relier pause, reprise en segments, perte de piste, annulation, arrêt, finalisation, manifeste et récupération.
+- [x] Relier pause, reprise en segments, annulation, arrêt et finalisation du manifeste sur Linux isolé.
+- [x] Refuser la préparation ou poursuivre avec avertissements si une piste facultative est absente, selon la politique demandée.
+- [x] Vérifier la perte de piste pendant une prise et restaurer le dernier segment exploitable après interruption.
 - [ ] Sur les trois OS, rouvrir une prise réelle avec pause, pistes synchronisées, diagnostic, fichier complet et aucun processus orphelin.
-- [ ] Livrer `blood-pkg/blood-recording/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
+- [x] Livrer `blood-pkg/blood-recording/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).

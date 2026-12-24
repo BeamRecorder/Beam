@@ -1,0 +1,7 @@
+namespace blood_avfoundation
+
+@repr(C, nopad) @derive(Copy)
+priv struct Handle { value: u64 = 0 }
+
+@repr(C, nopad) @derive(Copy)
+priv struct Metadata { sequence: u64 = 0, timestamp: u64 = std.u64.MAX }

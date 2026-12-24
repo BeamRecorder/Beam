@@ -14,6 +14,7 @@ pub fn matte(frame: Frame) -> Vec<u8> {
     let data = Vec.zeroed_u8(header.len() + 640*360*4)
     data.copy_from_slice(0, header, 0, header.len())
     let (a, b) = blood_color.gradient(frame.palette)
+    let fill = if frame.palette >= 4 && frame.palette < 20 { blood_color.pixels(frame.palette, 640, 360) } else { [] }
     let radius = frame.radius.to_f64()
     let half = 320.0 - frame.padding.to_f64()
     for x in 0u64..640u64 {
@@ -28,9 +29,9 @@ pub fn matte(frame: Frame) -> Vec<u8> {
             let v = dy.max(0.0)
             let distance = (u*u + v*v).sqrt() + dx.max(dy).min(0.0) - radius
             let p = header.len() + (y*640 + x)*4
-            data[p] = red
-            data[p+1] = green
-            data[p+2] = blue
+            data[p] = if frame.palette >= 4 && frame.palette < 20 { fill[p-header.len()+0] } else { red }
+            data[p+1] = if frame.palette >= 4 && frame.palette < 20 { fill[p-header.len()+1] } else { green }
+            data[p+2] = if frame.palette >= 4 && frame.palette < 20 { fill[p-header.len()+2] } else { blue }
             data[p+3] = ((distance + 0.5).clamp(0.0, 1.0) * 255.0).to_u8()
         }
     }

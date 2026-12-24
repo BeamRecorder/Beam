@@ -1,0 +1,12 @@
+namespace blood_hotkeys
+
+@derive(std.Json, Copy, Eq)
+pub struct Chord {
+    pub key: u32,
+    pub modifiers: u32,
+}
+
+@derive(std.Json, Copy)
+pub struct Code {
+    pub key: u32, pub shift: bool, pub control: bool, pub alt: bool, pub meta: bool,
+}

@@ -1,0 +1,50 @@
+namespace blood_time
+
+pub fn start() -> SessionClock needs { std.sys.Clock } {
+    SessionClock { epoch: std.sys.Clock.now() }
+}
+
+// Pauses belong to the session clock. Only the edit timeline removes gaps.
+pub fn elapsed_ns(clock: SessionClock) -> u64 needs { std.sys.Clock } {
+    std.u64.saturating_sub(std.sys.Clock.now(), clock.epoch)
+}
+
+pub fn milliseconds(ns: u64) -> f64 { ns.to_f64() / 1000000.0 }
+
+pub fn mapper(origin: u64, session_ns: u64, rate: u64) -> Mapper fails { Error } {
+    if rate == 0 { fail Error.ZeroRate }
+    Mapper { origin, session_ns, rate }
+}
+
+// Divide after widening to preserve every tick of a long-running native clock.
+pub fn to_session_ns(mut clock: Mapper, native: u64) -> u64 fails { Error } {
+    if native < clock.origin { fail Error.BeforeOrigin }
+    let product = std.u64.mul_wide(native - clock.origin, 1000000000)
+    let delta = try { std.u64.div_rem_wide(product, clock.rate)?.0 } catch {
+        std.DivByZero {} => fail Error.ZeroRate,
+        std.Overflow {} => std.u64.MAX,
+    }
+    let mapped = std.u64.saturating_add(clock.session_ns, delta)
+    if clock.last is .Some(previous) {
+        if mapped < previous { fail Error.Regression }
+    }
+    clock.last = .Some(mapped)
+    mapped
+}
+
+// Match AnchorSeries.push in packages/capture/src/clock/anchors.rs.
+pub fn append(mut series: Series, move anchor: Anchor) fails { Error } {
+    if anchor.native_rate == 0 { fail Error.ZeroRate }
+    let n = series.entries.len()
+    if n > 0 && series.entries[n - 1].track_id == anchor.track_id &&
+        series.entries[n - 1].session_ns > anchor.session_ns { fail Error.Regression }
+    series.entries.push(move anchor)
+}
+
+pub fn for_track(series: Series, id: str) -> Vec<Anchor> {
+    let result: Vec<Anchor> = []
+    for anchor in series.entries {
+        if anchor.track_id == id { result.push(anchor.clone()) }
+    }
+    move result
+}

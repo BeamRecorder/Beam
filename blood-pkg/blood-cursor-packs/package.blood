@@ -1,0 +1,10 @@
+Package {
+    name: "blood_cursor_packs"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "blood_cursor" }
+        Dep { name: "image", source: .Git { url: "https://github.com/anomalyco/blood.git", rev: "eb05554ef412b3f28ac1a83e6b825ce3909313fc", path: "pkg/image" } }
+        Dep { name: "svg", source: .Git { url: "https://github.com/anomalyco/blood.git", rev: "eb05554ef412b3f28ac1a83e6b825ce3909313fc", path: "pkg/svg" } }
+    ]
+}

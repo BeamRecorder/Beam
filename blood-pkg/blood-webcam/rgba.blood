@@ -1,0 +1,65 @@
+namespace blood_webcam
+
+priv fn channel(value: i32) -> u8 {
+    if value <= 0 { return 0 }
+    if value >= 65280 { return 255 }
+    (value / 256).to_u8()
+}
+
+// Tightly packed, limited-range BT.601 for a CPU preview. Preserve the native
+// input for encoding. MJPEG requires a separate image decoder.
+pub fn preview_rgba(width: u32, height: u32, pixel: str, data: [u8]) -> Option<Vec<u8>> {
+    let n = width.to_u64() * height.to_u64()
+    if n == 0 || n > 16777216 { return .None }
+    let bgra = pixel == "bgra"
+    let rgb = bgra || pixel == "rgba"
+    let packed = pixel == "yuyv"
+    if rgb {
+        if data.len != n*4 { return .None }
+    } else {
+        if width % 2 != 0 || height % 2 != 0 { return .None }
+        if packed {
+            if data.len != n*2 { return .None }
+        } else if pixel != "nv12" || data.len != n*3/2 { return .None }
+    }
+    let result = Vec.zeroed_u8(n*4)
+    let w = width.to_u64()
+    for i in 0u64..n {
+        let p = i*4
+        if rgb {
+            result[p] = if bgra { data[p+2] } else { data[p] }
+            result[p+1] = data[p+1]
+            result[p+2] = if bgra { data[p] } else { data[p+2] }
+        } else {
+            let pair = if packed { i/2*4+1 } else { n + i/w/2*w + i%w/2*2 }
+            let y = (data[if packed { i*2 } else { i }].to_i32()-16)*298 + 128
+            let u = data[pair].to_i32()-128
+            let v = data[pair + if packed { 2u64 } else { 1u64 }].to_i32()-128
+            result[p] = channel(y + 409*v)
+            result[p+1] = channel(y - 100*u - 208*v)
+            result[p+2] = channel(y + 516*u)
+        }
+        result[p+3] = 255
+    }
+    .Some(move result)
+}
+
+// Transform only the preview. The encoder continues to see the original frame.
+pub fn mirror_rgba(mut pixels: Vec<u8>, width: u32, height: u32, axes: Mirror) -> bool {
+    let w = width.to_u64()
+    let h = height.to_u64()
+    if w*h == 0 || w*h > 16777216 || pixels.len() != w*h*4 { return false }
+    if !axes.horizontal && !axes.vertical { return true }
+    for i in 0u64..(w*h) {
+        let x = if axes.horizontal { w-1-i%w } else { i%w }
+        let y = if axes.vertical { h-1-i/w } else { i/w }
+        let j = y*w+x
+        if j <= i { continue }
+        for k in 0u64..4 {
+            let tmp = pixels[i*4+k]
+            pixels[i*4+k] = pixels[j*4+k]
+            pixels[j*4+k] = tmp
+        }
+    }
+    true
+}

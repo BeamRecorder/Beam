@@ -1,0 +1,198 @@
+namespace beam_desktop
+
+fn launcher_assets(mut w: ui.Window, root: str) -> Vec<ui.ImageId> needs { ui.WindowHost, std.sys.Fs } {
+    let icons: Vec<ui.ImageId> = []
+    let logo = try {
+        let data = blood_storage.read(std.path.join(root,"public/brand/BeamIcon.webp"),4194304)?
+        let source = image.decode(data.view_of(), image.Caps { max_pixels: 4194304 })?
+        let small = image.resample(source,48,48,.Bilinear)?
+        w.upload_image(small.pixels.view_of(),48,48)
+    } catch { std.sys.IoError { .. } | image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => ui.ImageId.none() }
+    icons.push(logo)
+    let paper = blood_renderer.wallpaper_pixels(root,47)
+    if paper is .Some(data) { icons.push(w.upload_image(data.view_of(),640,360)) } else { icons.push(ui.ImageId.none()) }
+    for name in ["folder-open","minus","crop","panels-top-left","scroll-text","rotate-ccw","square","video-off","mic-off","volume-off","trash","chevron-down"] {
+        let color = match name { "video-off" | "mic-off" | "volume-off" => "#c64d48", "square" => "#c64d48", "chevron-down" => "#a1a1a6", _ => "#ededee" }
+        if blood_icons.raster(name,color,48) is .Some(data) { icons.push(w.upload_image(data.view_of(),48,48)) }
+        else { icons.push(ui.ImageId.none()) }
+    }
+    let mask = try { blood_storage.read(std.path.join(root,"public/icons/capture/beam-instant.svg"),65536)? }
+        catch { std.sys.IoError { .. } => { icons.push(ui.ImageId.none()); return move icons } }
+    if blood_icons.mask(mask.view_of(),"#ededee",48) is .Some(data) { icons.push(w.upload_image(data.view_of(),48,48)) }
+    else { icons.push(ui.ImageId.none()) }
+    move icons
+}
+
+fn launcher_button(mut v: ui.View<HudAction>, name: str, icon: ui.ImageId, side: f32, size: f32) {
+    let style = v.style(ui.Style { radius: 4.0, hover_bg: .Some(ui.Color.from_rgb(0xffffff,0.12)) })
+    v.row(name,ui.Box { style, w: .Fixed(side), h: .Fixed(side), align: .Center, justify: .Center }) { mut v =>
+        v.describe(0u8,name)
+        v.on_click(HudAction { command: name.clone() })
+        v.image("icon",ui.Size { w: size,h: size },icon)
+    }
+}
+
+fn capture_mode(mut v: ui.View<HudAction>, fonts: HudFonts, label: str, action: str, icon: ui.ImageId, selected: bool) {
+    let face = v.style(ui.Style { radius: 4.0, bg: .Some(ui.Color.from_rgb(0xcf4a1d,if selected { 1.0 } else { 0.0 })),
+        hover_bg: .Some(ui.Color.from_rgb(if selected { 0xd95320 } else { 0x343438 },1.0)), transition: .Curve(ui.motion.SNAP.enter) })
+    v.col(label,ui.Box { style: face,w: .Fixed(106.0),h: .Fixed(34.0),align: .Center,justify: .Center,gap: 1.0 }) { mut v =>
+        v.on_click(HudAction { command: action.clone() })
+        v.image("symbol",ui.Size { w: 16.0,h: 16.0 },icon)
+        hud_label(mut v,"name",label,if selected { 0xffffff } else { 0xa1a1a6 },11.0,if selected { fonts.bold } else { fonts.regular })
+    }
+}
+
+fn capture_card(mut v: ui.View<HudAction>, h: Hud, key: str, name: str, icon: ui.ImageId) {
+    let selected = h.target == key
+    let tile = v.style(ui.Style { radius: 7.0, bg: .Some(ui.Color.from_rgb(0x2b2b2e,1.0)), hover_bg: .Some(ui.Color.from_rgb(0x3b3b3e,1.0)),
+        border: .Some(ui.Color.from_rgb(if selected { 0xcf4a1d } else { 0x434347 },1.0)), border_w: if selected { 2.0 } else { 1.0 } })
+    v.col(key,ui.Box { style: tile,w: .Fixed(131.0),h: .Fixed(110.0),align: .Center,gap: 6.0 }.with_pad_all(7.0)) { mut v =>
+        v.on_click(HudAction { command: "target-${key}" })
+        v.describe(0u8,name)
+        let clip = v.style(ui.Style { radius: 3.0,clip_children: true })
+        v.stack("picture",ui.Box { style: clip,w: .Fixed(117.0),h: .Fixed(74.0) }) { mut v =>
+            v.image("paper",ui.Size { w: 117.0,h: 74.0 },h.assets[1])
+            if key != "display" {
+                let area = key == "area"
+                let border = v.style(ui.Style { radius: 4.0, border: .Some(ui.Color.from_rgb(0xffffff,1.0)),border_w: if area { 2.0 } else { 1.0 },
+                    bg: .Some(ui.Color.from_rgb(0x080810,if area { 0.08 } else { 0.40 })) })
+                v.col("offset",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center }) { mut v =>
+                    v.col("outline",ui.Box { style: border,w: .Fixed(68.0),h: .Fixed(if area { 44.0 } else { 48.0 }) }) { mut v =>
+                        if !area {
+                            v.row("title",ui.Box { h: .Fixed(12.0),align: .Center,gap: 3.0 }.with_pad_xy(6.0,0.0)) { mut v =>
+                                for i in 0u64..3 { v.rect("dot-${i}",ui.Box { style: v.style(studio_surface(0xffffff,1.5)),w: .Fixed(3.0),h: .Fixed(3.0) }) }
+                            }
+                            v.rect("line",ui.Box { style: v.style(studio_surface(0xffffff,0.0)),w: .Fill,h: .Fixed(1.0) })
+                        }
+                    }
+                }
+            }
+        }
+        v.row("caption",ui.Box { align: .Center,justify: .Center,gap: 4.0,h: .Fixed(15.0) }) { mut v =>
+            v.image("type",ui.Size { w: 12.0,h: 12.0 },icon)
+            hud_label(mut v,"name",name,0xf5f5f7,11.0,h.fonts.regular)
+        }
+    }
+}
+
+fn input_choice(mut v: ui.View<HudAction>, h: Hud, key: str, title: str, icon: ui.ImageId) {
+    let style = v.style(ui.Style { radius: 4.0,bg: .Some(ui.Color.from_rgb(0x323235,1.0)),border: .Some(ui.Color.from_rgb(0x46464a,1.0)),border_w: 1.0,
+        hover_bg: .Some(ui.Color.from_rgb(0x404044,1.0)) })
+    v.row(key,ui.Box { style,w: .Fixed(175.0),h: .Fixed(28.0),gap: 6.0,align: .Center }.with_pad_xy(10.0,0.0)) { mut v =>
+        v.on_click(HudAction { command: key.clone() })
+        meter_icon(mut v,h,key,icon,14.0)
+        hud_label(mut v,"title",title,0xf5f5f7,12.0,h.fonts.regular)
+        v.spacer("gap",.Fill,.Fixed(1.0))
+        v.image("down",ui.Size { w: 12.0,h: 12.0 },h.assets[13])
+    }
+}
+
+fn launcher_inputs(mut v: ui.View<HudAction>, h: Hud) {
+    v.col("inputs",ui.Box { w: .Fixed(175.0),h: .Fixed(164.0),gap: 6.0 }) { mut v =>
+        if h.remaining > 0 {
+            v.row("cancel",ui.Box { style: v.style(studio_surface(0xcf4a1d,6.0)),w: .Fill,h: .Fixed(36.0),align: .Center,justify: .Center }) { mut v =>
+                v.on_click(HudAction { command: "cancel-timer" })
+                blood_ui.label(mut v,"name","Cancel  ${h.remaining}",0xffffff,13.0)
+            }
+        } else if h.video {
+            input_choice(mut v,h,"camera-menu",if h.camera { input_label(h.camera_label,12) } else { "Camera Off" },if h.camera { h.icons[5] } else { h.assets[9] })
+            input_choice(mut v,h,"microphone-menu",if h.mic { input_label(h.mic_label,14) } else { "No microphone" },if h.mic { h.icons[7] } else { h.assets[10] })
+            input_choice(mut v,h,"system-audio-menu",if h.system { "System audio" } else { "No system audio" },if h.system { h.icons[9] } else { h.assets[11] })
+            if h.instant { input_choice(mut v,h,"settings","Default",h.icons[1]) }
+            v.spacer("gap",.Fill,.Fill)
+            if h.notice != "" { blood_ui.label(mut v,"notice",short_name(h.notice,25),0xffbd9e,11.0) }
+            else {
+                v.row("teleprompter",ui.Box { style: v.style(studio_surface(0x323235,4.0)),w: .Fill,h: .Fixed(28.0),align: .Center,justify: .Center,gap: 7.0 }) { mut v =>
+                    v.on_click(HudAction { command: "teleprompter" })
+                    v.image("scroll",ui.Size { w: 14.0,h: 14.0 },h.assets[6])
+                    hud_label(mut v,"caption","Teleprompter",if h.prompt_enabled { 0xff956b } else { 0xf5f5f7 },12.0,h.fonts.regular)
+                }
+            }
+        } else {
+            v.col("description",ui.Box { w: .Fill,h: .Fixed(36.0),gap: 2.0 }) { mut v =>
+                hud_label(mut v,"help","Choose a screen, region or",0xa1a1a6,12.0,h.fonts.regular)
+                hud_label(mut v,"help-end","window to capture.",0xa1a1a6,12.0,h.fonts.regular)
+            }
+            if h.notice != "" { blood_ui.label(mut v,"notice",short_name(h.notice,25),0xffbd9e,11.0) }
+            v.spacer("gap",.Fill,.Fill)
+            hud_label(mut v,"snip","Quick Snip",0x818188,11.0,h.fonts.regular)
+            if h.snip_keys != "" {
+                v.row("keys",ui.Box { w: .Fill,h: .Fixed(18.0),gap: 3.0,align: .Center }) { mut v =>
+                    shortcut_chips(mut v,h.snip_keys,h.fonts.semibold,10.0)
+                }
+            }
+        }
+    }
+}
+
+fn launcher(mut v: ui.View<HudAction>, h: Hud) {
+    let paper = v.style(ui.Style { radius: 12.0,clip_children: true,bg: .Some(ui.Color.from_rgb(0x212123,1.0)),
+        border: .Some(ui.Color.from_rgb(0xffffff,0.2)),border_w: 1.0 })
+    v.col("launcher",ui.Box { style: paper,w: .Fixed(640.0),h: .Fixed(if h.collapsed { 40.0 } else { 236.0 }) }) { mut v =>
+        v.row("top",ui.Box { style: v.style(studio_surface(0x2b2b2e,0.0)),w: .Fill,h: .Fixed(38.0),align: .Center,gap: 2.0 }.with_pad_xy(11.0,0.0)) { mut v =>
+            v.row("identity",ui.Box { w: .Fill,h: .Fill,gap: 9.0,align: .Center }.with_pad_xy(2.0,0.0)) { mut v =>
+                v.on_drag(|e: ui.DragEvent| -> Option<HudAction> {
+                    if !(e.kind is .End) { return .None }
+                    .Some(HudAction { command: "move",dx: e.x-e.start_x,dy: e.y-e.start_y })
+                })
+                v.image("logo",ui.Size { w: 24.0,h: 24.0 },h.assets[0])
+                hud_label(mut v,"name","Beam",0xf5f5f7,14.0,h.fonts.bold)
+            }
+            launcher_button(mut v,"projects",h.assets[2],26.0,14.0)
+            launcher_button(mut v,"settings",h.icons[22],26.0,14.0)
+            launcher_button(mut v,"collapse",h.assets[3],26.0,14.0)
+            launcher_button(mut v,"close",h.icons[12],26.0,14.0)
+        }
+        v.rect("line",ui.Box { style: v.style(studio_surface(0x3b3b3e,0.0)),w: .Fill,h: .Fixed(1.0) })
+        if !h.collapsed {
+            v.row("body",ui.Box { w: .Fill,h: .Fixed(196.0),align: .Center,justify: .Center,gap: 12.0 }) { mut v =>
+                v.col("capture",ui.Box { w: .Fixed(410.0),h: .Fixed(164.0),align: .Center,gap: 12.0 }) { mut v =>
+                    v.row("modes",ui.Box { style: v.style(studio_surface(0x19191b,7.0)),w: .Fixed(336.0),h: .Fixed(42.0),align: .Center,justify: .Center,gap: 4.0 }) { mut v =>
+                        capture_mode(mut v,h.fonts,"Recorder","capture-video",h.icons[1],h.video && !h.instant)
+                        capture_mode(mut v,h.fonts,"Screenshot","capture-photo",h.icons[0],!h.video)
+                        capture_mode(mut v,h.fonts,"Instant","capture-instant",h.assets[14],h.instant)
+                    }
+                    v.row("cards",ui.Box { w: .Fixed(410.0),h: .Fixed(110.0),gap: 8.0 }) { mut v =>
+                        capture_card(mut v,h,"display","Full screen",if h.target == "display" { h.accent[2] } else { h.icons[2] })
+                        capture_card(mut v,h,"area","Region",h.assets[4])
+                        capture_card(mut v,h,"window","Window",h.assets[5])
+                    }
+                }
+                v.rect("divider",ui.Box { style: v.style(studio_surface(0x38383c,0.0)),w: .Fixed(1.0),h: .Fixed(164.0) })
+                launcher_inputs(mut v,h)
+            }
+        }
+    }
+}
+
+fn recording_strip(mut v: ui.View<HudAction>, h: Hud) {
+    let mode = beam_host.bar_mode(h.options)
+    let visible = h.confirming || h.notice != "" || h.hover.unwrap_or(!v.hovered().is_none())
+    let alpha = if visible || mode == "always" { 1.0f32 } else if mode == "auto-fade" { 0.15f32 } else { 0.0f32 }
+    let style = v.style(ui.Style { radius: 28.0,opacity: alpha,
+        transition: .Curve(if h.options.reduce_motion { ui.motion.INSTANT.enter } else { ui.motion.SNAP.enter }),bg: .Some(ui.Color.from_rgb(0x2b2b2e,1.0)),border: .Some(ui.Color.from_rgb(0xffffff,0.1)),border_w: 1.0 })
+    v.row("recording",ui.Box { style,w: .Fixed(320.0),h: .Fixed(56.0),gap: 8.0,align: .Center,justify: .Center }.with_pad_xy(12.0,8.0)) { mut v =>
+        if h.confirming {
+            v.key(.Escape,ui.Mods {},HudAction { command: "keep" })
+            blood_ui.label(mut v,"prompt","Restart recording?",0xffffff,13.0)
+            v.spacer("gap",.Fill,.Fixed(1.0))
+            launcher_button(mut v,"keep",h.icons[12],36.0,18.0)
+            launcher_button(mut v,"restart",h.assets[7],36.0,18.0)
+        } else {
+            launcher_button(mut v,"discard",h.assets[12],36.0,18.0)
+            launcher_button(mut v,"ask-restart",h.assets[7],36.0,18.0)
+            launcher_button(mut v,if h.paused { "resume" } else { "pause" },h.icons[if h.paused { 16u64 } else { 15u64 }],36.0,18.0)
+            v.row("clock",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center }) { mut v =>
+                v.on_drag(|e: ui.DragEvent| -> Option<HudAction> {
+                    if !(e.kind is .End) { return .None }
+                    .Some(HudAction { command: "move",dx: e.x-e.start_x,dy: e.y-e.start_y })
+                })
+                blood_ui.label(mut v,"time",elapsed_label(h.seconds),if h.paused { 0xffc882 } else { 0xf4f4f5 },12.0)
+            }
+            v.row("stop",ui.Box { style: v.style(studio_surface(0x424245,20.0)),w: .Fixed(80.0),h: .Fixed(40.0),align: .Center,justify: .Center }) { mut v =>
+                v.on_click(HudAction { command: "stop" })
+                v.rect("square",ui.Box { style: v.style(studio_surface(0xc64d48,3.0)),w: .Fixed(18.0),h: .Fixed(18.0) })
+            }
+        }
+    }
+}

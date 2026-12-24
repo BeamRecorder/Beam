@@ -1,0 +1,24 @@
+Package {
+    name: "blood_video_reader"
+    version: "0.1.0"
+    caps: []
+    deps: []
+    ffi: Ffi {
+        symbols: ["blood_video_decode"]
+        linux: Link {
+            c_sources: ["gstreamer.c"]
+            include_dirs: ["."]
+            c_flags: ["-I/usr/include/glib-2.0", "-I/usr/include/gstreamer-1.0"]
+            libs: ["gstapp-1.0", "gstvideo-1.0", "gstreamer-1.0", "glib-2.0", "gobject-2.0"]
+        }
+        windows: Link {
+            c_sources: ["reader.c"]
+            libs: ["mfplat", "mfreadwrite", "mfuuid", "ole32", "uuid"]
+        }
+        macos: Link {
+            c_sources: ["reader.m"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["AVFoundation", "Foundation", "CoreMedia", "CoreGraphics"]
+        }
+    }
+}

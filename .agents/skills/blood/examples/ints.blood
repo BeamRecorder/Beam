@@ -1,0 +1,103 @@
+namespace ints_demo
+
+/// Operators bind like Rust's: `* / %`, then `+ -`, then shifts, then `& ^ |`, then comparisons.
+test "precedence" {
+    assert 2u64 + 3 * 4 == 14
+    assert 1u64 + 2 << 3 == 24
+    assert 6u64 & 3 == 2
+    assert 1u64 | 6 ^ 3 & 5 == 1 | (6 ^ (3 & 5))
+    assert 10u64 - 4 - 3 == 3
+    assert 100u64 / 10 / 5 == 2
+    assert -2i64 * 3 == -6
+}
+
+/// `==` and `!=` compare numbers, `bool` and `str`; floats take `-x`, `/` and `%` too.
+test "operands" {
+    assert "ab" == "ab"
+    assert true != false
+    assert -(1.5f64) == -1.5
+    assert 7.5f64 % 2.0 == 1.5
+    assert -7.0f64 / 2.0 == -3.5
+}
+
+/// `&&` and `||` short-circuit, and `&&` binds tighter than `||`.
+test "short circuit" {
+    assert (false && div(1, 0) == 0) == false
+    assert true || div(1, 0) == 0
+    assert true || false && false
+}
+
+/// `/` truncates toward zero and `%` takes the sign of the left operand, as in C and Rust:
+/// `a == (a / b) * b + a % b`.
+test "division truncates" {
+    assert -7i64 / 2 == -3
+    assert 7i64 / -2 == -3
+    assert -7i64 % 2 == -1
+    assert 7i64 % -2 == 1
+}
+
+/// `>>` on a signed integer keeps the sign; `~` flips every bit.
+test "bits" {
+    assert -8i64 >> 1 == -4
+    assert ~0i64 == -1
+    assert ~0u64 == std.u64.MAX
+    assert 1u64 << 63 == 9223372036854775808
+}
+
+/// Every integer type has `MIN` and `MAX` on its companion.
+test "limits" {
+    assert std.i64.MIN == -9223372036854775808
+    assert std.i64.MAX == 9223372036854775807
+    assert std.u64.MAX == 18446744073709551615
+    assert std.u8.MIN == 0
+    assert std.u8.MAX == 255
+    assert std.i32.MIN == -2147483648
+}
+
+/// `a.checked_add(b)`, `checked_sub` and `checked_mul` (methods on every integer type) fail
+/// `std.Overflow` instead of trapping; `a.wrapping_add(b)` and friends wrap.
+test "checked and wrapping" {
+    let over = try { (std.i64.MAX).checked_add(1)? == 0 } catch { std.Overflow {} => true }
+    let fine = try { std.i64.checked_mul(-4, 5)? } catch { std.Overflow {} => 0 }
+    assert over
+    assert fine == -20
+    assert (std.i64.MAX).wrapping_add(1) == std.i64.MIN
+}
+
+/// `a.checked_div(b)`, `checked_rem` and `checked_neg` on every integer type fail instead of
+/// trapping: `std.DivByZero` for a zero divisor, `std.Overflow` for `MIN / -1`, `MIN % -1` and
+/// `-MIN` (the results that don't fit).
+test "checked division" {
+    let zero = try { 1i64.checked_div(0)? == 0 } catch { std.DivByZero {} => true, std.Overflow {} => false }
+    let over = try { std.i64.MIN.checked_div(-1)? == 0 } catch { std.DivByZero {} => false, std.Overflow {} => true }
+    let neg = try { std.i64.MIN.checked_neg()? == 0 } catch { std.Overflow {} => true }
+    assert zero
+    assert over
+    assert neg
+    assert try { (-9i64).checked_div(2)? == -4 && (-9i64).checked_rem(2)? == -1 } catch { std.DivByZero {} => false, std.Overflow {} => false }
+}
+
+/// A literal takes the type of its slot, a character literal too (`'a'` is any integer type).
+/// With no slot (a method receiver, an array iterated in place, a generic argument) it is
+/// `untyped_literal`, so one binding or suffix types it.
+test "a literal takes its slot's type" {
+    let c: u8 = 'a'
+    let w: u32 = 'a'
+    let gap: u8 = '?' - ' '
+    assert c == 97 && w == 97 && gap.to_u64() == 31
+    let s = 0.0
+    for x in [0.0f32, 0.5, 1.0] { s += x; }
+    assert s == 1.5
+    let n = 0
+    for i in 0..64u64 * 16 { n += i; }
+    assert n == 523776
+    assert std.num.min(gap, c) == 31 && std.num.max<u64>(3, 4) == 4
+}
+
+/// These trap when they go wrong; `check-examples` runs each one to prove it.
+pub fn add(a: i64, b: i64) -> i64 { a + b }
+pub fn neg(a: i64) -> i64 { -a }
+pub fn div(a: i64, b: i64) -> i64 { a / b }
+pub fn rem(a: i64, b: i64) -> i64 { a % b }
+pub fn shl(a: u64, n: u64) -> u64 { a << n }
+pub fn abs(a: i64) -> i64 { a.abs() }

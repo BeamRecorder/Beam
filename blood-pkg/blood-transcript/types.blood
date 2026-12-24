@@ -41,8 +41,8 @@ pub struct Clip {
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")
 pub struct Segment {
-    pub clip_id: str, pub caption_layer_id: Option<str>, pub is_ai_generated: bool,
-    pub sentence_id: Option<str>, pub text: str, pub start_ms: f64, pub end_ms: f64,
+    pub clip_id: str, pub sentence_id: Option<str>, pub caption_layer_id: Option<str>, pub is_ai_generated: bool,
+    pub text: str, pub start_ms: f64, pub end_ms: f64,
     pub words: Vec<Word>,
 }
 

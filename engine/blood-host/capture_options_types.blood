@@ -1,0 +1,24 @@
+namespace beam_host
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct CaptureOptions {
+    pub capture_mode: str = "studio",
+    pub recording_start_automatically: bool = true,
+    pub recording_bar: BarPreference = BarPreference {},
+    pub target_fps: u32 = 60, pub video_bitrate_bps: u64 = 12000000, pub keyframe_interval_seconds: u32 = 2,
+    pub recording_countdown_seconds: u32 = 3, pub show_real_cursor: bool = false, pub reduce_motion: bool = false,
+    pub separate_cursor: bool = false, pub mirror_camera: bool = false,
+    pub hide_taskbar: bool = false, pub hide_desktop_icons: bool = false,
+    pub always_on_top: bool = true, pub show_tooltips: bool = true, pub large_icons: bool = false,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct BeamPreferences { recording_bar: BarPreference = BarPreference {}, always_on_top: bool = true, extras: CaptureOptions = CaptureOptions {} }
+
+@derive(std.Json)
+pub struct BarPreference { pub visibility: str = "" }
+
+@derive(std.Json)
+struct SettingsSaved { durable: bool,settings: CaptureOptions }

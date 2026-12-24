@@ -1,10 +1,22 @@
 namespace beam_desktop
 
 fn request(s: beam_engine.Scene, tool: Tool) -> beam_engine.Request {
+    let mark: Option<blood_annotations.Mark> = .None
     let value: Option<f64> = .None
     let command = match tool {
-        .Move(_, _, _) | .Delete | .Edge(_, _, _, _) | .Split | .Trim | .Speed | .Overlay | .Unlink | .Toggle | .Undo | .Redo | .Export => "playback-pause",
+        .Duplicate | .Ripple | .Layer(_, _) | .Move(_, _, _) | .Delete | .Edge(_, _, _, _) | .Split | .Trim | .Speed | .Overlay | .Unlink | .Toggle | .CloseGap(_, _) | .Volume(_) | .TrackLock(_, _) | .TrackEnable(_, _) | .Undo | .Redo | .Export => "playback-pause",
         .Select(index, _) => { value = .Some(index.to_f64()); "track-select" },
+        .SaveSettings => "playback-pause",
+        .Mark(m) => { mark = .Some(m); "static-annotate" },
+        .StaticUndo => "static-undo", .StaticRedo => "static-redo",
+        .Snap => "timeline-snap-toggle",
+        .Fit(n) => { value = .Some(n); "timeline-scale" },
+        .StaticTool(n) => { value = .Some(n.to_f64()); "static-tool" },
+        .Properties => "properties-toggle",
+        .Panel(n) => { value = .Some(n.to_f64()); "inspector-select" },
+        .CursorSize(n) => { value = .Some(n); "cursor-size-set" },
+        .CursorEnabled(on) => { value = .Some(if on { 1.0 } else { 0.0 }); "cursor-enable" },
+        .ZoomValue(n) => { value = .Some(n); "zoom-set" },
         .Photo => "capture-photo",
         .Video => "capture-video",
         .Web => "capture-web",
@@ -17,6 +29,8 @@ fn request(s: beam_engine.Scene, tool: Tool) -> beam_engine.Request {
         .Editor => "editor-open",
         .Static => "static-open",
         .Motion => "motion-open",
+        .BackgroundTab(n) => { value = .Some(n.to_f64()); "background-tab" },
+        .WallpaperPage(n) => { value = .Some(n.to_f64()); "wallpaper-page" },
         .Background(n) => { value = .Some(n.to_f64()); "background-set" },
         .Padding(n) => { value = .Some(n); "padding-set" },
         .Radius(n) => { value = .Some(n); "radius-set" },
@@ -28,7 +42,7 @@ fn request(s: beam_engine.Scene, tool: Tool) -> beam_engine.Request {
         .Tick => { value = .Some(20.0); "advance" },
         .Zoom => { value = .Some(if s.zoom >= 3.0 { 1.0 } else { s.zoom + 1.0 }); "zoom-set" },
     }
-    beam_engine.Request { id: "ui", command, value }
+    beam_engine.Request { id: "ui", command, value, mark }
 }
 
 fn send(mut engine: beam_engine.Session, req: beam_engine.Request) -> Option<beam_engine.Reply> {
@@ -43,8 +57,10 @@ fn on(mut s: State, move tool: Tool, move cmds: ui.Cmds<Tool>) -> ui.Cmds<Tool> 
     let .Some(reply) = send(mut s.host.session, req) else { s.notice = "Action unavailable"; return move cmds }
     s.snapshot = move reply
     match tool {
-        .Move(_, _, _) | .Delete | .Edge(_, _, _, _) | .Split | .Trim | .Speed | .Overlay | .Unlink | .Toggle | .Undo | .Redo => {
+        .Duplicate | .Ripple | .Layer(_, _) | .Move(_, _, _) | .Delete | .Edge(_, _, _, _) | .Split | .Trim | .Speed | .Overlay | .Unlink | .Toggle | .CloseGap(_, _) | .Volume(_) | .TrackLock(_, _) | .TrackEnable(_, _) | .Undo | .Redo => {
             s.notice = mutate(mut s, tool)
+            s.base_index = blood_timeline.index_track(s.host.session.head.document.clips, "video-1")
+            s.inset_index = blood_timeline.index_track(s.host.session.head.document.clips, "video-2")
             let update = send(mut s.host.session, beam_engine.Request { id: "refresh", command: "scene-get" })
             if update is .Some(next) { s.snapshot = next.clone() }
         }
@@ -52,6 +68,12 @@ fn on(mut s: State, move tool: Tool, move cmds: ui.Cmds<Tool>) -> ui.Cmds<Tool> 
             let update = send(mut s.host.session, beam_engine.Request { id: "cursor", command: "seek", value: .Some(time) })
             if update is .Some(next) { s.snapshot = next.clone() }
             s.notice = ""
+        }
+        .SaveSettings => {
+            s.pending = false
+            s.saving = true
+            cmds.quit()
+            return move cmds
         }
         .Export => {
             s.pending = false
@@ -72,7 +94,7 @@ fn on(mut s: State, move tool: Tool, move cmds: ui.Cmds<Tool>) -> ui.Cmds<Tool> 
 fn draw(s: State, mut v: ui.View<Tool>) {
     if s.snapshot.scene.editor {
         v.key(.Escape, ui.Mods {}, .Back)
-        if s.snapshot.scene.motion { shortcuts(mut v) }
+        shortcuts(mut v,s)
         editor(s, mut v)
     } else {
         v.key(.Escape, ui.Mods {}, .Close)
@@ -94,19 +116,38 @@ fn upload(mut window: ui.Window, move proxy: Option<std.bytes.Bytes>) -> Option<
     .Some(move frames)
 }
 
-fn show(move host: beam_host.Host, move peaks: Vec<u8>, move proxy: Option<std.bytes.Bytes>, move extra: Option<std.bytes.Bytes>) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Process } {
-    let window = ui.Window.open(940.0, 760.0, "Beam", ui.tokens.Theme.Light, ui.SurfaceMode.Standard {})
+fn show(move host: beam_host.Host, move peaks: Vec<u8>, move proxy: Option<std.bytes.Bytes>, move extra: Option<std.bytes.Bytes>) -> u8 needs { blood_x11_hotkeys.Native, ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let window = ui.Window.open(1240.0, 872.0, "Beam", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
     if !window.is_open() { return 2 }
     defer window.close()
     let .Some(frames) = upload(mut window, move proxy) else { return 3 }
     let .Some(secondary) = upload(mut window, move extra) else { return 3 }
     let _ = send(mut host.session, beam_engine.Request { id: "frame", command: "frame-enable" })
-    let command = if frames.len() > 0 { "motion-open" } else { "scene-get" }
+    let still = if host.input is .Some(path) { path.ends_with(".png") } else { false }
+    let command = if still { "static-open" } else if frames.len() > 0 { "motion-open" } else { "scene-get" }
     let .Some(snapshot) = send(mut host.session, beam_engine.Request { id: "init", command }) else { return 1 }
-    let state = State { peaks: move peaks, skin: load_skin(mut window), host: move host, snapshot: move snapshot, frames: move frames, secondary: move secondary }
+    let root = std.sys.Env.var("BEAM_USER_DIRECTORY").unwrap_or("")
+    let pointers = if frames.len() == 0 { pointer_previews(mut window, root, preferred_cursor(root)) } else { [] }
+    if host.pointer is .Some(playback) {
+        let sprite = playback.sprite
+        let image = window.upload_image(sprite.pixels.view_of(), sprite.width, sprite.height)
+        if image.is_none() { return 3 }
+        pointers.push(PointerPreview { image, name: "", id: "", x: sprite.x.to_f32(), y: sprite.y.to_f32(),
+            aspect: sprite.width.to_f32()/sprite.height.to_f32() })
+    }
+    let base_index = blood_timeline.index_track(host.session.head.document.clips, "video-1")
+    let inset_index = blood_timeline.index_track(host.session.head.document.clips, "video-2")
+    let state = State { shifted: blood_x11_hotkeys.shifted_symbols(), shortcuts: beam_host.shortcut_rows(root), base_index: move base_index, inset_index: move inset_index, pointers: move pointers, peaks: move peaks, skin: load_skin(mut window,host.resources), host: move host, snapshot: move snapshot, frames: move frames, secondary: move secondary }
     loop {
-        let scene = ui.Scene.new<Tool>(940.0, 760.0)
+        let scene = ui.Scene.new<Tool>(1240.0, 872.0)
         window.run_with(mut scene, mut state, 16u64, draw, on)
+        if state.saving && window.is_open() {
+            state.saving = false
+            let save = beam_engine.Request { id: "save", command: "editor-settings-save" }
+            let response = beam_host.handle_editor(mut state.host, std.bytes.of_str(std.json.encode(save)))
+            state.notice = action_result(response, "Settings saved")
+            continue
+        }
         if !state.exporting || !window.is_open() { break }
         perform_export(mut state)
     }
@@ -115,24 +156,37 @@ fn show(move host: beam_host.Host, move peaks: Vec<u8>, move proxy: Option<std.b
     0
 }
 
-pub fn launch(demo: bool) -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Process } {
-    if !demo && std.sys.Env.var("BEAM_INPUT").is_none() { return 4 }
+pub fn launch(demo: bool) -> u8 needs { blood_x11_hotkeys.Native, blood_video_reader.Native, ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    open_studio(demo, std.sys.Env.var("BEAM_PROJECT_ID"))
+}
+
+fn open_studio(demo: bool, selected: Option<str>) -> u8 needs { blood_x11_hotkeys.Native, blood_video_reader.Native, ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if !demo && selected.is_none() && std.sys.Env.var("BEAM_INPUT").is_none() { return 4 }
     let host = beam_host.Host {
+        telemetry: std.sys.Env.var("BEAM_CURSOR_TELEMETRY"), pack_id: std.sys.Env.var("BEAM_CURSOR_PACK"),
+        preferences: std.sys.Env.var("BEAM_USER_DIRECTORY").unwrap_or(""),
+        resources: std.sys.Env.var("BEAM_RESOURCE_ROOT").unwrap_or("."),
         session: beam_engine.new_session("playground", 5000.0), display: .None,
         still: std.sys.Env.var("BEAM_STILL"),
         overlay: std.sys.Env.var("BEAM_OVERLAY"),
         input: std.sys.Env.var("BEAM_INPUT"), output: std.sys.Env.var("BEAM_OUTPUT"),
     }
     let peaks: Vec<u8> = []
-    let proxy: Option<std.bytes.Bytes> = match std.sys.Env.var("BEAM_INPUT") {
-        .Some(path) => {
+    if selected is .Some(uid) {
+        let command = std.json.encode(OpenProject { project_id: uid.clone() })
+        let _ = beam_host.handle_editor(mut host, std.bytes.of_str(command))
+        if host.media.is_none() { return 4 }
+    }
+    let proxy: Option<std.bytes.Bytes> = match host.input.clone() {
+        .Some(_) => {
             let open = beam_engine.Request { id: "open", command: "media-open" }
-            let _ = beam_host.handle(mut host, std.bytes.of_str(std.json.encode(open)))
+            if host.media.is_none() { let _ = beam_host.handle_editor(mut host, std.bytes.of_str(std.json.encode(open))) }
             let .Some(media) = host.media else { return 4 }
+            let .Some(path) = host.input else { return 4 }
             if media.audio {
                 peaks = try { blood_audio.waveform(path)? } catch { std.sys.IoError { .. } => [] }
             }
-            let decoded = try { blood_video.preview(path, media.duration_ms)? } catch { std.sys.IoError { .. } => return 4 }
+            let decoded = try { decode_preview(path, media.duration_ms)? } catch { std.sys.IoError { .. } => return 4 }
             if decoded.is_none() { return 4 }
             move decoded
         }
@@ -141,12 +195,30 @@ pub fn launch(demo: bool) -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Fs, 
     let extra: Option<std.bytes.Bytes> = .None
     if host.overlay is .Some(path) {
         let duration = host.session.head.document.overlay_duration_ms
-        extra = try { blood_video.preview(path, duration)? } catch { std.sys.IoError { .. } => return 4 }
+        extra = try { decode_preview(path, duration)? } catch { std.sys.IoError { .. } => return 4 }
         if extra.is_none() { return 4 }
     }
     show(move host, move peaks, move proxy, move extra)
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    provide { ui.WindowHost } { launch(false) }
+pub fn main() -> u8 needs { std.sys.Random, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    std.sys.Process.ignore_sigpipe()
+    provide { ui.WindowHost, blood_video_reader.Native, blood_x11_panel.Native, blood_x11_hotkeys.Native } {
+        if std.sys.Env.var("BEAM_INPUT").is_none() && std.sys.Env.var("BEAM_PROJECT_ID").is_none() { return open_hud() }
+        let _ = blood_library.migrate(std.sys.Env.var("BEAM_USER_DIRECTORY").unwrap_or(""))
+        launch(false)
+    }
+}
+
+priv fn decode_preview(path: str, duration: f64) -> Option<std.bytes.Bytes>
+    needs { blood_video_reader.Native, std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    if path.ends_with(".png") { return still_proxy(path)? }
+    if std.sys.Env.var("BEAM_VIDEO_BACKEND") is .Some(backend) {
+        if backend == "ffmpeg" { return blood_video.preview(path, duration)? }
+        if backend != "native" { return .None }
+    }
+    if !duration.is_finite() || duration < 40.0 || duration > 86400000.0 { return .None }
+    let count = (duration * 0.012).ceil().min(blood_video.MAX_FRAMES.to_f64()).to_u64()
+    let step = (duration * 1000.0 / count.to_f64()).round().to_u64()
+    blood_video_reader.frames(path, blood_video.WIDTH.to_u32(), blood_video.HEIGHT.to_u32(), 0, step, count)?
 }

@@ -1,0 +1,117 @@
+namespace beam_desktop
+
+fn two_digits(n: u64) -> str {
+    if n < 10 { return "0${n}" }
+    "${n}"
+}
+
+fn elapsed_label(seconds: u64) -> str {
+    let mins = two_digits(seconds / 60)
+    let rest = two_digits(seconds % 60)
+    "${mins}:${rest}"
+}
+
+fn run_live(mut w: ui.Window, mut h: Hud, mut scene: ui.Scene<HudAction>, mut child: std.sys.PipeChild,watch: blood_x11_panel.Watch,record: blood_x11_hotkeys.Registration,pause: blood_x11_hotkeys.Registration) needs { ui.WindowHost,blood_x11_hotkeys.Native,blood_x11_panel.Native, std.sys.Clock, std.sys.Process, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let bounds: Option<ui.Rect> = if h.panels is .Some(area) { area.reader } else { .None }
+    let box = bounds.unwrap_or(ui.Rect.new(0.0,0.0,640.0,400.0))
+    let reader = prompt_window(h.prompt_enabled,bounds)
+    defer reader.close()
+    let prompt = PromptPanel { reader: h.prompt.clone(), live: true,width: box.w,height: box.h,pinned: bounds.is_some() }
+    let script = ui.Scene.new<PromptEvent>(box.w,box.h)
+    if h.prompt_enabled && reader.is_open() {
+        prompt.icons = glyphs(mut reader,"#ededee")
+        prompt.rows = blood_teleprompter.lines(prompt.reader.document.text)
+        prompt_wrap(mut prompt)
+        prompt_command(mut prompt,"teleprompter-reset")
+        prompt_command(mut prompt,"teleprompter-play")
+    }
+    let last = std.sys.Clock.now()
+    let cam_bounds: Option<ui.Rect> = if h.panels is .Some(area) { area.camera } else { .None }
+    let preview_enabled = h.camera && (h.panels.is_none() || cam_bounds.is_some())
+    let camera = camera_panel(preview_enabled,cam_bounds)
+    defer camera.close()
+    let bubble = Bubble { frame: ui.ImageId.none(),closed: !preview_enabled || !camera.is_open() }
+    if h.paused && !bubble.closed { camera.set_visible(false) }
+    let preview = ui.Scene.new<HudAction>(200.0, 152.0)
+    let empty = ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 }
+    let events = std.buf.filled<ui.engine.HostEvent>(16u64, empty)
+    let pending = false
+    let bytes = std.bytes.Bytes.new()
+    loop {
+        let now = std.sys.Clock.now()
+        let over = blood_x11_panel.hover(watch)
+        if over != h.hover { h.hover = over; scene.invalidate() }
+        if h.prompt_enabled {
+            pump_prompt(mut reader,mut script,mut prompt,if h.paused { 0.0 } else { (now-last).to_f64()/1000000.0 })
+            last = now
+        }
+        if !pending && !h.paused && now >= bubble.next {
+            let show = h.camera && !bubble.closed
+            let line = hud_request(if show { "camera-preview-frame" } else { "status" })
+            child.write_all(std.bytes.of_str("${line}\n"))?
+            pending = true
+            bubble.next = now + (if show { 100000000u64 } else { 1000000000u64 })
+        }
+        if pending {
+            if feedback(mut child, mut bytes, false)? is .Some(line) {
+                pending = false
+                update_feedback(mut h, mut camera, mut preview, mut bubble, line)
+                if !h.active { return }
+            }
+        }
+        if h.camera && !h.paused { pump_camera(mut camera, mut preview, mut bubble,mut h) }
+        let duration = if h.paused { h.elapsed } else { h.elapsed + (std.sys.Clock.now() - h.since) }
+        let pulse = (duration / 64000000) % 20
+        if h.pulse != pulse { h.pulse = pulse; scene.invalidate() }
+        let seconds = duration / 1000000000
+        if seconds != h.seconds { h.seconds = seconds; scene.invalidate() }
+        let kind = scene.step_host_with(h, mut w, draw_hud)
+        if !(kind is ui.engine.FrameKind.Idle) { let _ = w.present(mut scene, kind, scene.wants_frame()) }
+        let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+        let open = w.poll_inputs_with(16u64, mut into, mut scene, mut h, ui.OutlineText {}, draw_hud, on_hud)
+        if open && h.action == "" {
+            if blood_x11_hotkeys.pressed(record) { h.action = std.json.encode(hud_key_action(h,false)) }
+            else if blood_x11_hotkeys.pressed(pause) { h.action = std.json.encode(hud_key_action(h,true)) }
+            else { continue }
+        }
+        if pending {
+            if feedback(mut child, mut bytes, true)? is .Some(line) {
+                pending = false
+                if !accepted(mut h, line) { h.active = false; h.action = ""; return }
+            }
+        }
+        if !open { break }
+        let event = try { std.json.decode<HudAction>(h.action)? } catch { std.json.Bad { .. } => break }
+        if event.command == "move" {
+            move_panel(mut w,mut h,event.dx,event.dy,"bar")
+        } else if event.command == "mute" {
+            if !h.paused { live_command(mut h, mut child, "mute")? }
+        } else if event.command == "pause" || event.command == "resume" {
+            live_command(mut h, mut child, event.command)?
+            if !h.active { h.action = ""; return }
+            if h.camera && !bubble.closed {
+                camera.set_visible(!h.paused)
+                if !h.paused { let _ = camera.set_window_level(.Floating); preview.invalidate() }
+            }
+        } else { break }
+        h.action = ""
+        scene.invalidate()
+    }
+}
+
+// Resize around the bottom centre so expanding the area selector never pushes
+// the capture buttons past the lower edge of the work area.
+fn place_hud(mut w: ui.Window, old_w: f32, old_h: f32, width: f32, height: f32) needs { ui.WindowHost } {
+    let before = w.panel_origin()
+    let display = w.window_display()
+    w.set_logical_size(width.to_u32(), height.to_u32())
+    if before is .Some(pos) {
+        if display is .Some(d) {
+            let r = d.visible_rect()
+            let x = pos.0 + (old_w-width)*0.5
+            let y = if d.top_left_origin() { pos.1+old_h-height } else { pos.1 }
+            let _ = w.set_panel_origin(x.clamp(r.x, (r.x+r.w-width).max(r.x)), y.clamp(r.y, (r.y+r.h-height).max(r.y)))
+        }
+    }
+    let _ = w.set_window_level(.Floating)
+}

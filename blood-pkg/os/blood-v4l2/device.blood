@@ -1,0 +1,126 @@
+namespace blood_v4l2
+
+pub shareable extern service Linux {
+    priv fn open(path: std.ffi.CStr, flags: i32, ...mode: u32) -> i32 fails { std.os.Errno } = "open";
+    priv fn close(fd: i32) -> i32 = "close";
+    priv fn control(fd: i32, op: u64, ...mut data: Control) -> i32 fails { std.os.Errno } = "ioctl";
+    priv fn map(addr: u64, size: u64, prot: i32, flags: i32, fd: i32, offset: u64) -> u64 = "mmap";
+    priv fn unmap(addr: u64, size: u64) -> i32 = "munmap";
+    priv fn poll(mut fd: PollFd, count: std.ffi.CNfds, timeout: i32) -> i32 = "poll";
+    priv fn copy(@ptr mut dst: [u8], source: u64, len: u64) -> u64 = "memcpy";
+}
+
+priv fn problem(code: i32) -> blood_webcam.CaptureError {
+    match code {
+        1 | 13 => .Denied,
+        16 => .Busy,
+        2 | 6 | 19 => .Unavailable,
+        22 | 25 => .Unsupported,
+        _ => .Lost,
+    }
+}
+
+priv fn ioctl(fd: i32, op: u64, mut data: Control) needs { Linux } fails { blood_webcam.CaptureError } {
+    try { let _ = Linux.control(fd, op, mut data)? }
+    catch { std.os.Errno { code } => fail problem(code) }
+}
+
+priv fn configure(fd: i32, width: u32, height: u32) -> blood_webcam.Format
+    needs { Linux } fails { blood_webcam.CaptureError } {
+    let caps = Control {}
+    ioctl(fd, 0x80685600, mut caps)?
+    let flags = if caps.words[21] & 0x80000000u32 != 0 { caps.words[22] } else { caps.words[21] }
+    if flags & 0x04000001u32 != 0x04000001u32 { fail blood_webcam.CaptureError.Unsupported }
+    let fmt = Control {}
+    fmt.words[0] = 1
+    fmt.words[2] = width
+    fmt.words[3] = height
+    fmt.words[4] = 0x47504a4du32
+    ioctl(fd, 0xc0d05605, mut fmt)?
+    let pixel: blood_webcam.Pixel = match fmt.words[4] {
+        0x47504a4d => .Mjpeg,
+        0x56595559 => .Yuyv,
+        _ => fail blood_webcam.CaptureError.Unsupported,
+    }
+    let size = fmt.words[7].to_u64()
+    if fmt.words[2] != width || fmt.words[3] != height || size == 0 || size > 16777216 ||
+        (pixel == .Yuyv && (fmt.words[6] != width * 2 || width % 2 != 0)) {
+        fail blood_webcam.CaptureError.Unsupported
+    }
+    let rate = Control {}
+    rate.words[0] = 1
+    rate.words[3] = 1
+    rate.words[4] = 30
+    ioctl(fd, 0xc0cc5616, mut rate)?
+    if rate.words[3] == 0 || rate.words[4].to_u64() != rate.words[3].to_u64() * 30 {
+        fail blood_webcam.CaptureError.Unsupported
+    }
+    blood_webcam.Format { width, height, pixel, capacity: size, stride: fmt.words[6] }
+}
+
+priv fn buffer(index: u32) -> Control {
+    let b = Control {}
+    b.words[0] = index
+    b.words[1] = 1
+    b.words[15] = 1
+    b
+}
+
+priv fn start_stream(fd: i32) needs { Linux } fails { blood_webcam.CaptureError } {
+    let kind = Control {}
+    kind.words[0] = 1
+    ioctl(fd, 0x40045612, mut kind)?
+}
+
+priv fn release(buffers: Vec<Mapping>) needs { Linux } {
+    for b in buffers { let _ = Linux.unmap(b.address, b.size) }
+}
+
+priv fn allocate(fd: i32, mut buffers: Vec<Mapping>) needs { Linux } fails { blood_webcam.CaptureError } {
+    let request = Control {}
+    request.words[0] = 3
+    request.words[1] = 1
+    request.words[2] = 1
+    ioctl(fd, 0xc0145608, mut request)?
+    let count = request.words[0]
+    if count < 2 || count > 4 { fail blood_webcam.CaptureError.Unsupported }
+    for i in 0u32..count {
+        let b = buffer(i)
+        ioctl(fd, 0xc0585609, mut b)?
+        let size = b.words[18].to_u64()
+        if size == 0 || size > 16777216 { fail blood_webcam.CaptureError.Unsupported }
+        let addr = Linux.map(0, size, 3, 1, fd, b.words[16].to_u64())
+        if addr == std.u64.MAX { fail blood_webcam.CaptureError.Unavailable }
+        buffers.push(Mapping { address: addr, size })
+        ioctl(fd, 0xc058560f, mut b)?
+    }
+}
+
+priv fn connect(index: u32, width: u32, height: u32) -> Session needs { Linux } fails { blood_webcam.CaptureError } {
+    if !(std.os.target() is .Linux) || index > 65535 || width == 0 || height == 0 || width > 8192 || height > 8192 {
+        fail blood_webcam.CaptureError.Unsupported
+    }
+    // O_RDWR | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW. Only a numeric local device.
+    let fd = provide { std.mem.Arena } {
+        try {
+            let path = std.ffi.CStr.from_str("/dev/video${index}")?
+            Linux.open(path, 0xa0802, 0)?
+        } catch {
+            std.os.Errno { code } => fail problem(code),
+            std.Malformed { .. } => fail blood_webcam.CaptureError.Unsupported,
+        }
+    }
+    let buffers: Vec<Mapping> = []
+    let ok = false
+    defer {
+        if !ok {
+            release(buffers)
+            let _ = Linux.close(fd)
+        }
+    }
+    let format = configure(fd, width, height)?
+    allocate(fd, mut buffers)?
+    start_stream(fd)?
+    ok = true
+    Session { fd, format, buffers: buffers.clone() }
+}

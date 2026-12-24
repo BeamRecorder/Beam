@@ -1,0 +1,112 @@
+namespace beam_desktop
+
+fn short_name(name: str, limit: u64) -> str {
+    if name.len <= limit { return name.clone() }
+    let bytes = std.bytes.of_str(name)
+    let end = limit
+    while end > 0 && (bytes[end] & 192u8) == 128u8 { end -= 1 }
+    let text = try { std.text.from_utf8_slice(bytes[0..end])? } catch { std.Malformed { .. } => return "…" }
+    "${text}…"
+}
+
+fn populate_sources(mut state: SourcePicker, h: Hud) {
+    for index in 0u64..h.sources.len() {
+        let c = h.sources[index]
+        if (state.windows && c.kind != "window") || (!state.windows && c.kind != "display") { continue }
+        if c.label == "Beam Capture" || c.label == "Beam Sources" { continue }
+        let portal = c.id.starts_with("portal:")
+        let detail = if portal { "System picker" } else if state.windows { "Window" } else { "Display" }
+        let aspect = 1.6f32
+        if c.capabilities.formats.len() > 0 {
+            let f = c.capabilities.formats[0]
+            if f.height > 0 && f.width > 0 {
+                detail = "${f.width} × ${f.height}"
+                aspect = f.width.to_f32()/f.height.to_f32()
+            }
+        }
+        let query = std.text.lower("${c.label} ${detail}")
+        state.cards.push(SourceCard { id: c.id.clone(), index, title: short_name(c.label, 12),
+            detail, query, portal, aspect, image: ui.ImageId.none() })
+    }
+    filter_sources(mut state)
+}
+
+fn thumb_pixels(line: str) -> Option<image.Image> {
+    let thumb = try { std.json.decode<beam_engine.Success<SourceThumb>>(line)?.result.thumbnail }
+        catch { std.json.Bad { .. } => return .None }
+    let b64 = try { std.text.strip_prefix(thumb, "data:image/jpeg;base64,")? } catch { std.NotFound {} => return .None }
+    let data = try { std.enc.base64_decode_vec(std.bytes.of_str(b64), .Standard)? }
+        catch { std.Malformed { .. } => return .None }
+    try { .Some(image.decode(data.view_of(), image.Caps { max_pixels: 230400 })?) } catch {
+        image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => .None
+    }
+}
+
+fn source_loop(mut state: SourcePicker, mut win: ui.Window, mut child: std.sys.PipeChild)
+    needs { ui.WindowHost, std.sys.Process } fails { std.sys.IoError } {
+    let scene = ui.Scene.new<SourceEvent>(state.width, 200.0)
+    let events = std.buf.filled<ui.engine.HostEvent>(16u64, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
+    let bytes = std.bytes.Bytes.new()
+    let pending: Option<u64> = .None
+    while !state.done && win.is_open() {
+        if pending is .Some(i) {
+            if feedback(mut child, mut bytes, false)? is .Some(line) {
+                if thumb_pixels(line) is .Some(img) {
+                    state.cards[i].image = win.upload_image(img.pixels.view_of(), img.w.to_u64(), img.h.to_u64())
+                    scene.invalidate()
+                }
+                pending = .None
+            }
+        }
+        if pending.is_none() {
+            for j in state.first..source_end(state) {
+                let i = state.results[j]
+                if state.cards[i].portal || state.cards[i].tried { continue }
+                let line = std.json.encode(PreviewLine { source: state.cards[i].id.clone() })
+                child.write_all(std.bytes.of_str("${line}\n"))?
+                state.cards[i].tried = true
+                pending = .Some(i)
+                break
+            }
+        }
+        let kind = scene.step_host_with(state, mut win, draw_sources)
+        if !(kind is ui.engine.FrameKind.Idle) { let _ = win.present(mut scene, kind, scene.wants_frame()) }
+        let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 16u64)
+        if !win.poll_inputs_with(16u64, mut into, mut scene, mut state, ui.OutlineText {}, draw_sources, on_source) { break }
+    }
+}
+
+fn pick_source(mut w: ui.Window, mut h: Hud, windows: bool, selected: str) -> bool
+    needs { ui.WindowHost, blood_x11_panel.Native, std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let width = if windows { 752.0f32 } else { 640.0f32 }
+    let origin = w.window_display()
+    if origin is .Some(d) { width = width.min(d.visible_rect().w-16.0) }
+    let win = ui.Window.open(width, 200.0, "Beam Sources", .Dark, .FloatingPanel { focus: .Activating, start_hidden: true })
+    if !win.is_open() { h.notice = "Cannot open picker"; return false }
+    defer win.close()
+    let _ = blood_x11_panel.undecorate("Beam Sources")
+    if origin is .Some(d) {
+        let r = d.visible_rect()
+        let _ = win.set_panel_origin(r.x+(r.w-width)*0.5, r.y+(r.h-200.0)*0.5)
+    }
+    let state = SourcePicker { windows, width, selected: selected.clone(), field: ui.TextField {},
+        icons: glyphs(mut win, "#dadbe0"), capacity: ((width-40.0)/120.0).floor().max(1.0).to_u64() }
+    populate_sources(mut state, h)
+    let program = std.sys.Env.var("BEAM_CAPTURE_ENGINE").unwrap_or(".blood/beam-headless")
+    let child = try { std.sys.spawn_stdin(std.sys.Command {
+        program: move program, args: [], cwd: ".", stdout: .Capture, stderr: .Inherit, timeout_ns: 0,
+    })? } catch { std.sys.IoError { .. } => { h.notice = "Preview unavailable"; return false } }
+    defer child.abort()
+    w.set_visible(false)
+    defer { w.set_visible(true); let _ = w.set_window_level(.Floating) }
+    win.set_visible(true)
+    let _ = win.set_window_level(.Floating)
+    try { source_loop(mut state, mut win, mut child)? } catch { std.sys.IoError { .. } => { h.notice = "Preview unavailable"; return false } }
+    if state.picked is .Some(i) && i < state.cards.len() && state.cards[i].index < h.sources.len() {
+        h.index = state.cards[i].index
+        h.target = if windows { "window" } else { "display" }
+        h.notice = ""
+        return true
+    }
+    false
+}

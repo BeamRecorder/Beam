@@ -10,32 +10,28 @@ Conserver des bibliothèques sans fenêtre ni accès implicite au disque. Repren
 
 **À prévoir** — aucune.
 
-[Point de départ](../../blood-pkg/blood-geometry/) — Normalisation de rectangles. Parité à établir.
-
-- [ ] Définir points, tailles, rectangles, matrices, espaces normalisés et conventions de bord.
-- [ ] Porter conversion logique ↔ pixels, DPI fractionnaire, intersection, rotation et projection inverse.
-- [ ] Retrouver la même sélection après aller-retour sur deux moniteurs de densités différentes, origine négative comprise.
-- [ ] Livrer `blood-pkg/blood-geometry/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
+- [x] Définir points, tailles, rectangles, matrices, espaces normalisés et conventions de bord.
+- [x] Porter conversion logique ↔ pixels, DPI fractionnaire, intersection, rotation et projection inverse.
+- [x] Retrouver la même sélection après aller-retour sur deux moniteurs de densités différentes, origine négative comprise.
+- [x] Livrer `blood-pkg/blood-geometry/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison). [Preuve datée](../PARITE.md#blood-geometry).
 
 ## blood-time
 
 **À prévoir** — aucune.
 
-- [ ] Définir origine monotone, bases de temps rationnelles, nanosecondes de capture et millisecondes de montage.
-- [ ] Porter LinearTimestampMapper, saturation, erreurs avant origine, refus des retours et mise en correspondance des pistes.
-- [ ] Consigner les timestamps d’une pause et d’une reprise avec cadence variable et conserver le temps de session écoulé.
-- [ ] Livrer `blood-pkg/blood-time/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
+- [x] Définir origine monotone, bases de temps rationnelles, nanosecondes de capture et millisecondes de montage.
+- [x] Porter LinearTimestampMapper, saturation, erreurs avant origine, refus des retours et mise en correspondance des pistes.
+- [x] Consigner les timestamps d’une pause et d’une reprise avec cadence variable et conserver le temps de session écoulé.
+- [x] Livrer `blood-pkg/blood-time/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison). [Preuve datée](../PARITE.md#blood-time).
 
 ## blood-motion
 
 **À prévoir** — motion officiel.
 
-[Point de départ](../../blood-pkg/blood-motion/) — Progression cinématique et glide. Parité à établir.
-
-- [ ] Recenser ressorts, interpolation, enveloppes, accélération et amortissement dans le moteur existant.
-- [ ] Implémenter évaluation à temps arbitraire, continuité et mouvement réduit en utilisant les primitives officielles.
-- [ ] Produire les mêmes positions aux mêmes instants en lecture, retour arrière et rendu hors ligne.
-- [ ] Livrer `blood-pkg/blood-motion/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
+- [x] Recenser ressorts, interpolation, enveloppes, accélération et amortissement dans le moteur existant.
+- [x] Implémenter évaluation à temps arbitraire, continuité et mouvement réduit en utilisant les primitives officielles.
+- [x] Produire les mêmes positions aux mêmes instants en lecture, retour arrière et rendu hors ligne.
+- [x] Livrer `blood-pkg/blood-motion/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison). [Preuve datée](../PARITE.md#blood-motion).
 
 ## blood-camera
 
@@ -61,19 +57,19 @@ Conserver des bibliothèques sans fenêtre ni accès implicite au disque. Repren
 
 **À prévoir** — aucune.
 
-- [ ] Définir états immuables, révisions et groupes de modifications sans connaître les types Beam.
-- [ ] Grouper les gestes, invalider le redo après divergence et appliquer la limite configurée de 50 états côté moteur.
-- [ ] Une opération composée s’annule en une fois. Une transaction rejetée conserve état, révision et historique.
-- [ ] Livrer `blood-pkg/blood-history/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
+- [x] Définir états immuables, révisions et groupes de modifications sans connaître les types Beam.
+- [x] Grouper les gestes, invalider le redo après divergence et appliquer la limite configurée de 50 états côté moteur.
+- [x] Une opération composée s’annule en une fois. Une transaction rejetée conserve état, révision et historique.
+- [x] Livrer `blood-pkg/blood-history/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison). [Preuve datée](../PARITE.md#blood-history).
 
 ## blood-storage
 
-**À prévoir** — services standard de fichiers.
+**Critères vérifiés sous Linux** — [preuves et limites](../PARITE.md#blood-storage).
 
-- [ ] Séparer lecture, écriture temporaire, validation des chemins et publication atomique.
-- [ ] Porter remplacement, synchronisation, gestion du disque plein, nettoyage et récupération après interruption.
-- [ ] Après arrêt en cours d’écriture, rouvrir le dernier document valide et identifier les fichiers récupérables.
-- [ ] Livrer `blood-pkg/blood-storage/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
+- [x] Séparer lecture, écriture temporaire, validation des chemins et publication atomique.
+- [x] Porter remplacement, synchronisation, gestion du disque plein, nettoyage et récupération après interruption.
+- [x] Après arrêt en cours d’écriture, rouvrir le dernier document valide et identifier les fichiers récupérables.
+- [x] Livrer `blood-pkg/blood-storage/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison). [Preuve datée](../PARITE.md#blood-storage).
 
 ## blood-system-metrics
 

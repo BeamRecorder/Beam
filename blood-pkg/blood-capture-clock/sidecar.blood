@@ -1,0 +1,24 @@
+namespace blood_capture_clock
+
+pub fn session_ns(clock: SidecarClock, slot: u64) -> u64 requires clock.rate > 0 {
+    clock.start_ns + (slot/clock.rate)*1000000000 + (slot%clock.rate)*1000000000/clock.rate
+}
+
+pub fn sample_pointer(c: Control, sample: PointerSample) {
+    std.sync.Mutex.with<Vec<PointerSample>, ()>(c.positions, |mut points: Vec<PointerSample>| {
+        let n = points.len()
+        if n < 324001 {
+            if n == 0 || points[n-1].x != sample.x || points[n-1].y != sample.y {
+                points.push(sample)
+            } else if n >= 2 && points[n-2].x == sample.x && points[n-2].y == sample.y {
+                points[n-1] = sample
+            } else { points.push(sample) }
+        }
+    })
+}
+
+pub fn take_positions(c: Control) -> Vec<PointerSample> {
+    std.sync.Mutex.with<Vec<PointerSample>, Vec<PointerSample>>(c.positions, |mut points: Vec<PointerSample>| {
+        std.mem.replace<Vec<PointerSample>>(mut points, [])
+    })
+}

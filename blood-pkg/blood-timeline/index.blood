@@ -1,0 +1,42 @@
+namespace blood_timeline
+
+pub fn to_pixels(axis: Axis, ms: f64) -> f64 {
+    if !ms.is_finite() || axis.duration_ms <= 0.0 || axis.width_px <= 0.0 { return 0.0 }
+    ms * axis.width_px / axis.duration_ms
+}
+
+pub fn to_time(axis: Axis, px: f64) -> f64 {
+    if !px.is_finite() || axis.duration_ms <= 0.0 || axis.width_px <= 0.0 { return 0.0 }
+    px * axis.duration_ms / axis.width_px
+}
+
+// Indices borrow no clip data. Rebuild after replacing or editing the document.
+// A validated track cannot contain overlapping intervals.
+pub fn index_track(clips: Vec<Clip>, track: str) -> IntervalIndex {
+    let index = IntervalIndex {}
+    for i in 0u64..clips.len() {
+        if clips[i].track_id == track { index.slots.push(i) }
+    }
+    index.slots.sort_by { a, b =>
+        let x = clips[a].timeline_start_ms
+        let y = clips[b].timeline_start_ms
+        if x < y { .Less } else if x > y { .Greater } else { std.text.cmp(clips[a].id, clips[b].id) }
+    }
+    move index
+}
+
+pub fn lookup(index: IntervalIndex, clips: Vec<Clip>, time: f64) -> Option<u64> {
+    if !time.is_finite() { return .None }
+    let lo = 0u64
+    let hi = index.slots.len()
+    while lo < hi {
+        let mid = lo + (hi-lo)/2
+        let n = index.slots[mid]
+        if n >= clips.len() { return .None }
+        if clips[n].timeline_start_ms <= time { lo = mid+1 } else { hi = mid }
+    }
+    if lo == 0 { return .None }
+    let i = index.slots[lo-1]
+    if time >= end_ms(clips[i]) { return .None }
+    .Some(i)
+}

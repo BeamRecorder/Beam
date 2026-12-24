@@ -1,0 +1,26 @@
+namespace blood_time
+
+@derive(Copy)
+pub struct SessionClock { epoch: u64 }
+
+@derive(Copy)
+pub struct Mapper {
+    origin: u64,
+    session_ns: u64,
+    rate: u64,
+    last: Option<u64> = .None,
+}
+
+@derive(Copy, Eq)
+pub enum Error { ZeroRate, BeforeOrigin, Regression }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Anchor {
+    pub track_id: str,
+    pub session_ns: u64,
+    pub native_position: u64,
+    pub native_rate: u64,
+}
+
+pub struct Series { entries: Vec<Anchor> = [] }

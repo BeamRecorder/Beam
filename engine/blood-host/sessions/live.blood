@@ -1,0 +1,165 @@
+namespace beam_host
+
+pub fn snapshot_status(take: Take) -> CaptureStatus {
+    CaptureStatus { durable: take.durable, state: take.state.clone(), session_id: take.manifest.session_id.clone(),
+        manifest_path: std.path.join(take.folder, "manifest.json"), screen_available: take.state != "failed" }
+}
+
+pub fn session_reply(take: Take, id: str, status: bool) -> str {
+    if status { return beam_engine.success(id, snapshot_status(take)) }
+    let path = std.path.join(take.folder, "manifest.json")
+    beam_engine.success(id, SessionReply { durable: take.durable, state: take.state.clone(),
+        session_id: take.manifest.session_id.clone(), manifest_path: move path })
+}
+
+fn segment_name(n: u64) -> str {
+    if n < 10 { return "segment-000${n}" }
+    if n < 100 { return "segment-00${n}" }
+    if n < 1000 { return "segment-0${n}" }
+    "segment-${n}"
+}
+
+pub fn next_job(take: Take, id: str) -> Option<Job> needs { blood_disk.Native } {
+    let free = blood_disk.available(take.folder)?
+    if free < take.minimum { return .None }
+    let segment = segment_name(take.generation + 1)
+    let selected = take.manifest.selected_sources
+    .Some(Job { id: id.clone(), source: take.source.clone(), area: take.area, photo: false,
+        output: std.path.join(take.folder, "screen/${segment}.mp4"), segment: move segment,
+        root: take.folder.clone(), optional: take.optional, mic_device: take.mic_device.clone(), companion: selected.camera.clone(),
+        camera_width: take.camera_width, camera_height: take.camera_height,
+        microphone: selected.microphone.is_some(), system_audio: selected.system_audio.is_some() })
+}
+
+pub fn arm(job: Job) -> blood_capture_clock.Control {
+    let count = if job.companion.is_some() { 2u64 } else { 1u64 }
+    if job.microphone { count += 1 }
+    if job.system_audio { count += 1 }
+    blood_capture_clock.gated(count, true)
+}
+
+pub fn activate(mut take: Take) needs { std.sys.Random, std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
+    let now = std.sys.Clock.now()
+    if take.generation == 0 { take.manifest.session_start_monotonic_ns = now }
+    take.generation += 1
+    let start = now - take.manifest.session_start_monotonic_ns
+    let name = segment_name(take.generation)
+    for i in 0u64..take.manifest.tracks.len() {
+        let kind = take.manifest.tracks[i].kind.clone()
+        if kind == "cursor" {
+            if take.generation == 1 {
+                take.manifest.tracks[i].segments.push(Segment { segment_id: uuid()?, start_ns: 0, path: "cursor/cursor.json" })
+            }
+            take.manifest.tracks[i].status = "recording"
+            continue
+        }
+        let suffix = if kind == "screen" || kind == "camera" { "mp4" } else { "wav" }
+        take.manifest.tracks[i].segments.push(Segment { segment_id: uuid()?, start_ns: start, path: "${kind}/${name}.${suffix}" })
+        take.manifest.tracks[i].status = "recording"
+    }
+    take.state = "recording"
+    checkpoint(mut take)?
+}
+
+pub fn close_tracks(mut take: Take, stop_ns: u64, control: blood_capture_clock.Control) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let elapsed = stop_ns - take.manifest.session_start_monotonic_ns
+    for i in 0u64..take.manifest.tracks.len() {
+        if take.manifest.tracks[i].kind == "cursor" {
+            save_positions(mut take, control)?
+            let end = take.manifest.tracks[0].segments[take.generation-1].end_ns
+            take.manifest.tracks[i].segments[0].end_ns = end
+            take.manifest.tracks[i].segments[0].complete = true
+            take.manifest.tracks[i].status = "paused"
+            take.manifest.tracks[i].metrics.samples_received = take.positions.len()
+            continue
+        }
+        let j = take.manifest.tracks[i].segments.len() - 1
+        let segment = take.manifest.tracks[i].segments[j].clone()
+        let path = std.path.join(take.folder, segment.path)
+        if take.optional && take.manifest.tracks[i].kind != "screen" && !std.sys.Fs.exists(path)? {
+            let _ = take.manifest.tracks[i].segments.try_remove(j)
+            take.manifest.tracks[i].status = "failed"
+            take.manifest.tracks[i].termination_reason = .Some("Optional source unavailable")
+            let kind = take.manifest.tracks[i].kind.clone()
+            take.manifest.warnings.push("Missing ${kind} segment ${take.generation}")
+            continue
+        }
+        let meta = std.sys.Fs.stat(path)?
+        if meta.kind != .File || meta.len < 44 { fail std.sys.io(.Invalid, path) }
+        let end = elapsed
+        if path.ends_with(".wav") {
+            let frames = (meta.len - 44) / 8
+            take.manifest.tracks[i].metrics.samples_received += frames
+            end = segment.start_ns + frames * 1000000000 / 48000
+        } else {
+            let .Some(media) = probe(path) else { fail std.sys.io(.Invalid, path) }
+            let fps = if take.manifest.tracks[i].kind == "camera" { 30u32 } else { take.area.fps }
+            take.manifest.tracks[i].metrics.frames_encoded += (media.duration_ms * fps.to_f64() / 1000.0 + 0.5).floor().to_u64()
+            end = segment.start_ns + (media.duration_ms * 1000000.0).to_u64()
+        }
+        if end > take.manifest.duration_ns { take.manifest.duration_ns = end }
+        take.manifest.tracks[i].segments[j].end_ns = .Some(end)
+        take.manifest.tracks[i].termination_reason = .None
+        take.manifest.tracks[i].segments[j].complete = true
+        take.manifest.tracks[i].status = "paused"
+    }
+    if elapsed > take.manifest.duration_ns { take.manifest.duration_ns = elapsed }
+    save_journals(mut take)?
+    take.state = "paused"
+    checkpoint(mut take)?
+}
+
+pub fn finalize(mut take: Take, id: str) -> str needs { std.sys.Fs, std.sys.Clock } {
+    if take.generation == 0 || take.state != "paused" { return beam_engine.failure(id, "invalid-transition", "No closed segments") }
+    for i in 0u64..take.manifest.tracks.len() {
+        if take.manifest.tracks[i].status != "failed" { take.manifest.tracks[i].status = "completed" }
+    }
+    take.manifest.completed = true
+    try {
+        checkpoint(mut take)?
+        take.durable = index_session(take)? && take.durable
+        let mode = if take.project.contains("/instant/") || take.project.contains("\\instant\\") { "instant" } else { "studio" }
+        try { blood_library.project(take.project, mode)? } catch { std.sys.IoError { .. } => { take.manifest.warnings.push("Library layout pending"); checkpoint(mut take)? } }
+        std.sys.Fs.remove(std.path.join(take.folder, "manifest.partial.json"))?
+    } catch { std.sys.IoError { kind, .. } => { take.state = "recoverable"; return storage_failure(id, kind) } }
+    take.state = "completed"
+    session_reply(take, id, false)
+}
+
+pub fn abandon(take: Take, id: str) -> str needs { std.sys.Fs } {
+    if !blood_storage.discard(take.folder) { return beam_engine.failure(id, "storage-error", "Cannot remove session") }
+    if take.created {
+        try {
+            let entries = std.sys.Fs.list(take.project)?
+            if entries.len() == 1 && entries[0].name == "project.json" {
+                let path = std.path.join(take.project, "project.json")
+                let bytes = blood_storage.read(path, 16777216)?
+                let project = std.json.decode_bytes<Project>(bytes.view_of())?
+                if project.project_id == take.manifest.project_id && project.sessions.len() == 0 &&
+                    project.created_at_utc == project.updated_at_utc && project.created_at_utc == take.manifest.created_at_utc {
+                    std.sys.Fs.remove(path)?
+                    std.sys.Fs.remove(take.project)?
+                }
+            }
+        } catch { std.sys.IoError { .. } | std.json.Bad { .. } => return beam_engine.failure(id, "storage-error", "Cannot remove empty project") }
+    }
+    beam_engine.success(id, Idle {})
+}
+
+pub fn portal(take: Take) -> Option<blood_screen.Selection> {
+    if take.source is .Portal(s) { return .Some(s) }
+    .None
+}
+
+pub fn live_status(take: Take, id: str, control: blood_capture_clock.Control) -> str {
+    let failed_tracks: Vec<str> = []
+    if blood_capture_clock.audio_failed(control, true) { failed_tracks.push("system-audio") }
+    if blood_capture_clock.audio_failed(control, false) { failed_tracks.push("microphone") }
+    let state = if failed_tracks.len() > 0 && take.state == "recording" { "degraded" } else { take.state.clone() }
+    beam_engine.success(id, CaptureStatus { failed_tracks: move failed_tracks, microphone_level: blood_capture_clock.level(control, false),
+        durable: take.durable, state, session_id: take.manifest.session_id.clone(),
+        manifest_path: std.path.join(take.folder, "manifest.json"), screen_available: !blood_capture_clock.cancelled(control),
+        system_audio_level: blood_capture_clock.level(control, true) })
+}
+
+pub fn has_microphone(take: Take) -> bool { take.manifest.selected_sources.microphone.is_some() }

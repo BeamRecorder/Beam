@@ -1,24 +1,32 @@
 namespace headless
-pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Random, std.sys.Stdio, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Process.ignore_sigpipe()
+    let user = std.sys.Env.var("BEAM_USER_DIRECTORY").unwrap_or("")
     let host = beam_host.Host {
+        telemetry: std.sys.Env.var("BEAM_CURSOR_TELEMETRY"), pack_id: std.sys.Env.var("BEAM_CURSOR_PACK"),
+        preferences: user.clone(),
+        resources: std.sys.Env.var("BEAM_RESOURCE_ROOT").unwrap_or("."),
         session: beam_engine.new_session("untitled", 0.0),
+        mic_device: match std.sys.Env.var("BEAM_MIC_ID") { .Some(uid) => uid.clone(), .None => "" },
+        mic_output: std.sys.Env.var("BEAM_MIC_OUTPUT"), system_output: std.sys.Env.var("BEAM_SYSTEM_OUTPUT"),
+        document_path: std.sys.Env.var("BEAM_DOCUMENT"),
+        discovery: std.sys.Env.var("BEAM_SCREEN_DISCOVERY") == .Some("1"),
+        shots: blood_library.destination(user, "screenshot", std.sys.Env.var("BEAM_SHOTS")),
+        instant_recordings: blood_library.destination(user,"instant",std.sys.Env.var("BEAM_RECORDINGS")),
+        recordings: blood_library.destination(user, "studio", std.sys.Env.var("BEAM_RECORDINGS")),
+        architecture: match std.os.host_arch() { .Some(.Aarch64) => "aarch64", .Some(.X86_64) => "x86_64", _ => "unknown" },
+        temp: std.sys.temp_dir(),
         display: std.sys.Env.var("BEAM_X11_NUMBER"),
+        screen: std.sys.Env.var("BEAM_SCREEN_ID"),
+        window: std.sys.Env.var("BEAM_WINDOW_ID"),
+        camera_selection: std.sys.Env.var("BEAM_CAMERA_SELECTION") == .Some("1"),
+        camera: std.sys.Env.var("BEAM_CAMERA_ID"),
         still: std.sys.Env.var("BEAM_STILL"),
         overlay: std.sys.Env.var("BEAM_OVERLAY"),
         input: std.sys.Env.var("BEAM_INPUT"), output: std.sys.Env.var("BEAM_OUTPUT"),
     }
     let reader = std.io.StdinLineReader.new(std.io.Options.bounded(1048576))
-    loop {
-        let next = try { reader.next_line_bytes()? } catch {
-            std.io.TooLong { .. } => {
-                std.sys.Stdio.write_out("${beam_engine.invalid_line()}\n")?
-                continue
-            }
-            _ => ?
-        }
-        let .Some(line) = next else { break }
-        let reply = beam_host.handle(mut host, line)
-        std.sys.Stdio.write_out("${reply}\n")?
-        if host.session.scene.closed { break }
+    provide { blood_clipboard.Native, blood_disk.Native, blood_pipewire.Native, blood_coreaudio.Native, blood_wasapi.Native, blood_video_reader.Native, blood_screen.Native, blood_v4l2.Linux, blood_avfoundation.Native, blood_media_foundation.Native } {
+        provide { blood_audio_input.Live, blood_screen.Live, blood_camera_input.Live, std.tasks.PoolTasks } { serve(mut host, mut reader)? }
     }
 }

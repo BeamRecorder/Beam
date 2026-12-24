@@ -1,0 +1,40 @@
+namespace beam_desktop
+
+fn select_capture_mode(mut h: Hud,command: str) needs { std.sys.Fs } {
+    let before = h.options.clone()
+    h.video = command != "capture-photo"
+    h.instant = command == "capture-instant"
+    h.options.capture_mode = if h.instant { "instant" } else if h.video { "studio" } else { "screenshot" }
+    if h.preferences != "" { save_options(mut h,before) }
+}
+
+fn open_snip(mut h: Hud) {
+    h.saved_mode = if h.instant { "instant" } else if h.video { "studio" } else { "screenshot" }
+    h.saved_collapsed = h.collapsed
+    h.collapsed = false
+    h.quick = true
+    h.video = h.options.capture_mode != "screenshot"
+    h.instant = h.options.capture_mode == "instant"
+    h.target = "display"
+    h.area_map = false
+    h.panels = .None
+    h.notice = ""
+}
+
+fn close_snip(mut h: Hud) {
+    h.quick = false
+    h.video = h.saved_mode != "screenshot"
+    h.instant = h.saved_mode == "instant"
+    h.collapsed = h.saved_collapsed
+    h.remaining = 0
+    h.panels = .None
+    h.area_map = false
+    h.target = "display"
+    h.index = h.sources.len()
+    for i in 0u64..h.sources.len() { if h.sources[i].kind == "display" { h.index = i; break } }
+}
+
+fn snip_key_action(h: Hud) -> HudAction {
+    let phase = if h.remaining > 0 { "countdown" } else if h.quick { "snip" } else { "idle" }
+    HudAction { command: beam_host.shortcut_command("quickSnip.toggle",phase) }
+}

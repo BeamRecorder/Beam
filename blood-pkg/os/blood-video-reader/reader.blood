@@ -1,0 +1,41 @@
+namespace blood_video_reader
+
+pub shareable extern service Native {
+    priv fn decode(path: std.ffi.CStr, width: u32, height: u32, start_us: u64,
+        step_us: u64, mut out: [u8]) -> i32 = "blood_video_decode";
+}
+
+// Straight RGBA8, opaque black bars. The caller grants a trusted local file.
+pub fn frames(path: str, width: u32, height: u32, start_us: u64, step_us: u64, count: u64)
+    -> Option<std.bytes.Bytes> needs { Native, std.sys.Fs } fails { std.sys.IoError } {
+    if path == "" || path.contains("://") || width == 0 || height == 0 || width > 8192 || height > 8192 ||
+        count == 0 || count > 256 || step_us > 60000000 || start_us > 86400000000 ||
+        (count > 1 && step_us == 0) { return .None }
+    let size = width.to_u64() * height.to_u64() * count * 4
+    if size > 134217728 { return .None }
+    let stat = std.sys.Fs.stat(path)?
+    if stat.kind != .File || stat.len == 0 { return .None }
+    let bytes = std.bytes.Bytes.zeroed(size)
+    let out = bytes.slice_mut(0, size)
+    if !decode_into(path, width, height, start_us, step_us, mut out) { return .None }
+    .Some(move bytes)
+}
+
+priv fn decode_into(path: str, width: u32, height: u32, start_us: u64, step_us: u64, mut out: [u8])
+    -> bool needs { Native } {
+    provide { std.mem.Arena } {
+        let local = try { std.ffi.CStr.from_str(path)? } catch { std.Malformed { .. } => return false }
+        Native.decode(local, width, height, start_us, step_us, mut out) == 0
+    }
+}
+
+pub fn frame(path: str, width: u32, height: u32, start_us: u64, mut out: [u8])
+    -> bool needs { Native, std.sys.Fs } fails { std.sys.IoError } {
+    if path == "" || path.contains("://") || width == 0 || height == 0 || width > 8192 || height > 8192 ||
+        start_us > 86400000000 || out.len > 134217728 || out.len != width.to_u64() * height.to_u64() * 4 {
+        return false
+    }
+    let stat = std.sys.Fs.stat(path)?
+    if stat.kind != .File || stat.len == 0 { return false }
+    decode_into(path, width, height, start_us, 0, mut out)
+}

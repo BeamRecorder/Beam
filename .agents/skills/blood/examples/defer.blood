@@ -1,0 +1,49 @@
+/// `defer` runs cleanup actions in reverse (LIFO) order on structured exits: scope
+/// fallthrough, `return`, `?`, `fail`, `break`, and `continue`. Traps skip user
+/// defers. A failing `defer ...?` replaces a normal exit, while an existing failure wins
+/// during unwinding. Returning a linear value through a fallible `defer ...?` is refused
+/// (`linear_not_consumed`) because a failing cleanup cancels the transfer; handle cleanup errors
+/// locally first. `errdefer` runs only on failure, and failures inside `errdefer` or nested
+/// cleanups must be handled locally. Jumps out of a defer action, including an `Option` or `Result`
+/// `?`, are refused (`jump_out_of_defer`).
+namespace example.defer_demo
+
+/// Creates or truncates `path`, writes `line`, and attempts to close the descriptor (ignoring close
+/// errors) on every structured exit.
+priv fn write_line(path: str, line: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.Truncate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, line)?
+}
+
+/// Pushes cleanup markers into `log`: success runs defers LIFO, failure also runs `errdefer`.
+priv fn deferred_log(mut log: Vec<u64>, should_fail: bool) fails { std.NotFound } {
+    defer log.push(1)
+    defer log.push(2)
+    errdefer log.push(3)
+    if should_fail { fail std.NotFound {} }
+}
+
+test "write_line writes a file under MemFs" {
+    provide { std.sys.MemFs } {
+        write_line("/out.txt", "hello blood")?
+        assert std.sys.Fs.read_text("/out.txt")? == "hello blood"
+        write_line("/out.txt", "ok")?
+        assert std.sys.Fs.read_text("/out.txt")? == "ok"
+    }
+}
+
+test "defer runs last in first out and errdefer runs only on failure" {
+    let ok: Vec<u64> = []
+    deferred_log(mut ok, false)?
+    assert ok.len() == 2 && ok[0] == 2 && ok[1] == 1
+    let bad: Vec<u64> = []
+    let failed = try {
+        deferred_log(mut bad, true)?
+        false
+    } catch {
+        std.NotFound { .. } => true
+    }
+    assert failed
+    assert bad.len() == 3 && bad[0] == 3 && bad[1] == 2 && bad[2] == 1
+}

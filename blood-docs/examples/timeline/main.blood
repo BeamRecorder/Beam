@@ -1,0 +1,15 @@
+namespace example
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let clips: Vec<blood_timeline.Clip> = []
+    for i in 0u64..3600 {
+        clips.push(blood_timeline.Clip { id: "c${i}", timeline_start_ms: i.to_f64()*1000.0,
+            source_in_ms: i.to_f64()*1000.0, source_duration_ms: 1000.0, timeline_duration_ms: 1000.0 })
+    }
+    let scale = blood_timeline.Axis { duration_ms: blood_timeline.duration(clips), width_px: 1440.0 }
+    let idx = blood_timeline.index_track(clips, "video-1")
+    let time = blood_timeline.to_time(scale, blood_timeline.to_pixels(scale, 1800000.0))
+    let .Some(n) = blood_timeline.lookup(idx, clips, time) else { fail std.sys.io(.Invalid, "index") }
+    let .Some(source) = blood_timeline.source_time(clips[n], time) else { fail std.sys.io(.Invalid, "clip") }
+    std.sys.Stdio.write_out("index=${n} source=${source} end=${blood_timeline.lookup(idx, clips, scale.duration_ms).is_none()}\n")?
+}

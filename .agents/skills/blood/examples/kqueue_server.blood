@@ -1,0 +1,364 @@
+/// A non-blocking TCP server on one readiness queue, std only: the recipe to copy for a
+/// line-protocol daemon. One thread, every socket non-blocking, one `std.sys.Poll` queue
+/// (kqueue on Darwin, epoll on Linux):
+///
+///   listen   `std.sys.Net.listen`, non-blocking, registered `Interest.of(.Readable)` under `LISTENER`
+///   loop     `std.sys.Poll.wait` for up to `std.sys.POLL_BATCH` events
+///     LISTENER ready  accept until `EAGAIN`; each client registered `Interest.of(.Readable)` under its fd
+///     client readable read once (level-triggered: the queue reports it again while bytes
+///                      remain); 0 bytes is the peer closing; answer every whole line; flush
+///     client writable flush what `EAGAIN` left over, then watch `Interest.of(.Readable)` again
+///
+/// The protocol is `reply`: `SET k v` -> `OK`, `GET k` -> the value or `NIL`, `DEL k` ->
+/// `1` or `0`, anything else -> `ERR`. Swap it for yours.
+///
+///   blood check kqueue_server.blood
+///   blood build examples.kqueue_server.main -o kv
+///   PORT=7878 ./kv &
+///   printf 'SET a 1\nGET a\n' | nc 127.0.0.1 7878
+namespace examples.kqueue_server
+
+/// `127.0.0.1`.
+pub const LOOPBACK: u32 = 2130706433
+
+/// The listener's token. Client tokens are their descriptor plus one, and a descriptor is below
+/// `2^31`, so they never collide with it.
+pub const LISTENER: u64 = 9223372036854775808
+
+/// One client: bytes received after its last whole line, and reply bytes not yet written.
+pub struct Conn {
+    inbox: std.bytes.Bytes,
+    outbox: std.bytes.Bytes,
+}
+
+pub fn Conn.new() -> Conn {
+    Conn { inbox: std.bytes.Bytes.with_capacity(4096), outbox: std.bytes.Bytes.with_capacity(4096) }
+}
+
+/// The keys and values, and every open client keyed by its descriptor. Clients are held by raw
+/// descriptor because a map holds only copied values and `std.os.Fd` is linear.
+pub struct Server {
+    data: Map<str, str>,
+    conns: Map<i32, Conn>,
+}
+
+/// What one socket call did: moved `n` bytes, had nothing to move now, saw the peer's clean end
+/// (a read of 0), or failed for good.
+pub enum Step {
+    Moved { n: u64 }
+    Blocked
+    Ended
+    Failed
+}
+
+/// `err` as a `Step`: a signal or an empty socket moved nothing, any other code is the socket's.
+pub fn step_of(err: std.sys.IoError) -> Step {
+    match err.kind {
+        .WouldBlock => .Blocked,
+        .Other(code) => if code == std.os.EINTR { .Blocked } else { .Failed },
+        _ => .Failed,
+    }
+}
+
+/// The answer to one request line, without its newline.
+pub fn reply(mut data: Map<str, str>, line: str) -> str {
+    let cmd = try {
+        line.split_once(" ")?
+    } catch {
+        std.NotFound {} => std.text.Pair { before: line.clone(), after: "" },
+    }
+    if cmd.before == "SET" {
+        try {
+            let kv = cmd.after.split_once(" ")?
+            data.insert_str_view(kv.before, kv.after.clone())
+            "OK"
+        } catch {
+            std.NotFound {} => "ERR",
+        }
+    } else if cmd.before == "GET" {
+        try { data.get_str(cmd.after)? } catch { std.NotFound {} => "NIL" }
+    } else if cmd.before == "DEL" {
+        if data.remove(cmd.after.clone()) is .Some(_) { "1" } else { "0" }
+    } else {
+        "ERR"
+    }
+}
+
+/// Registers or updates raw `fd` in `poll` for `interest`
+/// under an explicit poll `raw` token (used for `LISTENER`). A descriptor the queue refuses is
+/// closed by the caller.
+pub fn watch_token(mut poll: std.sys.Poller, fd: i32, raw: u64, interest: std.sys.Interest) -> bool needs { std.sys.Poll } {
+    let token = std.sys.Token { raw: raw }
+    try {
+        std.sys.Poll.modify(mut poll, fd, token, interest)?
+        true
+    } catch {
+        std.sys.IoError { kind: _, path: _ } => {
+            try {
+                std.sys.Poll.register(mut poll, fd, token, interest)?
+                true
+            } catch {
+                std.sys.IoError { kind: _, path: _ } => false,
+            }
+        },
+    }
+}
+
+/// Watches client raw `fd` for `interest`, tagging it with token `fd + 1`.
+pub fn watch(mut poll: std.sys.Poller, fd: i32, interest: std.sys.Interest) -> bool needs { std.sys.Poll } {
+    watch_token(mut poll, fd, fd.to_u64() + 1, interest)
+}
+
+/// Closes raw `fd` through `std.sys.Net`; a descriptor already gone is not an error.
+pub fn close_fd(fd: i32) needs { std.sys.Net } {
+    let f = std.os.from_raw(fd)
+    std.sys.Net.close_quiet(move f)
+}
+
+/// One `std.sys.Net` read onto the end of `into`.
+pub fn read_some(fd: i32, mut into: std.bytes.Bytes) -> Step needs { std.sys.Net } {
+    let f = std.os.from_raw(fd)
+    let got: Step = try {
+        let n = std.sys.Net.recv_upto(f, mut into, 4096)?
+        if n == 0 { .Ended } else { .Moved(n) }
+    } catch { err => step_of(err) }
+    let _ = std.os.into_raw(move f)
+    got
+}
+
+/// One `std.sys.Net` write of `tx[from..]` on raw `fd`.
+pub fn write_some(fd: i32, tx: std.bytes.Bytes, from: u64) -> Step needs { std.sys.Net } {
+    let f = std.os.from_raw(fd)
+    let put: Step = try {
+        .Moved(std.sys.Net.send_from(f, tx, from)?)
+    } catch { err => step_of(err) }
+    let _ = std.os.into_raw(move f)
+    put
+}
+
+/// Appends each whole line in `c.inbox` to `c.outbox` as its answer, and keeps the partial line.
+pub fn take(mut data: Map<str, str>, mut c: Conn) {
+    let n = c.inbox.len()
+    let rest = loop (at: u64 = 0) {
+        let nl = std.bytes.find_byte(c.inbox, at, n, '\n')
+        if nl == n {
+            break at
+        }
+        let span = std.bytes.Span { off: at.to_u32(), len: (nl - at).to_u32() }
+        let line = try {
+            std.bytes.to_str(c.inbox.view_span(span))?.trim_end()
+        } catch {
+            std.Malformed { at: _ } => "",
+        }
+        let answer = reply(mut data, line)
+        for i in 0..answer.len() {
+            c.outbox.push_byte(answer.byte(i))
+        }
+        c.outbox.push_byte('\n')
+        continue(nl + 1)
+    }
+    c.inbox.consume(rest)
+}
+
+/// Writes `c.outbox` to `fd` until it is empty or the socket is full (`EAGAIN`), keeping what is
+/// left. Returns whether the client is still open: `false` when a write failed for good.
+pub fn flush(mut poll: std.sys.Poller, fd: i32, mut c: Conn) -> bool needs { std.sys.Poll, std.sys.Net } {
+    let sent: Step = loop (at: u64 = 0) {
+        if at == c.outbox.len() {
+            break .Moved(at)
+        }
+        match write_some(fd, c.outbox, at) {
+            .Moved(n) => continue(at + n),
+            .Blocked => break .Moved(at),
+            _ => break .Failed,
+        }
+    }
+    match sent {
+        .Moved(n) => {
+            c.outbox.consume(n)
+            let interest = if c.outbox.len() > 0 { std.sys.Interest.of(.Writable) } else { std.sys.Interest.of(.Readable) }
+            watch(mut poll, fd, interest)
+        },
+        _ => false,
+    }
+}
+
+/// Closes client `fd` and forgets it; the queue drops its registration with the descriptor.
+pub fn hang_up(mut s: Server, mut poll: std.sys.Poller, fd: i32) needs { std.sys.Poll, std.sys.Net } {
+    let _ = s.conns.remove(fd)
+    std.sys.Poll.deregister(mut poll, fd) ?? ()
+    close_fd(fd)
+}
+
+/// Accepts every pending connection, until `EAGAIN` says the backlog is empty. Any other error
+/// also ends this round; the listener stays watched.
+pub fn accept_all(mut s: Server, mut poll: std.sys.Poller, listener: i32) needs { std.sys.Poll, std.sys.Net } {
+    loop {
+        let l = std.os.from_raw(listener)
+        let next: Option<std.os.Fd> = try {
+            .Some(std.sys.Net.accept_nonblocking(l)?)
+        } catch {
+            std.sys.IoError { kind: _, path: _ } => .None,
+        }
+        let _ = std.os.into_raw(move l)
+        match next {
+            .None => break,
+            .Some(client) => {
+                let fd = std.os.into_raw(move client)
+                if watch(mut poll, fd, std.sys.Interest.of(.Readable)) {
+                    s.conns.insert(fd, Conn.new())
+                } else {
+                    close_fd(fd)
+                }
+                continue
+            },
+        }
+    }
+}
+
+/// Reads once from client `fd` and answers what arrived, or writes what was left (`writable`).
+pub fn on_client(mut s: Server, mut poll: std.sys.Poller, fd: i32, writable: bool, dead: bool) needs { std.sys.Poll, std.sys.Net } {
+    let found = s.conns.contains(fd)
+    if !found {
+        return
+    }
+    if dead {
+        hang_up(mut s, mut poll, fd)
+        return
+    }
+    let held = s.conns.remove(fd)
+    let .Some(c) = held else { return }
+    let open = if writable {
+        flush(mut poll, fd, mut c)
+    } else {
+        match read_some(fd, mut c.inbox) {
+            .Moved(_) => {
+                take(mut s.data, mut c)
+                flush(mut poll, fd, mut c)
+            },
+            .Blocked => {
+                watch(mut poll, fd, std.sys.Interest.of(.Readable))
+            },
+            _ => false,
+        }
+    }
+    if open {
+        s.conns.insert(fd, move c)
+    } else {
+        std.sys.Poll.deregister(mut poll, fd) ?? ()
+        close_fd(fd)
+    }
+}
+
+/// Serves on raw `listener` from `poll` until waiting fails, and returns that failure.
+pub fn run(listener: i32, mut poll: std.sys.Poller) -> std.sys.IoError needs { std.sys.Poll, std.sys.Net } {
+    let s = Server { data: Map.new(), conns: Map.new() }
+    let watched = watch_token(mut poll, listener, LISTENER, std.sys.Interest.of(.Readable))
+    if !watched {
+        return std.sys.io(std.sys.IoKind.Invalid, "listener")
+    }
+    let ready = Vec.with_capacity(std.sys.POLL_BATCH)
+    loop {
+        let failed: Option<std.sys.IoError> = try {
+            let _ = std.sys.Poll.wait(mut poll, mut ready, .None)?
+            for i in 0..ready.len() {
+                let ev = ready[i]
+                if ev.token.raw == LISTENER {
+                    accept_all(mut s, mut poll, listener)
+                } else {
+                    on_client(mut s, mut poll, (ev.token.raw - 1).to_i32(), ev.writable, ev.hangup || ev.error)
+                }
+            }
+            .None
+        } catch {
+            err => .Some(err),
+        }
+        match failed {
+            .Some(value) => break value,
+            .None => continue,
+        }
+    }
+}
+
+/// Listens on `127.0.0.1:port` and serves until waiting fails.
+pub fn serve(port: u16) needs { std.sys.Poll, std.sys.Net } fails { std.sys.IoError } {
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(LOOPBACK), port), std.sys.ListenOptions {})?
+    let blocked: Option<std.sys.IoError> = try {
+        std.sys.Net.set_nonblocking(listener, true)?
+        .None
+    } catch {
+        err => .Some(err),
+    }
+    let raw = std.os.into_raw(move listener)
+    if blocked is .Some(value) {
+        close_fd(raw)
+        fail value
+    }
+    let poll: Option<std.sys.Poller> = try {
+        .Some(std.sys.Poll.open()?)
+    } catch {
+        std.sys.IoError { kind: _, path: _ } => .None,
+    }
+    match poll {
+        .None => {
+            close_fd(raw)
+            fail std.sys.io(std.sys.IoKind.Invalid, "poll")
+        },
+        .Some(queue) => {
+            let q = queue
+            let stopped = run(raw, mut q)
+            std.sys.Poll.close(mut q) ?? ()
+            close_fd(raw)
+            fail stopped
+        },
+    }
+}
+
+/// The port from `PORT`, else 7878; `0` when it is not a port.
+pub fn port() -> u64 needs { std.sys.Env } {
+    let text = std.sys.Env.var("PORT") ?? "7878"
+    let n = try { std.num.parse_u64(text)? } catch { std.Malformed { .. } => 0, std.Overflow {} => 0 }
+    if n > 65535 { 0 } else { n }
+}
+
+/// Serves on `127.0.0.1:$PORT`; exits `1` with a message when it can't.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Poll, std.sys.Net } {
+    let p = port()
+    if p == 0 {
+        std.sys.Stdio.eprintln("kqueue_server: PORT must be 1 to 65535")
+        1
+    } else {
+        try {
+            serve(p.to_u16())?; () } catch {
+            _ => (),
+        }
+        std.sys.Stdio.eprintln("kqueue_server: stopped")
+        1
+    }
+}
+
+test "the protocol sets gets and deletes" {
+    let data = Map.new()
+    assert reply(mut data, "SET a 1") == "OK"
+    assert reply(mut data, "GET a") == "1"
+    assert reply(mut data, "DEL a") == "1"
+    assert reply(mut data, "DEL a") == "0"
+    assert reply(mut data, "GET a") == "NIL"
+    assert reply(mut data, "PING") == "ERR"
+}
+
+test "take answers whole lines and keeps the rest" {
+    let data = Map.new()
+    let c = Conn.new()
+    let text = "SET k v\nG"
+    provide { Arena } {
+        let part = std.slice.new<u8>(9, 0)
+        for i in 0..9 { part[i] = text.byte(i); }
+        for i in 0..9 { c.inbox.push_byte(part[i]); }
+    }
+    take(mut data, mut c)
+    let v = try { data.get_str("k")? } catch { std.NotFound {} => "" }
+    assert v == "v"
+    assert c.outbox.len() == 3
+    assert c.inbox.len() == 1
+}

@@ -1,0 +1,23 @@
+namespace blood_cursor_packs
+
+@derive(std.Json, Copy)
+pub struct Point { x: f64, y: f64 }
+
+@derive(std.Json, Copy)
+pub struct Size { width: f64, height: f64 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Cursor {
+    id: str, url: str, format: str, intrinsic_size: Size, nominal_size: f64, hotspot: Point,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Pack {
+    id: str, name: str, default_cursor_id: str, cursors: Vec<Cursor>,
+}
+
+pub struct Asset {
+    id: str, name: str, path: str, format: str, x: f32, y: f32, aspect: f32,
+}

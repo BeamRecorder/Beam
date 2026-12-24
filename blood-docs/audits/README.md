@@ -8,7 +8,7 @@ Base de lecture `808c3b2c`, avec les changements locaux présents lors de l’au
 
 - [Configuration](../../packages/capture/Cargo.toml) et [prise](../../packages/capture/src/screen/mac/capture.rs). Le chemin historique utilise ScreenCaptureKit 8.0.1, SCStream et SCRecordingOutput H.264 MP4 sans son. La configuration active macos_15_0. Le callback attend le départ pour les métriques, ce qui ne suffit pas à prouver que le premier échantillon écrit est synchronisé.
 - [Catalogue](../../packages/capture/src/screen/mac/catalog.rs) et [preview](../../packages/capture/src/screen/mac/preview.rs). Conserver filtres, exclusions Dock et icônes, points Retina, région sur écran, aperçu JPEG sans curseur et application multi-écran. Distinguer une source disparue d’un refus de permission.
-- [VideoToolbox](../../blood-pkg/blood-videotoolbox/decode.blood) ne sonde que le décodage. La capture actuelle n’est pas un encodeur VideoToolbox à transposer tel quel. Pour le lot 02, conserver enregistrement direct et sessions VT comme capacités séparées.
+- [VideoToolbox](../../blood-pkg/os/blood-videotoolbox/decode.blood) ne sonde que le décodage. La capture actuelle n’est pas un encodeur VideoToolbox à transposer tel quel. Pour le lot 02, conserver enregistrement direct et sessions VT comme capacités séparées.
 - Écart de support à trancher entre la cible historique macOS 13+, la voie de capture fixe de macOS 14 et le chemin direct macOS 15+. Exiger les résultats par version, par permission et pour l’application installée. Les accès clavier, clics et son sont indépendants.
 
 ## 02 · Windows
@@ -71,7 +71,7 @@ Mesures relatives observées sur les originaux de la [galerie locale](../shotbas
 
 ## 08 · Outillage Blood
 
-Le [verrou](../../package.lock) retient huit dépendances, dont motion et ui au commit aca318dd3399d2e5fd63f1c4ac201eb34419c615. Garder SDK et std-store ensemble. Blood 0.0.20 cible Linux glibc x86-64-v3 ou arm64 avec dotprod, macOS Apple Silicon et Windows expérimental. Prévoir Clang 19+ pour UI Linux, CLT 16.3+ sur Mac, Clang, lld-link, MSVC et SDK Windows côté Windows. Reconfirmer sur chaque machine avant distribution.
+Lors de cet audit historique, le verrou retenait huit dépendances, dont motion et ui au commit aca318dd3399d2e5fd63f1c4ac201eb34419c615. Garder SDK et std-store ensemble. Blood 0.0.20 cible Linux glibc x86-64-v3 ou arm64 avec dotprod, macOS Apple Silicon et Windows expérimental. Prévoir Clang 19+ pour UI Linux, CLT 16.3+ sur Mac, Clang, lld-link, MSVC et SDK Windows côté Windows. Reconfirmer sur chaque machine avant distribution.
 
 - Le module Linux de Blood UI peut compiler sans backend exploitable en l’absence des en-têtes de développement. Vérifier WebGPU v29, texte, Wayland et XCB à l’édition de liens. Les métadonnées ELF de ui_linux.h utilisent de l’assembleur GNU que la version épinglée désactive par défaut.
 - L’implémentation Linux de shell_linux.c ne fournit pas toutes les capacités des hôtes Mac et Windows. Ne pas déduire de la présence des signatures la disponibilité des raccourcis globaux, textures externes, verre de fenêtre, IME ou accessibilité.

@@ -1,0 +1,92 @@
+namespace blood_cursor_packs
+
+pub fn at(p: Playback, source_ms: f64) -> Option<blood_cursor.Position> {
+    blood_cursor.at(p.track, source_ms + p.offset_ms)
+}
+
+pub fn sprite(asset: Asset) -> Option<Sprite> needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read_regular_bounded_nofollow(asset.path, 2097152)? }
+        catch { std.sys.IoError { .. } => return .None }
+    let x = asset.x.to_f64()
+    let y = asset.y.to_f64()
+    if asset.format == "svg" {
+        let surface = try { svg.render(bytes.view_of(), 96, 96)? } catch {
+            svg.Error.InvalidDimension | svg.Error.LimitExceeded | svg.Error.CanvasTooLarge { .. } => return .None
+        }
+        return .Some(Sprite { pixels: move surface.pixels, width: 96, height: 96, x, y })
+    }
+    let img = try { image.decode(bytes.view_of(), image.Caps { max_pixels: 262144 })? } catch {
+        image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => return .None
+    }
+    .Some(Sprite { pixels: move img.pixels, width: img.w.to_u64(), height: img.h.to_u64(), x, y })
+}
+
+pub fn preferred(root: str) -> str needs { std.sys.Fs } {
+    if root == "" { return "builtin:macos" }
+    try {
+        let bytes = std.sys.Fs.read_regular_bounded_nofollow(std.path.join(root, "blood-cursor.json"), 4096)?
+        std.json.decode_bytes<Preference>(bytes.view_of())?.cursor_pack_id
+    } catch { std.sys.IoError { .. } | std.json.Bad { .. } => "builtin:macos" }
+}
+
+pub fn catalog(root: str, resources: str) -> Vec<Asset> needs { std.sys.Fs } {
+    let dir = if root == "" { "" } else { std.path.join(root, "media/cursors") }
+    let manifest = std.path.join(resources, "apps/desktop/src/components/editor/properties/cursor/builtin-cursor-packs.json")
+    defaults(manifest, std.path.join(resources, "public"), dir)
+}
+
+fn session_track(input: str) -> Option<(str, f64)> needs { std.sys.Fs } {
+    let flavor = std.path.host_flavor()
+    let folder = try { std.path.parent_in(flavor, input)? } catch { std.NotFound {} => return .None }
+    let root = try { std.path.parent_in(flavor, folder)? } catch { std.NotFound {} => return .None }
+    let name = try { std.path.file_name_in(flavor, input)? } catch { std.NotFound {} => return .None }
+    if std.path.join(std.path.join(root, "screen"), name) != input { return .None }
+    let parent = try { std.path.parent_in(flavor, root)? } catch { std.NotFound {} => return .None }
+    let container = try { std.path.file_name_in(flavor, parent)? } catch { std.NotFound {} => return .None }
+    let original = root.clone()
+    if container == "raw_footage" {
+        let project = try { std.path.parent_in(flavor, parent)? } catch { std.NotFound {} => return .None }
+        let sid = try { std.path.file_name_in(flavor, root)? } catch { std.NotFound {} => return .None }
+        if !sid.starts_with("session-") { return .None }
+        original = std.path.join(project, sid)
+        root = std.path.join(std.path.join(project, "sidecar"), sid)
+    }
+    let meta = try {
+        let bytes = std.sys.Fs.read_regular_bounded_nofollow(std.path.join(original, "manifest.json"), 4194304)?
+        std.json.decode_bytes<Manifest>(bytes.view_of())?
+    } catch { std.sys.IoError { .. } | std.json.Bad { .. } => return .None }
+    if meta.cursor_embedded { return .None }
+    let offset: Option<f64> = .None
+    let cursor = false
+    for track in meta.tracks {
+        for seg in track.segments {
+            if !seg.complete { continue }
+            if track.kind == "screen" && seg.path == "screen/${name}" { offset = .Some(seg.start_ns.to_f64()/1000000.0) }
+            if track.kind == "cursor" { cursor = true }
+        }
+    }
+    if !cursor { return .None }
+    .Some((std.path.join(root, "cursor/telemetry.json"), offset?))
+}
+
+pub fn load(input: str, explicit: Option<str>, root: str, resources: str, override_id: Option<str>)
+    -> Option<Playback> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let (path, offset) = match explicit {
+        .Some(file) => (file.clone(), 0.0f64),
+        .None => {
+            let .Some(found) = session_track(input) else { return .None }
+            move found
+        }
+    }
+    let data = std.sys.Fs.read_regular_bounded_nofollow(path, 33554432)?
+    let .Some(track) = blood_cursor.decode(data.view_of()) else { fail std.sys.io(.Invalid, path) }
+    if track.samples.len() == 0 { return .None }
+    let id = if override_id is .Some(key) { key.clone() } else { preferred(root) }
+    let packs = catalog(root, resources)
+    for asset in packs {
+        if asset.id != id { continue }
+        let .Some(pixels) = sprite(asset) else { fail std.sys.io(.Invalid, asset.path) }
+        return .Some(Playback { track: move track, offset_ms: offset, sprite: move pixels })
+    }
+    fail std.sys.io(.Invalid, id)
+}

@@ -1,0 +1,70 @@
+namespace beam_desktop
+
+fn prompt_surface() -> ui.Style {
+    ui.Style { radius: 11.0,bg: .Some(ui.Color.from_rgb(0x212123,1.0)),
+        border: .Some(ui.Color.from_rgb(0x39393b,1.0)),border_w: 1.0 }
+}
+
+fn prompt_icon(mut v: ui.View<PromptEvent>, key: str, icon: ui.ImageId, move event: PromptEvent) {
+    let primary = key == "Play" || key == "Pause"
+    let style = v.style(ui.Style { radius: 7.0,
+        bg: .Some(ui.Color.from_rgb(0xcf4a1d,if primary { 1.0 } else { 0.0 })),
+        hover_bg: .Some(ui.Color.from_rgb(if primary { 0xe1521c } else { 0x37373a },1.0)),transition: .Curve(ui.motion.SNAP.enter) })
+    v.row(key,ui.Box { w: .Fixed(32.0),h: .Fixed(32.0),style,align: .Center,justify: .Center }) { mut v =>
+        v.describe(0u8,key)
+        v.on_click(event.clone())
+        v.image("icon",ui.Size { w: 16.0,h: 16.0 },icon)
+    }
+}
+
+fn prompt_toolbar(p: PromptPanel,mut v: ui.View<PromptEvent>,toggle: str) {
+    let edit = !p.live && !p.reader.is_editing
+    v.row("controls",ui.Box { style: v.style(prompt_surface()),w: .Fixed(if edit { 266.0 } else { 231.0 }),
+        h: .Fixed(46.0),align: .Center,justify: .Center,gap: 3.0 }) { mut v =>
+        prompt_icon(mut v,"Speed",p.icons[35],.Toggle("Speed"))
+        prompt_icon(mut v,"Text size",p.icons[36],.Toggle("Text size"))
+        prompt_icon(mut v,"Text color",p.icons[23],.Toggle("Text color"))
+        prompt_icon(mut v,"Transparency",p.icons[37],.Toggle("Transparency"))
+        prompt_icon(mut v,"Reset",p.icons[38],.Action("teleprompter-reset"))
+        if edit { prompt_icon(mut v,"Edit",p.icons[39],.Action("teleprompter-edit")) }
+        v.rect("divider",ui.Box { w: .Fixed(1.0),h: .Fixed(20.0),style: v.style(studio_surface(0x454549,0.0)) })
+        let paused = p.reader.is_paused
+        prompt_icon(mut v,if paused { "Play" } else { "Pause" },p.icons[if paused { 16u64 } else { 15u64 }],.Action(toggle.clone()))
+    }
+}
+
+fn prompt_popover(p: PromptPanel,mut v: ui.View<PromptEvent>) {
+    let doc = p.reader.document
+    let key = p.control
+    v.col("options",ui.Box { style: v.style(prompt_surface()),w: .Fixed(230.0),h: .Fixed(78.0),gap: 6.0 }.with_pad_all(12.0)) { mut v =>
+        if key == "Text color" {
+            blood_ui.label(mut v,"title",key,0xffffff,12.0)
+            v.row("colors",ui.Box { h: .Fixed(26.0),gap: 8.0 }) { mut v =>
+                for hex in ["#ffffff","#ffd59c","#9af5d5","#85caff","#ff9797","#caafff"] {
+                    v.row(hex,ui.Box { w: .Fixed(24.0),h: .Fixed(24.0),style: v.style(studio_surface(blood_teleprompter.color(hex).unwrap_or(0xffffff),12.0)) }) { mut v =>
+                        v.on_click(.Color(hex.clone()))
+                    }
+                }
+            }
+        } else {
+            let value = match key {
+                "Speed" => "${doc.scroll_speed.to_u32()} px/s",
+                "Text size" => "${doc.font_size} px",
+                _ => "${((1.0-doc.window_opacity)*100.0).round().to_u32()}%",
+            }
+            let ratio = match key {
+                "Speed" => (doc.scroll_speed-5.0)/195.0,
+                "Text size" => (doc.font_size.to_f64()-16.0)/20.0,
+                _ => (1.0-doc.window_opacity)/0.8,
+            }
+            blood_ui.label(mut v,"title","${key}   ${value}",0xf4f4f5,12.0)
+            v.col("slider",ui.Box { w: .Fixed(204.0),h: .Fixed(26.0),justify: .Center }) { mut v =>
+                v.on_drag(|e: ui.DragEvent| -> Option<PromptEvent> { .Some(.Adjust(key.clone(),e.ratio_x().to_f64())) })
+                v.row("track",ui.Box { w: .Fill,h: .Fixed(4.0),style: v.style(studio_surface(0x424245,2.0)),align: .Center }) { mut v =>
+                    v.rect("fill",ui.Box { w: .Fixed((192.0*ratio).to_f32()),h: .Fixed(4.0),style: v.style(studio_surface(0xcf4a1d,2.0)) })
+                    v.rect("thumb",ui.Box { w: .Fixed(12.0),h: .Fixed(12.0),style: v.style(studio_surface(0xffffff,6.0)) })
+                }
+            }
+        }
+    }
+}

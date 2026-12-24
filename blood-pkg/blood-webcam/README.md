@@ -1,0 +1,9 @@
+# blood_webcam 0.1.0
+
+Portable camera layout and CPU frame contracts. No SDK, encoder, UI or filesystem dependency. A provider owns a session and implements `Frames.format` and `Frames.read`. The caller lends a mutable byte slice of at least `Format.capacity` bytes. Only the returned `Sample.size` bytes are valid. A zero stride denotes compressed data. Sequence and optional timestamp in ns are source-local. A repeated sequence can identify a held desktop frame.
+
+Provide `Receiver.frame` and call `deliver(limit)` for a bounded loop with one allocation. Return false to stop after the current sample. Copy any data needed after the callback returns. The framework never sends frame bytes through JSON. The embedding host supplies the exact source, and the providing scope releases the device.
+
+See the [consumer](../../blood-docs/examples/camera-input/main.blood), [platform matrix](../../blood-docs/CAPTURE.md) and [input facade](../blood-camera-input/). Keep adapter ABI status mapping and pixel types aligned on upgrades. The reference for the separate overlay math is Beam's webcam composition code. No device recording has been verified on physical hardware.
+
+Run `bash scripts/blood/example.sh webcam` to compile the [standalone preview and layout example](../../blood-docs/examples/webcam/main.blood). The CPU path accepts tightly packed BGRA, RGBA, NV12 or YUYV, up to 16,777,216 pixels. Invalid sizes and unsupported formats return None. MJPEG needs an external decoder. The returned RGBA buffer belongs to the caller. `mirror_rgba` mutates that buffer in place in O(width × height) time with constant extra space and rejects invalid dimensions. Keep original input bytes for encoding. No external code or device SDK is bundled. [Linux results](../../blood-docs/PARITE.md#blood-webcam). The two other OS device runs remain open.

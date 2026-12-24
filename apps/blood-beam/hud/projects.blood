@@ -1,0 +1,104 @@
+namespace beam_desktop
+
+fn library_search(move change: ui.FieldChange) -> LibraryAction { .Search(move change) }
+
+fn filter_library(mut state: LibraryPanel) {
+    let q = std.text.lower(state.search.value.trim())
+    state.results = []
+    state.first = 0
+    state.selected = .None
+    for i in 0u64..state.items.len() {
+        let item = state.items[i]
+        if q == "" || std.text.lower(item.name).contains(q) || item.mode.contains(q) {
+            state.results.push(i)
+        }
+    }
+}
+
+fn on_library(mut state: LibraryPanel, move event: LibraryAction, move cmds: ui.Cmds<LibraryAction>) -> ui.Cmds<LibraryAction> {
+    match event {
+        .Close => cmds.quit(),
+        .Search(change) => {
+            if state.search.apply_change(change) is .Changed { filter_library(mut state) }
+        }
+        .Select(pos) => {
+            if pos < state.results.len() { state.selected = .Some(pos) }
+        }
+        .Open => {
+            if state.selected is .Some(pos) && pos < state.results.len() {
+                state.opened = .Some(state.items[state.results[pos]].id.clone())
+                cmds.quit()
+            }
+        }
+        .Next | .Previous => {
+            if state.results.len() == 0 { return move cmds }
+            let pos = 0u64
+            if state.selected is .Some(i) {
+                pos = i
+                if event is .Next && i+1 < state.results.len() { pos += 1 }
+                if event is .Previous && i > 0 { pos -= 1 }
+            }
+            state.selected = .Some(pos)
+            if pos < state.first { state.first = pos }
+            if pos >= state.first+8 { state.first = pos-7 }
+        }
+    }
+    move cmds
+}
+
+fn library_view(s: LibraryPanel, mut v: ui.View<LibraryAction>) {
+    v.key(.Escape,ui.Mods {},.Close)
+    v.key(.Enter,ui.Mods {},.Open)
+    v.key(.Down,ui.Mods {},.Next)
+    v.key(.Up,ui.Mods {},.Previous)
+    v.col("projects",ui.Box { style: v.style(studio_surface(0x212123,8.0)),w: .Fill,h: .Fill,gap: 12.0 }) { mut v =>
+        v.row("top",ui.Box { style: v.style(studio_surface(0x2b2b2e,0.0)),h: .Fixed(38.0),align: .Center }.with_pad_xy(16.0,0.0)) { mut v =>
+            blood_ui.label(mut v,"title","Open a project",0xffffff,13.0)
+            v.spacer("gap",.Fill,.Fixed(1.0))
+            v.row("close",ui.Box { w: .Fixed(26.0),h: .Fixed(26.0),justify: .Center,align: .Center }) { mut v =>
+                v.on_click(.Close)
+                v.image("icon",ui.Size { w: 14.0,h: 14.0 },s.icons[12])
+            }
+        }
+        v.col("body",ui.Box { w: .Fill,h: .Fill,gap: 8.0 }.with_pad_xy(18.0,4.0)) { mut v =>
+            v.text_field("query","Search projects",s.search,ui.FieldSpec { w: .Fill,h: .Fixed(34.0),style: v.style(blood_ui.input()) },library_search)
+            if s.results.len() == 0 { blood_ui.label(mut v,"empty","No matching projects",0xa1a1a6,13.0) }
+            for pos in s.first..(s.first+8) {
+                if pos >= s.results.len() { break }
+                let item = s.items[s.results[pos]]
+                let active = s.selected == .Some(pos)
+                let style = v.style(blood_ui.tile(active,6.0))
+                v.row("project-${pos}",ui.Box { style,h: .Fixed(40.0),gap: 8.0,align: .Center }.with_pad_xy(12.0,0.0)) { mut v =>
+                    v.on_click(.Select(pos))
+                    v.image("kind",ui.Size { w: 16.0,h: 16.0 },s.icons[if item.mode == "screenshot" { 0u64 } else { 1u64 }])
+                    blood_ui.label(mut v,"name",short_name(item.name,48),0xffffff,13.0)
+                    v.spacer("gap",.Fill,.Fixed(1.0))
+                    if item.incomplete { blood_ui.label(mut v,"issue","Incomplete",0xffb18a,12.0) }
+                    blood_ui.label(mut v,"mode",item.mode,0xa1a1a6,12.0)
+                }
+            }
+            v.spacer("bottom",.Fill,.Fill)
+            v.row("actions",ui.Box { h: .Fixed(40.0),align: .Center,gap: 8.0 }) { mut v =>
+                blood_ui.label(mut v,"count","${s.results.len()} projects",0xa1a1a6,12.0)
+                v.spacer("gap",.Fill,.Fixed(1.0))
+                v.row("open",ui.Box { style: v.style(if s.selected.is_some() { blood_ui.primary(6.0) } else { blood_ui.tile(false,6.0) }),w: .Fixed(100.0),h: .Fixed(32.0),align: .Center,justify: .Center }) { mut v =>
+                    if s.selected.is_some() { v.on_click(.Open) }
+                    blood_ui.label(mut v,"title","Open",0xffffff,13.0)
+                }
+            }
+        }
+    }
+}
+
+fn choose_project(root: str) -> Option<str> needs { ui.WindowHost, std.sys.Env, std.sys.Fs } {
+    if root == "" { return .None }
+    let win = ui.Window.open(720.0,560.0,"Beam Projects",.Dark,.FloatingPanel { focus: .Activating })
+    if !win.is_open() { return .None }
+    defer win.close()
+    let state = LibraryPanel { items: blood_library.list(root), search: ui.TextField {}, icons: glyphs(mut win,"#dadbe0") }
+    filter_library(mut state)
+    let scene = ui.Scene.new<LibraryAction>(720.0,560.0)
+    win.run_with(mut scene,mut state,16u64,library_view,on_library)
+    if !win.is_open() { return .None }
+    move state.opened
+}

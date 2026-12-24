@@ -1,0 +1,8 @@
+Package {
+    name: "blood_x11_hotkeys"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: ["beam_xkeys_open", "beam_xkeys_close", "beam_xkeys_bind", "beam_xkeys_poll", "beam_xkeys_shifted"]
+        linux: Link { c_sources: ["keys.c"], libs: ["xcb", "xcb-xkb"] }
+    }
+}

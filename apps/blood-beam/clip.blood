@@ -2,14 +2,14 @@ namespace beam_desktop
 
 fn handle(mut v: ui.View<Tool>, clip: blood_timeline.Clip, left: bool, duration: f64) {
     let key = if left { "in" } else { "out" }
-    v.row(key, ui.Box { w: .Fixed(12.0), h: .Fixed(29.0), align: .Center, justify: .Center }) { mut v =>
+    v.row(key, ui.Box { w: .Fixed(12.0), h: .Fixed(38.0), align: .Center, justify: .Center }) { mut v =>
         v.describe(0u8, if left { "Trim start" } else { "Trim end" })
         v.on_drag(|event: ui.DragEvent| -> Option<Tool> {
             if !(event.kind is .End) { return .None }
             let start = clip.timeline_start_ms
             let end = blood_timeline.end_ms(clip)
             let edge = if left { start } else { end }
-            let delta = (event.x - event.start_x).to_f64() * duration / 888.0
+            let delta = blood_timeline.to_time(blood_timeline.Axis { duration_ms: duration, width_px: 976.0 }, (event.x - event.start_x).to_f64())
             .Some(.Edge(clip.order.to_u8(), (start + end) / 2.0, left, edge + delta))
         })
         let grip = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xffffff, 0.75)), radius: 1.5 })
@@ -19,45 +19,81 @@ fn handle(mut v: ui.View<Tool>, clip: blood_timeline.Clip, left: bool, duration:
 
 fn waveform(mut v: ui.View<Tool>, clip: blood_timeline.Clip, peaks: Vec<u8>, width: f32) {
     if peaks.len() == 0 || !clip.enabled || width < 22.0 { return }
-    v.canvas_static("wave", ui.Size { w: width, h: 29.0 }) { mut c =>
-        let pen = ui.canvas.StrokeStyle { width: 1.3, ink: ui.Color.from_rgb(0xecfff9, 0.44) }
+    v.canvas_static("wave", ui.Size { w: width, h: 38.0 }) { mut c =>
+        let pen = ui.canvas.StrokeStyle { width: 1.3, ink: ui.Color.from_rgb(0x83efc3, 0.88) }
         let bins = (width / 2.5).to_u64()
         for i in 0u64..bins {
             let x = 1.0 + i.to_f32() * 2.5
-            if x < 11.0 || x > width - 11.0 || (x - width / 2.0).abs() < 83.0 { continue }
+            if x < 11.0 || x > width - 11.0 { continue }
             let time = clip.source_in_ms + clip.source_duration_ms * i.to_f64() / bins.to_f64()
             let sample = (time / 10.0).floor().to_u64()
             if sample >= peaks.len() { continue }
-            let level = (peaks[sample].to_f64() / 128.0).sqrt().to_f32() * 11.0
-            stroke(mut c, pen, x, 14.0 - level, x, 15.0 + level)
+            let level = (peaks[sample].to_f64() * clip.volume / 12800.0).min(1.0).sqrt().to_f32() * 16.0
+            stroke(mut c, pen, x, 18.5 - level, x, 19.5 + level)
         }
     }
 }
 
-fn clip_view(mut v: ui.View<Tool>, clip: blood_timeline.Clip, peaks: Vec<u8>, text: str,
+fn clip_view(mut v: ui.View<Tool>, clip: blood_timeline.Clip, state: State, text: str,
     left: u32, right: u32, width: f32, duration: f64) {
+    let s = state.snapshot.scene
+    let origin = timeline_start(s)
+    let visible = clip.clone()
+    let offset = (origin-clip.timeline_start_ms).max(0.0)
+    visible.source_in_ms += offset*clip.playback_rate
+    visible.source_duration_ms = (blood_timeline.end_ms(clip).min(origin+duration)-clip.timeline_start_ms-offset)*clip.playback_rate
+    let selected = s.track == clip.order.to_u8() && s.position_ms >= clip.timeline_start_ms && s.position_ms < blood_timeline.end_ms(clip)
     let surface = v.style(ui.Style {
-        radius: 6.0, clip_children: true,
+        radius: 6.0, clip_children: true, opacity: if clip.enabled { 1.0 } else { 0.45 },
         gradient: .Some(ui.Gradient { from: ui.Color.from_rgb(left, 1.0), to: ui.Color.from_rgb(right, 1.0) }),
     })
-    let mid = (clip.timeline_start_ms + clip.timeline_duration_ms / 2.0).floor()
-    v.stack(clip.id, ui.Box { style: surface, w: .Fixed(width), h: .Fixed(29.0) }) { mut v =>
-        if clip.kind == "audio" { waveform(mut v, clip, peaks, width) }
-        v.row("actions", ui.Box { w: .Fixed(width), h: .Fixed(29.0), align: .Center }) { mut v =>
-            if width > 50.0 { handle(mut v, clip, true, duration) }
-            v.row("select", ui.Box { w: .Fill, h: .Fixed(29.0), align: .Center, justify: .Center }) { mut v =>
+    let mid = clip.timeline_start_ms+offset+visible.source_duration_ms/clip.playback_rate*0.5
+    v.stack(clip.id, ui.Box { style: surface, w: .Fixed(width), h: .Fixed(38.0) }) { mut v =>
+        if clip.kind == "audio" { waveform(mut v, visible, state.peaks, width) }
+        else { filmstrip(mut v, state, visible, width) }
+        let outline = v.style(ui.Style { radius: 6.0, border: .Some(ui.Color.from_rgb(0xfafafa, if selected { 1.0 } else { 0.0 })), border_w: 2.0 })
+        v.row("actions", ui.Box { style: outline, w: .Fixed(width), h: .Fixed(38.0), align: .Center }) { mut v =>
+            if offset == 0.0 && !clip.locked && width > 50.0 { handle(mut v, clip, true, duration) }
+            v.row("select", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center }) { mut v =>
                 v.on_click(.Select(clip.order.to_u8(), mid))
                 v.on_drag(|event: ui.DragEvent| -> Option<Tool> {
                     if !(event.kind is .End) { return .None }
                     let dx = event.x - event.start_x
-                    if dx.abs() < 3.0 { return .Some(.Select(clip.order.to_u8(), mid)) }
-                    let start = clip.timeline_start_ms + dx.to_f64() * duration / 888.0
+                    if clip.locked || dx.abs() < 3.0 { return .Some(.Select(clip.order.to_u8(), mid)) }
+                    let start = clip.timeline_start_ms + blood_timeline.to_time(blood_timeline.Axis { duration_ms: duration, width_px: 976.0 }, dx.to_f64())
                     .Some(.Move(clip.order.to_u8(), mid, start.max(0.0)))
                 })
                 v.describe(0u8, text)
-                if width > 42.0 { blood_ui.label(mut v, "title", text, 0xffffff, 11.0) }
+                if width > 54.0 {
+                    let tag = v.style(ui.Style { radius: 5.0, bg: .Some(ui.Color.from_rgb(0x0b1019, 0.84)) })
+                    v.row("tag", ui.Box { style: tag, w: .Fixed((text.len.to_f32()*5.1+14.0).min(width-24.0)), h: .Fixed(18.0), justify: .Center, align: .Center }.with_pad_xy(6.0, 0.0)) { mut v =>
+                        blood_ui.label(mut v, "title", text, 0xffffff, 11.0)
+                    }
+                }
             }
-            if width > 50.0 { handle(mut v, clip, false, duration) }
+            if blood_timeline.end_ms(clip) <= origin+duration && !clip.locked && width > 50.0 { handle(mut v, clip, false, duration) }
+        }
+    }
+}
+
+// Sample clip source time so trims and speed edits retain the right thumbnails.
+fn filmstrip(mut v: ui.View<Tool>, state: State, clip: blood_timeline.Clip, width: f32) {
+    if !clip.enabled || width < 24.0 { return }
+    let doc = state.host.session.head.document
+    let extra = clip.asset_id == "overlay"
+    let count = if extra { state.secondary.len() } else { state.frames.len() }
+    if count == 0 { return }
+    let duration = if extra { doc.overlay_duration_ms } else { doc.source_duration_ms }
+    let tiles = (width/64.0).round().clamp(1.0, 20.0).to_u64()
+    let span = width/tiles.to_f32()
+    let style = v.style(ui.Style { opacity: 0.80, clip_children: true })
+    v.row("frames", ui.Box { style, w: .Fixed(width), h: .Fixed(38.0), align: .Center }) { mut v =>
+        v.decorative()
+        for i in 0u64..tiles {
+            let time = clip.source_in_ms + (i.to_f64()+0.5)*clip.source_duration_ms/tiles.to_f64()
+            let .Some(index) = blood_time.sample_index(time, duration, count) else { continue }
+            let frame = if extra { state.secondary[index] } else { state.frames[index] }
+            v.image("frame-${i}", ui.Size { w: span, h: 36.0 }, frame)
         }
     }
 }

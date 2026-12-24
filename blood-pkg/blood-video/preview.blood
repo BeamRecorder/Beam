@@ -9,13 +9,12 @@ pub const STRIDE: u64 = 921600
 
 pub fn preview(input: str, duration: f64) -> Option<std.bytes.Bytes>
     needs { std.sys.Process, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
-    if !duration.is_finite() || duration < 40.0 || duration > 60000.0 { return .None }
+    if !duration.is_finite() || duration < 40.0 || duration > 86400000.0 { return .None }
     let count = (duration * 0.012).ceil().min(MAX_FRAMES.to_f64()).to_u64()
     let rate = count.to_f64() * 1000.0 / duration
     let source = std.sys.Fs.stat(input)?
     if source.kind != .File || source.len == 0 { return .None }
-    let folder = std.path.join(std.sys.temp_dir(), "beam-preview-${std.sys.Process.pid()}")
-    std.sys.Fs.create_dir_mode(folder, 448u32)?
+    let folder = blood_storage.begin(std.path.join(std.sys.temp_dir(), "beam-preview"))?
     defer { let _ = blood_storage.discard(folder) }
     let path = std.path.join(folder, "proxy.rgba")
     let cmd = std.sys.Command {

@@ -1,0 +1,101 @@
+{
+  "reference": "Chrome for Testing 152.0.7977.54 · OfflineAudioContext",
+  "sampleRate": 48000,
+  "fftSize": 128,
+  "smoothingTimeConstant": 0.6,
+  "unit": "Target level before HUD interpolation",
+  "input": "18 blocks, zero-based indices. Zeros except block 1 sample 64 at 0.01 and block 6 constant at 0.125. Identical stereo channels in Blood.",
+  "maxAbsoluteDifference": 0.0,
+  "blocks": [
+    {
+      "index": 0,
+      "webAudio": 0.0,
+      "blood": 0.0
+    },
+    {
+      "index": 1,
+      "webAudio": 0.72,
+      "blood": 0.72
+    },
+    {
+      "index": 2,
+      "webAudio": 0.38,
+      "blood": 0.38
+    },
+    {
+      "index": 3,
+      "webAudio": 0.06,
+      "blood": 0.06
+    },
+    {
+      "index": 4,
+      "webAudio": 0.0,
+      "blood": 0.0
+    },
+    {
+      "index": 5,
+      "webAudio": 0.0,
+      "blood": 0.0
+    },
+    {
+      "index": 6,
+      "webAudio": 0.198125,
+      "blood": 0.198125
+    },
+    {
+      "index": 7,
+      "webAudio": 0.1828125,
+      "blood": 0.1828125
+    },
+    {
+      "index": 8,
+      "webAudio": 0.1678125,
+      "blood": 0.1678125
+    },
+    {
+      "index": 9,
+      "webAudio": 0.1528125,
+      "blood": 0.1528125
+    },
+    {
+      "index": 10,
+      "webAudio": 0.1375,
+      "blood": 0.1375
+    },
+    {
+      "index": 11,
+      "webAudio": 0.1221875,
+      "blood": 0.1221875
+    },
+    {
+      "index": 12,
+      "webAudio": 0.1071875,
+      "blood": 0.1071875
+    },
+    {
+      "index": 13,
+      "webAudio": 0.091875,
+      "blood": 0.091875
+    },
+    {
+      "index": 14,
+      "webAudio": 0.076875,
+      "blood": 0.076875
+    },
+    {
+      "index": 15,
+      "webAudio": 0.061875,
+      "blood": 0.061875
+    },
+    {
+      "index": 16,
+      "webAudio": 0.046875,
+      "blood": 0.046875
+    },
+    {
+      "index": 17,
+      "webAudio": 0.0346875,
+      "blood": 0.0346875
+    }
+  ]
+}

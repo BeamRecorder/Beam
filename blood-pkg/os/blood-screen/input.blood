@@ -1,0 +1,120 @@
+namespace blood_screen
+
+pub shareable extern service Native {
+    @target(os: "linux")
+    priv fn pointer(handle: u64, mut position: Point) -> i32 = "blood_screen_pointer";
+    @target(os: "macos")
+    priv fn preflight() -> i32 = "blood_screen_preflight";
+    @target(os: "linux")
+    priv fn select(window: u32, cursor: u32, mut result: Selection) -> i32 = "blood_screen_select";
+    @target(os: "linux")
+    priv fn crop(handle: u64, rect: Rect, mut out: [u8], mut sequence: Counter) -> i32 = "blood_screen_crop";
+    priv fn list(display: std.ffi.CStr, mut out: [u8]) -> i32 = "blood_screen_list";
+    @target(os: "macos")
+    priv fn filtered(id: std.ffi.CStr, area: Rect, fps: u32, flags: u32, windows: std.ffi.CStr, mut handle: Handle) -> i32 = "blood_screen_filtered";
+    priv fn open(id: std.ffi.CStr, area: Rect, mut handle: Handle) -> i32 = "blood_screen_open";
+    priv fn read(handle: u64, mut out: [u8], mut sequence: Counter) -> i32 = "blood_screen_read";
+    priv fn close(handle: u64) = "blood_screen_close";
+}
+
+priv fn connect(id: str, a: blood_recording.Region, window: bool, filter: Filter) -> u64
+    needs { Native } fails { blood_webcam.CaptureError } {
+    if !blood_recording.valid(a, a.duration_ms == 0, "capture") || id == "" ||
+        a.width.to_u64() * a.height.to_u64() > 16777216 { fail blood_webcam.CaptureError.Unsupported }
+    let rect = Rect {
+        x: a.x, y: a.y, width: a.width, height: a.height,
+        cursor: if a.cursor { 1 } else { 0 }, window: if window { 1 } else { 0 },
+    }
+    let handle = Handle {}
+    provide { std.mem.Arena } {
+        let uid = try { std.ffi.CStr.from_str(id)? }
+            catch { std.Malformed { .. } => fail blood_webcam.CaptureError.Unsupported }
+        if std.os.target() is .MacOs {
+            if filter.windows.len() > 256 { fail blood_webcam.CaptureError.Unsupported }
+            let ids = ""
+            for item in filter.windows { ids.push("${item},") }
+            let list = try { std.ffi.CStr.from_str(ids)? }
+                catch { std.Malformed { .. } => fail blood_webcam.CaptureError.Unsupported }
+            let flags = if filter.hide_taskbar { 1u32 } else { 0u32 }
+            if filter.hide_desktop_icons { flags += 2 }
+            blood_webcam.check_status(Native.filtered(uid, rect, a.fps, flags, list, mut handle))?
+        } else {
+            if filter.windows.len() != 0 || filter.hide_taskbar || filter.hide_desktop_icons {
+                fail blood_webcam.CaptureError.Unsupported
+            }
+            blood_webcam.check_status(Native.open(uid, rect, mut handle))?
+        }
+    }
+    handle.value
+}
+
+priv fn release(handle: u64) needs { Native } { Native.close(handle) }
+
+pub layer Screen(id: str, area: blood_recording.Region, window: bool, filter: Filter): blood_webcam.Frames
+    needs { Native, std.sys.Clock } fails { blood_webcam.CaptureError } {
+    let handle: u64 = connect(id, area, window, filter)?
+    defer release(handle)
+    fn format() -> blood_webcam.Format {
+        blood_webcam.Format { width: area.width, height: area.height, pixel: .Bgra,
+            capacity: area.width.to_u64() * area.height.to_u64() * 4, stride: area.width * 4 }
+    }
+    fn read(mut destination: [u8]) -> blood_webcam.Sample fails { blood_webcam.CaptureError } {
+        let sequence = Counter {}
+        blood_webcam.check_status(Native.read(handle, mut destination, mut sequence))?
+        let pos: Option<(i32, i32)> = .None
+        if area.separate_pointer && std.os.target() is .Linux {
+            let point = Point {}
+            blood_webcam.check_status(Native.pointer(handle, mut point))?
+            pos = .Some((point.x, point.y))
+        }
+        blood_webcam.Sample { size: area.width.to_u64() * area.height.to_u64() * 4,
+            pointer: pos, sequence: sequence.value, timestamp_ns: .Some(std.sys.Clock.now()) }
+    }
+}
+
+pub shareable service Screens {
+    fn needs_consent(display: str) -> bool;
+    fn list(display: str) -> Option<Vec<Target>>;
+    fn select(window: bool, cursor: bool) -> Option<Selection>;
+    fn finish(selection: Selection);
+    fn segment(selection: Selection, area: blood_recording.Region, photo: bool, path: str, control: blood_capture_clock.Control)
+        fails { blood_webcam.CaptureError, std.sys.IoError };
+    fn record(id: str, area: blood_recording.Region, window: bool, photo: bool, path: str, control: blood_capture_clock.Control)
+        fails { blood_webcam.CaptureError, std.sys.IoError };
+    fn record_filtered(id: str, area: blood_recording.Region, filter: Filter, path: str, control: blood_capture_clock.Control)
+        fails { blood_webcam.CaptureError, std.sys.IoError };
+}
+
+pub layer Live: Screens needs { Native, std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    fn needs_consent(display: str) -> bool {
+        if std.os.target() is .MacOs { return Native.preflight() == 0 }
+        std.os.target() is .Linux && display == "portal"
+    }
+    fn list(display: str) -> Option<Vec<Target>> { discover(display) }
+    fn select(window: bool, cursor: bool) -> Option<Selection> {
+        if std.os.target() is .Linux {
+            let s = Selection {}
+            if Native.select(if window { 1u32 } else { 0u32 }, if cursor { 1u32 } else { 0u32 }, mut s) == 0 {
+                return .Some(s)
+            }
+        }
+        .None
+    }
+    fn finish(selection: Selection) { if selection.handle != 0 { Native.close(selection.handle) } }
+    fn segment(selection: Selection, area: blood_recording.Region, photo: bool, path: str, control: blood_capture_clock.Control)
+        fails { blood_webcam.CaptureError, std.sys.IoError } {
+        provide { Selected(selection, area) } {
+            if photo { save_png(path)? } else { blood_recording.encode_synced(area, false, path, control)? }
+        }
+    }
+    fn record(id: str, area: blood_recording.Region, window: bool, photo: bool, path: str, control: blood_capture_clock.Control)
+        fails { blood_webcam.CaptureError, std.sys.IoError } {
+        provide { Screen(id, area, window, Filter {}) } {
+            if photo { save_png(path)? } else { blood_recording.encode_synced(area, false, path, control)? }
+        }
+    }
+    fn record_filtered(id: str, area: blood_recording.Region, filter: Filter, path: str, control: blood_capture_clock.Control)
+        fails { blood_webcam.CaptureError, std.sys.IoError } {
+        provide { Screen(id, area, false, filter) } { blood_recording.encode_synced(area, false, path, control)? }
+    }
+}

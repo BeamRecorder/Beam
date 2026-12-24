@@ -6,7 +6,36 @@ User-facing changes to Beam are documented in this file.
 
 ### Added
 
-- Add an experimental Blood editor with Static and Motion views, multitrack editing, PNG and H.264 export, and a JSON Lines CLI with regional X11 capture.
+- Open Quick Snip with a global X11 shortcut in Blood, copy a selected region as PNG or record video in the Instant project folder.
+- Restore customized shortcuts in Preferences or open the shortcut menu with Shift+F10.
+- Use custom shortcuts to switch capture modes, choose a source and confirm a region. The Screenshot panel shows your current Quick Snip shortcut.
+- Browse and reassign shortcuts in Blood preferences. Conflicts require confirmation, and changing recorder settings preserves unrelated CLI updates.
+- Use existing start/stop and pause/resume keyboard shortcuts from other X11 windows in the Blood recorder.
+- Match the original Beam recorder’s Hanken Grotesk type, preparation controls and microphone frequency analysis in Blood.
+- See microphone levels and Linux system audio levels in the Blood launcher and preparation bar. Audio previews release their devices before recording.
+- Choose an available microphone or camera and switch system audio on or off from the Blood launcher, region selector or preparation bar.
+- Choose automatic or manual recording start in Blood. Review camera and audio settings before starting the countdown, or cancel with Escape.
+- Choose when the recording bar appears and adjust recording preferences through the JSON CLI.
+- Keep the recording bar and camera preview outside an X11 recording region when space permits.
+- Prepare a teleprompter script in the Blood recorder, preview its scrolling and save a copy with the recording session.
+- Open supported older Beam media from the Blood library and save canvas, cursor and zoom settings separately from the original project.
+- Change video layer order with JSON transactions and inspect thumbnails and audio waveforms in the Blood timeline.
+- Keep the last saved Blood timeline after a disk-full error and clean up interrupted document writes on the next access.
+- Choose an editable pointer on X11 and apply a cursor pack when previewing or exporting a recorded screen segment.
+- Browse Blood recordings, sidecars and screenshots in structured project folders while preserving existing Beam paths.
+- Switch between Recorder, Screenshot and Instant in the Blood HUD, open projects from the toolbar and adjust camera mirroring in settings.
+- Duplicate clips or close gaps with ripple delete in the Blood timeline.
+- Use Beam’s 49 wallpapers, draw arrows, rectangles, lines and highlights, undo changes and crop PNG exports in Static. Save the annotations alongside project settings.
+- See when a microphone or system audio track drops during capture and reopen a recoverable screen segment after an interruption.
+- Choose a display or window from searchable previews in the Blood HUD and resize capture areas directly on screen.
+- Adjust recording quality, countdown, cursor visibility and toolbar preferences in the Blood HUD. Preview bundled and previously imported Beam cursor packs in Video editor settings.
+- Snap timeline edits to nearby cuts or the playhead and close empty gaps across tracks.
+- Lock linked clips, hide or mute individual tracks and adjust audio clip volume in the Blood editor. Moving linked clips preserves their timing offsets.
+- Add a floating Blood capture toolbar with screen, window and region selection, a countdown, separate camera and audio controls, and native PNG screenshots.
+- Add screen and microphone discovery, source previews, native microphone and system audio recording, and pausable capture sessions with separate tracks to the experimental Blood CLI.
+- Save, inspect and recover draft timelines through the experimental Blood CLI using BEAM_DOCUMENT. Capture and export results now report whether the destination directory was synced.
+- Add an experimental Blood editor with Static and Motion views, multitrack editing, native video previews, PNG and H.264 export, and a JSON Lines CLI.
+- Add camera discovery, timed camera and screen capture, window and region selection, and video frame extraction to the experimental Blood CLI. Capture jobs can run while the CLI handles editing commands.
 
 ## [0.6.2] - 2026-11-17
 

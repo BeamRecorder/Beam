@@ -1,0 +1,21 @@
+namespace blood_x11
+
+pub layer Desktop(display: u32): blood_recording.VideoSource {
+    fn input(area: blood_recording.Region) -> Option<Vec<str>> {
+        if display > 65535 { return .None }
+        let cursor = if area.cursor { "1" } else { "0" }
+        .Some([
+            "-f", "x11grab", "-framerate", "30", "-video_size", "${area.width}x${area.height}",
+            "-draw_mouse", cursor, "-i", ":${display}.0+${area.x},${area.y}",
+        ])
+    }
+}
+
+// Preserve the standalone v0.1 API.
+pub fn arguments(display: u32, area: Region, photo: bool, path: str) -> Option<Vec<str>> {
+    let request = blood_recording.Region {
+        width: area.width, height: area.height, x: area.x, y: area.y,
+        cursor: area.cursor, duration_ms: area.duration_ms,
+    }
+    provide { Desktop(display) } { blood_recording.arguments(request, photo, path) }
+}

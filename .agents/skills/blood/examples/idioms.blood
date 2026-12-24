@@ -1,0 +1,157 @@
+namespace skill_idioms
+
+/// Two numbers, compared with the `Eq` the derive writes.
+@derive(Eq)
+pub struct Pt {
+    x: u64
+    y: u64
+}
+
+/// `==` on a struct works once it implements `Eq` (`@derive(Eq)` or a manual `impl`); `check` refuses it otherwise.
+pub fn same(a: Pt, b: Pt) -> bool {
+    a == b
+}
+
+/// A `Vec.get` that misses fails `NotFound`, so `??` supplies the default.
+pub fn get_or(v: Vec<u64>, d: u64) -> u64 {
+    v.get(0) ?? d
+}
+
+/// `Vec.get(0)` fails the same way; `??` takes the default for the whole failure set.
+pub fn first_or(v: Vec<u64>, d: u64) -> u64 {
+    v.get(0) ?? d
+}
+
+/// Slices live inside the `Arena` block that supplies their storage.
+pub fn sum(n: u64) -> u64 {
+    provide { Arena } {
+        let xs: [u64] = std.slice.new(n, 2)
+        let t = 0
+        for i in 0..xs.len() {
+            t += xs[i]
+        }
+        t
+    }
+}
+
+/// Early `return` works inside `for` (in `if`, `match`, blocks, nested `for`) and `while`.
+pub fn find_pair(xs: Vec<u64>, target: u64) -> Option<(u64, u64)> {
+    for i in 0..xs.len() {
+        for j in (i + 1)..xs.len() {
+            if xs[i] + xs[j] == target {
+                return .Some((i, j))
+            }
+        }
+    }
+    .None
+}
+
+pub fn first_even_while(xs: Vec<u64>) -> u64 {
+    let i = 0
+    while i < xs.len() {
+        if xs[i] % 2 == 0 {
+            return xs[i]
+        }
+        i += 1
+    }
+    0
+}
+
+/// Zero-copy `.rodata` GEP on read-only `const` fixed arrays + `b"..."` byte-string literals.
+pub const MAGIC: [u8; 4] = b"BLD2"
+
+/// `@repr(C, nopad)` with `simd<f32, 4>` and `@derive(abi.C, abi.Metal)`.
+@repr(C, nopad) @derive(abi.C, abi.Metal)
+pub struct Quad {
+    rect: simd<f32, 4>
+    color: u32
+    flags: u32
+    pad0: u32
+    pad1: u32
+}
+
+/// Wide enum with O(1) tag-first `@derive(Eq, Ord)` and binary `@derive(bind.Pack)`.
+@derive(Eq, Ord, bind.Pack)
+pub enum Event {
+    Tick { seq: u64 }
+    Note { tag: str, score: i64 }
+    Stop
+}
+
+/// Owned-struct `Vec.sort_by` and generic multi-callback parameters.
+pub struct ScoreRow {
+    name: str
+    score: u64
+}
+
+pub fn fold_two<T>(xs: Vec<T>, init: u64, score: T -> u64, combine: (u64, u64) -> u64) -> u64 {
+    let acc = init
+    for x in xs {
+        acc = combine(acc, score(x))
+    }
+    acc
+}
+
+pub fn score_of(r: ScoreRow) -> u64 { r.score }
+pub fn add_u64(a: u64, b: u64) -> u64 { a + b }
+
+test "a derived Eq makes == work on a struct" {
+    assert skill_idioms.same(skill_idioms.Pt { x: 1, y: 2 }, skill_idioms.Pt { x: 1, y: 2 })
+    assert !skill_idioms.same(skill_idioms.Pt { x: 1, y: 2 }, skill_idioms.Pt { x: 1, y: 3 })
+}
+
+test "get and first miss with NotFound, so ?? supplies the default" {
+    let v = []
+    assert skill_idioms.get_or(v, 7) == 7
+    assert skill_idioms.first_or(v, 9) == 9
+}
+
+test "a slice built in an Arena block" {
+    assert skill_idioms.sum(4) == 8
+}
+
+test "return inside for and while plus tuple field access" {
+    let xs: Vec<u64> = [3, 5, 7, 10]
+    let pair = find_pair(xs, 12)
+    assert match pair {
+        .Some(value) => value.0 == 1 && value.1 == 2
+        .None => false
+    }
+    assert first_even_while(xs) == 10
+}
+
+test "byte strings, const array indexing, size_of/align_of, and abi derive" {
+    let raw: Vec<u8> = b"hi\x00\n"
+    assert raw.len() == 4 && raw[0] == 'h' && raw[2] == 0 && raw[3] == '\n'
+    assert MAGIC[0] == 'B' && MAGIC[3] == '2'
+    assert std.mem.size_of<f16>() == 2 && std.mem.align_of<f16>() == 2
+    assert std.mem.size_of<Quad>() == 32 && std.mem.align_of<Quad>() == 16
+    assert abi.C.c_decl(Option<Quad>.None).contains("struct Quad")
+    assert abi.Metal.metal_decl(Option<Quad>.None).contains("struct Quad")
+}
+
+test "with_capacity, owned-struct sort_by, multi-fn generic, and bind.Pack" {
+    let rows = Vec.with_capacity<ScoreRow>(4)
+    rows.reserve(4)
+    rows.push(ScoreRow { name: "b", score: 10 })
+    rows.push(ScoreRow { name: "a", score: 30 })
+    rows.push(ScoreRow { name: "c", score: 20 })
+    rows.sort_by { a, b => b.score.cmp(a.score) }
+    assert rows[0].name == "a" && rows[1].name == "c" && rows[2].name == "b"
+    assert fold_two(rows, 0, score_of, add_u64) == 60
+
+    let ev = Event.Note { tag: "ok", score: -7 }
+    assert Ord.cmp(Event.Tick(1), ev.clone()) is .Less
+    let out = std.buf.new<u8>()
+    ev.pack(mut out)
+    let ok = try {
+        let r = bind.reader(out.view_of())?
+        let dec: Event = bind.Pack.unpack(out.view_of(), mut r)?
+        bind.finished(out.view_of(), r)?
+        dec == ev
+    } catch {
+        Malformed { .. } => false,
+        bind.TooLarge { .. } => false,
+    }
+    assert ok
+}

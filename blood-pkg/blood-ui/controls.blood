@@ -8,14 +8,10 @@ pub fn label<Msg>(mut v: ui.View<Msg>, key: str, text: str, color: u32, size: f3
 }
 
 pub fn chip<Msg: std.Copy>(mut v: ui.View<Msg>, key: str, text: str, width: f32, selected: bool, action: Msg) {
-    let style = v.style(ui.Style {
-        bg: .Some(ui.Color.from_rgb(if selected { 0xbb193b } else { 0xf5eaed }, 1.0)),
-        hover_bg: .Some(ui.Color.from_rgb(if selected { 0x9b102e } else { 0xeed6dc }, 1.0)),
-        radius: 8.0,
-    })
+    let style = v.style(tile(selected, 9.0))
     v.row(key, ui.Box { style, w: .Fixed(width), h: .Fixed(30.0), align: .Center, justify: .Center }) { mut v =>
         v.on_click(action.clone())
         v.describe(0u8, text)
-        label(mut v, "name", text, if selected { 0xffffff } else { 0x34363e }, 12.0)
+        label(mut v, "name", text, if selected { 0xffffff } else { 0xedeef2 }, 12.0)
     }
 }

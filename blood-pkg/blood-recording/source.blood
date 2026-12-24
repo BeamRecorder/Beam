@@ -1,0 +1,36 @@
+namespace blood_recording
+
+// The host supplies a trusted device. JSON only controls framing and duration.
+pub service VideoSource {
+    fn input(area: Region) -> Option<Vec<str>>;
+}
+
+pub fn arguments(area: Region, photo: bool, path: str) -> Option<Vec<str>> needs { VideoSource } {
+    if !valid(area, photo, path) { return .None }
+    let input = VideoSource.input(area)?
+    let args: Vec<str> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-n"]
+    for arg in input { args.push(arg.clone()) }
+    args.push("-an")
+    if photo {
+        for arg in ["-frames:v", "1", "-c:v", "png", "-update", "1", "-f", "image2"] { args.push(arg.clone()) }
+    } else {
+        for arg in [
+            "-t", "${area.duration_ms}ms", "-c:v", "libx264", "-preset", "veryfast",
+            "-g", "${area.fps * area.keyframe_seconds}", "-b:v", "${area.bitrate}", "-pix_fmt", "yuv420p", "-threads", "4", "-movflags", "+faststart", "-f", "mp4",
+        ] { args.push(arg.clone()) }
+    }
+    args.push(path.clone())
+    .Some(move args)
+}
+
+pub fn valid(area: Region, photo: bool, path: str) -> bool {
+    if area.fps < 1 || area.fps > 120 || area.bitrate == 0 || area.bitrate > 1000000000 ||
+        area.keyframe_seconds == 0 || area.keyframe_seconds > 2 || area.width == 0 || area.height == 0 || area.width > 8192 || area.height > 8192 ||
+        area.x > 32767 || area.y > 32767 || path.trim() == "" || path.starts_with("-") ||
+        path.contains("%") { return false }
+    if photo {
+        if area.duration_ms != 0 { return false }
+    } else if area.duration_ms < 500 || area.duration_ms > 10800000 ||
+        area.width % 2 != 0 || area.height % 2 != 0 { return false }
+    true
+}

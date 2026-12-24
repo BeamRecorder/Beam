@@ -1,0 +1,48 @@
+namespace blood_camera_input
+
+pub shareable service Cameras {
+    fn discover() -> Vec<blood_webcam.Device> fails { blood_webcam.CaptureError, std.sys.IoError };
+    fn record(id: str, area: blood_recording.Region, photo: bool, path: str, control: blood_capture_clock.Control)
+        fails { blood_webcam.CaptureError, std.sys.IoError };
+}
+
+pub layer Live: Cameras needs {
+    blood_avfoundation.Native, blood_media_foundation.Native, blood_v4l2.Linux, std.sys.Fs, std.sys.Process, std.sys.Clock
+} {
+
+    fn discover() -> Vec<blood_webcam.Device>
+        fails { blood_webcam.CaptureError, std.sys.IoError } {
+        match std.os.target() {
+            .Linux => blood_v4l2.discover()?,
+            .MacOs => { blood_avfoundation.discover()? },
+            .Windows => { blood_media_foundation.discover()? },
+            .Wasm => fail blood_webcam.CaptureError.Unsupported,
+        }
+    }
+
+    fn record(id: str, area: blood_recording.Region, photo: bool, path: str, control: blood_capture_clock.Control)
+        fails { blood_webcam.CaptureError, std.sys.IoError } {
+        if area.x != 0 || area.y != 0 || !blood_recording.valid(area, photo, path) {
+            fail blood_webcam.CaptureError.Unsupported
+        }
+        match std.os.target() {
+            .Linux => {
+                let .Some(index) = blood_webcam.device_index(id) else { fail blood_webcam.CaptureError.Unsupported }
+                provide { blood_v4l2.Camera(index, area.width, area.height) } {
+                    blood_recording.encode_camera(area, photo, path, control)?
+                }
+            }
+            .MacOs => {
+                provide { blood_avfoundation.Camera(id, area.width, area.height) } {
+                    blood_recording.encode_camera(area, photo, path, control)?
+                }
+            }
+            .Windows => {
+                provide { blood_media_foundation.Camera(id, area.width, area.height) } {
+                    blood_recording.encode_camera(area, photo, path, control)?
+                }
+            }
+            .Wasm => fail blood_webcam.CaptureError.Unsupported,
+        }
+    }
+}

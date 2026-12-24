@@ -1,0 +1,61 @@
+namespace blood_audio_input
+
+pub shareable service Inputs {
+    fn open(source: u32, device: str) -> u64;
+    fn read(handle: u64, mut data: [u8]) -> i32;
+    fn list(mut data: [u8]) -> i32;
+    fn level(handle: u64) -> f64;
+    fn close(handle: u64);
+}
+
+pub layer Live: Inputs needs { blood_pipewire.Native, blood_wasapi.Native, blood_coreaudio.Native } {
+    fn open(source: u32, device: str) -> u64 {
+        match std.os.target() {
+            .Linux => blood_pipewire.open(source, device),
+            .Windows => blood_wasapi.open(source, device),
+            .MacOs => blood_coreaudio.open(source, device),
+            .Wasm => 0,
+        }
+    }
+    fn read(handle: u64, mut data: [u8]) -> i32 {
+        match std.os.target() {
+            .Linux => blood_pipewire.read(handle, mut data),
+            .Windows => blood_wasapi.read(handle, mut data),
+            .MacOs => blood_coreaudio.read(handle, mut data),
+            .Wasm => -1,
+        }
+    }
+    fn list(mut data: [u8]) -> i32 {
+        match std.os.target() {
+            .Linux => blood_pipewire.list(mut data),
+            .Windows => blood_wasapi.list(mut data),
+            .MacOs => blood_coreaudio.list(mut data),
+            .Wasm => -1,
+        }
+    }
+    fn level(handle: u64) -> f64 {
+        match std.os.target() {
+            .Linux => blood_pipewire.level(handle),
+            .Windows => blood_wasapi.level(handle),
+            .MacOs => blood_coreaudio.level(handle),
+            .Wasm => -1.0,
+        }
+    }
+    fn close(handle: u64) {
+        match std.os.target() {
+            .Linux => blood_pipewire.close(handle),
+            .Windows => blood_wasapi.close(handle),
+            .MacOs => blood_coreaudio.close(handle),
+            .Wasm => (),
+        }
+    }
+}
+
+// Source 3 is a microphone monitor. Its read snapshots the most recent 128
+// stereo frames under the native stream lock without consuming recording data.
+pub fn spectrum(handle: u64, mut state: blood_microphone.Analyser) -> Option<f64> needs { Inputs } {
+    let bytes = Vec.zeroed_u8(1024)
+    let out = bytes.slice_mut(0,1024)
+    if Inputs.read(handle,mut out) != 0 { return .None }
+    blood_microphone.spectrum(mut state,bytes.view_of())
+}

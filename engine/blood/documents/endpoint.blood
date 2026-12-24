@@ -26,9 +26,8 @@ fn remember(mut entries: Vec<Receipt>, id: str, fingerprint: str, response: str)
     entries.push(Receipt { id: id.clone(), fingerprint: fingerprint.clone(), response: response.clone() })
 }
 
-fn committed(mut s: Session, move document: blood_composition.Document) {
+fn committed(mut s: Session) {
     s.head.revision += 1
-    s.head.document = move document
     s.scene.duration_ms = blood_timeline.duration(s.head.document.clips)
     s.scene.position_ms = s.scene.position_ms.min(s.scene.duration_ms)
     if s.scene.position_ms >= s.scene.duration_ms { s.scene.playing = false }
@@ -62,8 +61,7 @@ fn transact(mut s: Session, id: str, tx: Transaction) -> str {
             index += 1
         }
         draft.clips.sort_by_key(|clip| clip.order.to_u64() * 86400001u64 + clip.timeline_start_ms.to_u64())
-        blood_history.record(mut s.history, s.head.document)
-        committed(mut s, move draft)
+        if blood_history.commit(mut s.history, mut s.head.document, move draft) { committed(mut s) }
     }
     let event = std.json.encode(Event {
         document_id: tx.document_id.clone(), actor_id: tx.actor_id.clone(),
@@ -92,6 +90,12 @@ fn receive(mut s: Session, json: [u8]) -> str {
         return rejected(.None, "invalid-request", "Invalid protocol envelope")
     }
     if req.method == "snapshot" { return snapshot_reply(s, req.id) }
+    if req.method == "history-snapshot" {
+        let saved = blood_history.snapshot(s.history, s.head.document)
+        return std.json.encode(DocumentResult<blood_history.Snapshot<blood_composition.Document>> {
+            id: req.id.clone(), result: move saved,
+        })
+    }
     if req.method == "transaction" {
         let .Some(tx) = req.transaction else {
             return rejected(.Some(req.id.clone()), "invalid-request", "Missing transaction")
@@ -116,7 +120,10 @@ fn receive(mut s: Session, json: [u8]) -> str {
     } else {
         blood_history.redo(mut s.history, s.head.document)
     }
-    if restored is .Some(document) { committed(mut s, document.clone()) }
+    if restored is .Some(document) {
+        s.head.document = document.clone()
+        committed(mut s)
+    }
     let response = snapshot_reply(s, req.id)
     remember(mut s.restored, req.id, fingerprint, response)
     move response

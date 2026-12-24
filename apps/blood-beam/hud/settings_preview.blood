@@ -1,0 +1,66 @@
+namespace beam_desktop
+
+fn mini_target(mut v: ui.View<PreferenceAction>, s: PreferencesPanel, i: u64) {
+    let name = match i { 0 => "Full screen", 1 => "Region", _ => "Window" }
+    let edge = v.style(ui.Style { radius: 4.0, bg: .Some(ui.Color.from_rgb(0x2b2b2e,1.0)),
+        border: .Some(ui.Color.from_rgb(if i == 0 { 0xcf4a1d } else { 0x434347 },1.0)),border_w: 1.0 })
+    v.col(name,ui.Box { style: edge,w: .Fixed(98.0),h: .Fixed(55.0),align: .Center,gap: 2.0 }.with_pad_all(4.0)) { mut v =>
+        v.stack("preview",ui.Box { w: .Fixed(90.0),h: .Fixed(37.0),align: .Center,justify: .Center }) { mut v =>
+            v.image("paper",ui.Size { w: 90.0,h: 37.0 },s.assets[1])
+            if i != 0 {
+                let frame = v.style(ui.Style { radius: 2.0,border: .Some(ui.Color.from_rgb(0xffffff,0.9)),border_w: 1.0 })
+                v.col("center",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center }) { mut v =>
+                v.col("outline",ui.Box { style: frame,w: .Fixed(49.0),h: .Fixed(23.0) }) { mut v =>
+                    if i == 2 { v.rect("title",ui.Box { style: v.style(studio_surface(0x323235,1.0)),w: .Fill,h: .Fixed(6.0) }) }
+                }
+                }
+            }
+        }
+        v.row("caption",ui.Box { h: .Fixed(8.0),align: .Center,justify: .Center,gap: 2.0 }) { mut v =>
+            v.image("type",ui.Size { w: 6.0,h: 6.0 },s.icons[if i == 0 { 2u64 } else if i == 1 { 4u64 } else { 3u64 }])
+            blood_ui.label(mut v,"label",name,0xf4f4f5,6.0)
+        }
+    }
+}
+
+fn window_preview(mut v: ui.View<PreferenceAction>, s: PreferencesPanel) {
+    v.col("well",ui.Box { style: v.style(studio_surface(0x19191b,6.0)),w: .Fill,h: .Fixed(144.0),align: .Center,justify: .Center }) { mut v =>
+        v.col("mini",ui.Box { style: v.style(studio_surface(0x212123,6.0)),w: .Fixed(320.0),h: .Fixed(101.0) }) { mut v =>
+            v.row("top",ui.Box { style: v.style(studio_surface(0x2b2b2e,4.0)),w: .Fill,h: .Fixed(30.0),gap: 3.0,align: .Center }.with_pad_xy(8.0,0.0)) { mut v =>
+                v.image("logo",ui.Size { w: 12.0,h: 12.0 },s.assets[0])
+                blood_ui.label(mut v,"brand","Beam",0xffffff,9.0)
+                v.spacer("gap",.Fill,.Fixed(1.0))
+                for i in 0u64..3 {
+                    v.row("tab-${i}",ui.Box { w: .Fixed(21.0),h: .Fixed(18.0),align: .Center,justify: .Center,
+                        style: v.style(studio_surface(if i == 0 { 0xcf4a1d } else { 0x19191b },3.0)) }) { mut v =>
+                        let symbol = if i == 2 { s.assets[14] } else { s.icons[1-i] }
+                        v.image("icon",ui.Size { w: 8.0,h: 8.0 },symbol)
+                    }
+                }
+            }
+            v.row("targets",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center,gap: 5.0 }) { mut v =>
+                for i in 0u64..3 { mini_target(mut v,s,i) }
+            }
+        }
+    }
+}
+
+fn recording_preview(mut v: ui.View<PreferenceAction>, s: PreferencesPanel) {
+    let mode = beam_host.bar_mode(s.options)
+    let hovered = v.hover_within(v.scope_id().child("well"))
+    let alpha = if hovered || mode == "always" { 1.0f32 } else if mode == "auto-fade" { 0.15f32 } else { 0.0f32 }
+    v.col("well",ui.Box { style: v.style(studio_surface(0x19191b,6.0)),w: .Fill,h: .Fixed(96.0),align: .Center,justify: .Center }) { mut v =>
+        v.on_click(.Preview)
+        let style = v.style(ui.Style { radius: 24.0,bg: .Some(ui.Color.from_rgb(0x2b2b2e,1.0)),opacity: alpha,
+            transition: .Curve(if s.options.reduce_motion { ui.motion.INSTANT.enter } else { ui.motion.SNAP.enter }) })
+        v.row("bar",ui.Box { style,w: .Fixed(272.0),h: .Fixed(48.0),gap: 22.0,align: .Center,justify: .Center }) { mut v =>
+            v.image("remove",ui.Size { w: 15.0,h: 15.0 },s.assets[12])
+            v.image("restart",ui.Size { w: 15.0,h: 15.0 },s.assets[7])
+            v.image("pause",ui.Size { w: 15.0,h: 15.0 },s.icons[15])
+            blood_ui.label(mut v,"time","Ready",0xf4f4f5,12.0)
+            v.row("stop",ui.Box { style: v.style(studio_surface(0x424245,17.0)),w: .Fixed(68.0),h: .Fixed(34.0),align: .Center,justify: .Center }) { mut v =>
+                v.rect("square",ui.Box { style: v.style(studio_surface(0xc64d48,3.0)),w: .Fixed(16.0),h: .Fixed(16.0) })
+            }
+        }
+    }
+}

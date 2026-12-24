@@ -4,11 +4,17 @@ namespace beam_engine
 pub struct Request {
     pub id: str,
     pub command: str,
+    pub mark: Option<blood_annotations.Mark> = .None,
     pub value: Option<f64> = .None,
 }
 
 @derive(std.Json)
 pub struct Scene {
+    pub marks: Vec<blood_annotations.Mark> = [], pub undone: Vec<blood_annotations.Mark> = [],
+    pub cursor: blood_editor_settings.Cursor = blood_editor_settings.Cursor {},
+    pub snapping: bool = true, pub magnification: f64 = 1.0, pub properties: bool = true, pub tool: u8 = 0,
+    pub background_tab: u8 = 0, pub wallpaper_page: u8 = 0,
+    pub inspector: u8 = 0,
     pub styled: bool = false,
     pub editor: bool = false,
     pub motion: bool = true,
@@ -53,7 +59,7 @@ pub struct Failure {
     pub error: Problem,
 }
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 pub struct WindowSize { width: f64, height: f64, scale: f64 }
 
 @derive(std.Json)
@@ -85,4 +91,18 @@ pub struct Catalog {
     pub commands: Vec<str>,
     methods: Vec<str>,
     edits: Vec<str>,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct TimestampRequest {
+    native_origin: u64,
+    native_rate: u64,
+    session_origin_ns: u64,
+    ticks: Vec<u64>,
+}
+
+@derive(std.Json)
+pub struct CameraSample {
+    pub width: u32 = 0, pub height: u32 = 0, pub pixel: str = "", pub data: str = "",
 }

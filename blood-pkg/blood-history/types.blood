@@ -6,3 +6,10 @@ pub struct History<T> {
     future: Vec<T> = [],
     limit: u64,
 }
+
+@derive(std.Json)
+pub struct Snapshot<T> {
+    pub version: u64,
+    pub undo: Vec<T>,
+    pub redo: Vec<T>,
+}

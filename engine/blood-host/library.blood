@@ -1,0 +1,44 @@
+namespace beam_host
+
+// Keep all fields, including unsupported editor data and embedded asset metadata.
+fn original_document(path: str, id: str) -> str needs { std.sys.Fs } {
+    try {
+        let data = blood_storage.read(path, 16777216)?
+        let json = std.text.from_utf8_slice(data.view_of())?
+        let writer = std.json.Writer.new()
+        writer.begin_object()
+        writer.field_str("requestId", id)
+        writer.field_bool("ok", true)
+        writer.field_raw("result", std.text.replace(std.text.replace(json, "\r", " "), "\n", " "))?
+        writer.end_object()
+        writer.finish()
+    } catch {
+        std.sys.IoError { kind, .. } => storage_failure(id, kind),
+        std.Malformed { .. } | std.json.Bad { .. } => beam_engine.failure(id, "invalid-document", "Invalid project JSON"),
+    }
+}
+
+fn library(mut host: Host, id: str, command: str, line: [u8]) -> str needs { std.sys.Fs, std.sys.Process } {
+    if host.preferences == "" { return beam_engine.failure(id, "permission-denied", "Set BEAM_USER_DIRECTORY") }
+    let entries = blood_library.list(host.preferences)
+    if command == "library-list" { return beam_engine.success(id, entries) }
+    let query = try { std.json.decode_bytes<LibraryQuery>(line)? } catch {
+        std.json.Bad { .. } => return beam_engine.failure(id, "invalid-configuration", "Expected projectId")
+    }
+    for entry in entries {
+        if entry.id != query.project_id { continue }
+        if command == "library-read" { return original_document(entry.document, id) }
+        if command == "library-open" {
+            if host.media.is_some() || host.session.head.revision != 0 {
+                return beam_engine.failure(id, "invalid-transition", "Open a project in a fresh session")
+            }
+            let previous = host.input.clone()
+            host.input = .Some(entry.document.clone())
+            let reply = open_media(mut host, id)
+            if host.media.is_none() { host.input = move previous; host.project_file = .None }
+            return move reply
+        }
+        return beam_engine.success(id, ProjectSource { document: entry.document.clone(), source: blood_library.source(entry.document) })
+    }
+    beam_engine.failure(id, "not-found", "Unknown project")
+}

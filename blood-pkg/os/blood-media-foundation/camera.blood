@@ -1,0 +1,60 @@
+namespace blood_media_foundation
+
+pub shareable extern service Native {
+    @target(os: "windows")
+    priv fn list(mut data: [u8]) -> i32 = "blood_mf_list";
+    @target(os: "windows")
+    priv fn open(id: std.ffi.CStr, w: u32, h: u32, mut handle: Handle) -> i32 = "blood_mf_open";
+    @target(os: "windows")
+    priv fn read(handle: u64, mut data: [u8], mut meta: Metadata) -> i32 = "blood_mf_read";
+    @target(os: "windows")
+    priv fn close(handle: u64) = "blood_mf_close";
+}
+
+pub fn discover() -> Vec<blood_webcam.Device> needs { Native } fails { blood_webcam.CaptureError } {
+    if std.os.target() is .Windows {
+        let data = Vec.zeroed_u8(65536)
+        let bytes = data.slice_mut(0, 65536)
+        let count = Native.list(mut bytes)
+        if count < 0 || count > 65536 { fail blood_webcam.CaptureError.Unavailable }
+        return blood_webcam.devices(data.view_of()[0..count.to_u64()], "media-foundation")?
+    }
+    fail blood_webcam.CaptureError.Unsupported
+}
+
+priv fn connect(id: str, width: u32, height: u32) -> Handle needs { Native } fails { blood_webcam.CaptureError } {
+    if std.os.target() is .Windows {
+        let handle = Handle {}
+        provide { std.mem.Arena } {
+            let uid = try { std.ffi.CStr.from_str(id)? }
+                catch { std.Malformed { .. } => fail blood_webcam.CaptureError.Unsupported }
+            blood_webcam.check_status(Native.open(uid, width, height, mut handle))?
+        }
+        return handle
+    }
+    fail blood_webcam.CaptureError.Unsupported
+}
+
+priv fn release(handle: Handle) needs { Native } {
+    if std.os.target() is .Windows { Native.close(handle.value) }
+}
+
+pub layer Camera(id: str, width: u32, height: u32): blood_webcam.Frames
+    needs { Native } fails { blood_webcam.CaptureError } {
+    let handle: Handle = connect(id, width, height)?
+    defer release(handle)
+    fn format() -> blood_webcam.Format {
+        let pixel: blood_webcam.Pixel = match handle.pixel { 1 => .Nv12, 2 => .Yuyv, _ => .Mjpeg }
+        let stride = match handle.pixel { 1 => width, 2 => width * 2, _ => 0u32 }
+        blood_webcam.Format { width, height, pixel, capacity: handle.capacity, stride }
+    }
+    fn read(mut destination: [u8]) -> blood_webcam.Sample fails { blood_webcam.CaptureError } {
+        if std.os.target() is .Windows {
+            let meta = Metadata {}
+            blood_webcam.check_status(Native.read(handle.value, mut destination, mut meta))?
+            let timestamp_ns: Option<u64> = if meta.timestamp == std.u64.MAX { .None } else { .Some(meta.timestamp) }
+            return blood_webcam.Sample { size: meta.size, sequence: meta.sequence.to_u32(), timestamp_ns }
+        }
+        fail blood_webcam.CaptureError.Unsupported
+    }
+}

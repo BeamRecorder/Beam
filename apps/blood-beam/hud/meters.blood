@@ -1,0 +1,134 @@
+namespace beam_desktop
+
+fn meter_icon(mut v: ui.View<HudAction>, h: Hud, key: str, icon: ui.ImageId, size: f32) {
+    let mic = key == "microphone-menu" && h.mic
+    let system = key == "system-audio-menu" && h.system
+    if !mic && !system { v.image("icon",ui.Size { w: size,h: size },icon); return }
+    let level = if mic { h.microphone_level } else { h.system_level }
+    let percent = (level*100.0).round().clamp(10.0,100.0).to_f32()
+    let color = if level > 0.75 { 0xc64d48u32 } else if level > 0.4 { 0xf59e0bu32 } else { 0x30d158u32 }
+    let clip = v.style(ui.Style { radius: 5.0,clip_children: true })
+    let fill = v.style(ui.Style { radius: 2.0,bg: .Some(ui.Color.from_rgb(color,if level > 0.02 { 0.45 } else { 0.25 })),
+        transition: .Curve(if h.options.reduce_motion { ui.motion.INSTANT.enter } else { ui.motion.SNAP.enter }) })
+    v.stack("meter",ui.Box { style: clip,w: .Fixed(size),h: .Fixed(size) }) { mut v =>
+        v.col("gain",ui.Box { w: .Fill,h: .Fill }) { mut v =>
+            v.spacer("empty",.Fill,.Fill)
+            v.rect("level",ui.Box { style: fill,w: .Fill,h: .Fixed(size*percent/100.0) })
+        }
+        v.image("icon",ui.Size { w: size,h: size },icon)
+    }
+}
+
+fn meter_sample(mut m: AudioMeter, line: str, now: u64) {
+    let value = try { std.json.decode<beam_engine.Success<MeterReading>>(line)?.result.level.clamp(0.0,1.0) }
+        catch { std.json.Bad { .. } => { m.enabled = false; 0.0 } }
+    m.from = m.level
+    m.target = if m.system || !m.enabled { value } else { m.target*0.35+value*0.65 }
+    m.started = now
+}
+
+fn meter_advance(mut m: AudioMeter, now: u64, instant: bool) -> f64 {
+    let ratio = if instant { 1.0 } else { ((now-m.started).to_f64()/60000000.0).min(1.0) }
+    m.level = m.from+(m.target-m.from)*blood_motion.glide(ratio)
+    m.level
+}
+
+// Keep a slow native open away from the session command pipe. Closing this
+// private process also cancels a driver still waiting for its first buffer.
+fn preview_hud(mut w: ui.Window, mut h: Hud, mut scene: ui.Scene<HudAction>, record: blood_x11_hotkeys.Registration,snip: blood_x11_hotkeys.Registration)
+    needs { ui.WindowHost,blood_x11_hotkeys.Native,std.sys.Clock,std.sys.Process,std.sys.Env } {
+    let program = std.sys.Env.var("BEAM_CAPTURE_ENGINE").unwrap_or(".blood/beam-headless")
+    let child = try { std.sys.spawn_stdin(std.sys.Command {
+        program: move program,args: [],cwd: ".",stdout: .Capture,stderr: .Inherit,timeout_ns: 0,
+    })? } catch { std.sys.IoError { .. } => {
+        h.notice = "Audio preview unavailable"
+        pump_launcher(mut w,mut scene,mut h,record,snip)
+        return
+    } }
+    let complete = try { pump_levels(mut w,mut h,mut scene,mut child,record,snip)? }
+        catch { std.sys.IoError { .. } => { h.notice = "Audio preview unavailable"; false } }
+    if complete {
+        try { let _ = child.close_exit()? } catch { std.sys.IoError { .. } => h.notice = "Audio preview interrupted" }
+    } else { child.abort() }
+    h.microphone_level = 0.0
+    h.system_level = 0.0
+    if h.action == "" && w.is_open() {
+        scene.invalidate()
+        pump_launcher(mut w,mut scene,mut h,record,snip)
+    }
+}
+
+fn pump_levels(mut w: ui.Window, mut h: Hud, mut scene: ui.Scene<HudAction>, mut child: std.sys.PipeChild, record: blood_x11_hotkeys.Registration,snip: blood_x11_hotkeys.Registration)
+    -> bool needs { ui.WindowHost,blood_x11_hotkeys.Native,std.sys.Clock,std.sys.Process } fails { std.sys.IoError } {
+    let mic = AudioMeter {}
+    let system = AudioMeter { system: true }
+    let open_mic = h.mic
+    let open_system = h.system && std.os.target() is .Linux
+    let empty = ui.engine.HostEvent { kind: 0u32,mods: 0u32,a: 0,b: 0,t_ns: 0u64 }
+    let events = std.buf.filled<ui.engine.HostEvent>(16u64,empty)
+    let bytes = std.bytes.Bytes.new()
+    let pending = 0u32
+    while w.is_open() && h.action == "" && h.remaining == 0 {
+        let quick = blood_x11_hotkeys.pressed(snip)
+        if quick || blood_x11_hotkeys.pressed(record) {
+            let action = if quick { snip_key_action(h) } else { hud_key_action(h,false) }
+            ui.dispatch_with(mut scene,mut h,move action,draw_hud,on_hud)
+            if h.action != "" || h.remaining > 0 { break }
+        }
+        let now = std.sys.Clock.now()
+        if pending != 0 && feedback(mut child,mut bytes,false)? is .Some(line) {
+            match pending {
+                1 => meter_sample(mut mic,line,now),
+                2 => meter_sample(mut system,line,now),
+                3 => mic.enabled = accepted(mut h,line),
+                _ => {
+                    system.enabled = accepted(mut h,line)
+                    system.next = now+200000000
+                }
+            }
+            pending = 0
+            scene.invalidate()
+        }
+        if pending == 0 {
+            if open_mic {
+                open_mic = false
+                pending = 3
+            } else if open_system {
+                open_system = false
+                pending = 4
+            } else if system.enabled && now >= system.next {
+                system.next = now+200000000
+                pending = 2
+            } else if mic.enabled && now >= mic.next {
+                mic.next = now+16000000
+                pending = 1
+            }
+            if pending != 0 {
+                let query = match pending {
+                    1 => hud_request("microphone-preview-spectrum"),
+                    2 => hud_request("system-audio-preview-level"),
+                    3 => if h.mic_id == "" { hud_request("start-microphone-preview") }
+                        else { std.json.encode(MicPreview { microphone_id: h.mic_id.clone() }) },
+                    _ => hud_request("start-system-audio-preview"),
+                }
+                child.write_all(std.bytes.of_str("${query}\n"))?
+            }
+        }
+        let a = meter_advance(mut mic,now,h.options.reduce_motion)
+        let b = meter_advance(mut system,now,h.options.reduce_motion)
+        if a != h.microphone_level || b != h.system_level {
+            h.microphone_level = a
+            h.system_level = b
+            scene.invalidate()
+        }
+        let kind = scene.step_host_with(h,mut w,draw_hud)
+        if !(kind is ui.engine.FrameKind.Idle) { let _ = w.present(mut scene,kind,scene.wants_frame()) }
+        let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events,0u64,16u64)
+        if !w.poll_inputs_with(16u64,mut into,mut scene,mut h,ui.OutlineText {},draw_hud,on_hud) { break }
+    }
+    if pending >= 3 { return false }
+    if pending != 0 { let _ = feedback(mut child,mut bytes,true)? }
+    if mic.enabled { let _ = exchange(mut child,hud_request("stop-microphone-preview"))? }
+    if system.enabled { let _ = exchange(mut child,hud_request("stop-system-audio-preview"))? }
+    true
+}

@@ -1,0 +1,89 @@
+namespace beam_desktop
+
+fn prompt_button(mut v: ui.View<PromptEvent>, key: str, label: str, move action: PromptEvent) {
+    v.row(key,ui.Box { style: v.style(studio_surface(if key == "use" { 0xcc4a19 } else { 0x323235 },6.0)),
+        w: .Fixed(86.0),h: .Fixed(30.0), align: .Center, justify: .Center }.with_pad_xy(12.0,0.0)) { mut v =>
+        v.on_click(action.clone())
+        blood_ui.label(mut v,"label",label,0xf4f4f5,12.0)
+    }
+}
+
+fn prompt_display(p: PromptPanel, mut v: ui.View<PromptEvent>) {
+    let doc = p.reader.document
+    let height = doc.font_size.to_f64()*doc.line_height
+    let first = (p.reader.scroll_top/height).floor().to_u64()
+    let last = if first+22 < p.display.len() { first+22 } else { p.display.len() }
+    if first >= last { v.spacer("end",.Fill,.Fill); return }
+    let top = (first.to_f64()*height-p.reader.scroll_top).to_f32()
+    let at = ui.ListAt { first, anchor: first, end: last, count: p.display.len(), top, sticky: .None }
+    let color = if doc.text_color is .Some(hex) { blood_teleprompter.color(hex).unwrap_or(0xf4f4f5) } else { 0xf4f4f5 }
+    v.list("reader",ui.Box { w: .Fill,h: .Fill },at) { mut v =>
+        for i in first..last {
+            let ink = if doc.mode == "line-by-line" && i != first { 0x939398 } else { color }
+            v.row("line-${i}",ui.Box { w: .Fill,h: .Fixed(height.to_f32()),align: .Center,justify: if doc.text_align == "center" { .Center } else { .Start } }) { mut v =>
+                blood_ui.label(mut v,"words",p.display[i],ink,doc.font_size.to_f32())
+            }
+        }
+    }
+}
+
+fn prompt_editor(p: PromptPanel, mut v: ui.View<PromptEvent>) {
+    v.scroll("editor",ui.Box { w: .Fill,h: .Fill }) { mut v =>
+        v.col("lines",ui.Box { w: .Fill,gap: 0.0 }) { mut v =>
+            for i in 0u64..p.rows.len() {
+                let ink = if p.reader.document.text == "" { 0x6d6d73 } else if p.reader.document.text_color is .Some(hex) {
+                    blood_teleprompter.color(hex).unwrap_or(0xf4f4f5)
+                } else { 0xf4f4f5 }
+                let font = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x212123,p.reader.document.window_opacity.to_f32())),font: ui.Font { size_pt: p.reader.document.font_size.to_f32() },
+                    color: .Some(ui.Color.from_rgb(ink,1.0)) })
+                v.field("line-${i}",if p.reader.document.text == "" { "Write your script here..." } else { "" },p.rows[i],ui.FieldSpec { w: .Fill,h: .Fixed((p.reader.document.font_size.to_f64()*p.reader.document.line_height).to_f32()),style: font },
+                    |move value: str| -> PromptEvent { .Change(i,move value) })
+            }
+        }
+    }
+}
+
+fn draw_prompt(p: PromptPanel, mut v: ui.View<PromptEvent>) {
+    let toggle = if p.reader.is_paused { "teleprompter-play" } else { "teleprompter-pause" }
+    v.key(.Escape,ui.Mods {},.Close)
+    if p.reader.is_editing {
+        v.key(.Enter,ui.Mods {},.Append)
+        v.key(.Char { ch: 118 },ui.Mods { ctrl: true },.Paste)
+        v.key(.Char { ch: 118 },ui.Mods { cmd: true },.Paste)
+    } else {
+        v.key(.Space,ui.Mods {},.Action(toggle.clone()))
+        v.key(.Down,ui.Mods {},.Action("teleprompter-next"))
+        v.key(.Up,ui.Mods {},.Action("teleprompter-previous"))
+    }
+    v.col("window",ui.Box { w: .Fill,h: .Fill,style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x212123,p.reader.document.window_opacity.to_f32())) }) }) { mut v =>
+        v.row("header",ui.Box { w: .Fill,h: .Fixed(36.0),align: .Center,gap: 6.0 }.with_pad_xy(12.0,0.0)) { mut v =>
+            v.on_drag(|e: ui.DragEvent| -> Option<PromptEvent> {
+                if !(e.kind is .End) { return .None }
+                .Some(.Move(e.x-e.start_x,e.y-e.start_y))
+            })
+            v.image("icon",ui.Size { w: 14.0,h: 14.0 },p.icons[34])
+            blood_ui.label(mut v,"title","Teleprompter",0xc3c3c6,12.0)
+            v.spacer("gap",.Fill,.Fixed(1.0))
+            if !p.live && !p.reader.is_editing && p.reader.document.text.trim() != "" {
+                if std.os.target() is .Linux { blood_ui.label(mut v,"warning","Visible in full-screen recordings",0xffbd9e,11.0) }
+                prompt_button(mut v,"use","Use script",.Use)
+            }
+            if !p.live && p.enabled { prompt_button(mut v,"off","Disable",.Disable) }
+            v.row("close",ui.Box { w: .Fixed(26.0),h: .Fixed(26.0),align: .Center,justify: .Center }) { mut v =>
+                v.on_click(.Close)
+                v.image("x",ui.Size { w: 14.0,h: 14.0 },p.icons[12])
+            }
+        }
+        v.stack("body",ui.Box { w: .Fill,h: .Fill }) { mut v =>
+            v.col("script",ui.Box { w: .Fill,h: .Fill }.with_pad_xy(if p.reader.is_editing { 43.0 } else { 51.0 },20.0)) { mut v =>
+                if p.reader.is_editing { prompt_editor(p,mut v) } else { prompt_display(p,mut v) }
+            }
+            v.col("dock",ui.Box { w: .Fill,h: .Fill,align: .Center,gap: 8.0 }) { mut v =>
+                v.spacer("gap",.Fill,.Fill)
+                if p.control != "" { prompt_popover(p,mut v) }
+                prompt_toolbar(p,mut v,toggle)
+                v.spacer("margin",.Fill,.Fixed(4.0))
+            }
+        }
+    }
+}

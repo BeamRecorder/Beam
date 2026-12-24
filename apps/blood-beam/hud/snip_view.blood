@@ -1,0 +1,68 @@
+namespace beam_desktop
+
+fn snip_tab(mut v: ui.View<HudAction>,h: Hud,id: str,label: str,icon: ui.ImageId,selected: bool,width: f32) {
+    let style = ui.Style { radius: 4.0, bg: .Some(ui.Color.from_rgb(0x46464a,if selected { 1.0 } else { 0.0 })),
+        hover_bg: .Some(ui.Color.from_rgb(if selected { 0x46464a } else { 0x343438 },1.0)) }
+    if !h.options.reduce_motion { style.transition = .Curve(ui.motion.SNAP.enter) }
+    v.row(id,ui.Box { style: v.style(style),w: .Fixed(width),h: .Fixed(if label == "" { 32.0 } else { 31.0 }),
+        gap: 6.0,align: .Center,justify: .Center }) { mut v =>
+        v.describe(0u8,id)
+        v.on_click(HudAction { command: id.clone() })
+        v.row("art",ui.Box { style: v.style(ui.Style { opacity: if selected { 1.0 } else { 0.68 } }),w: .Fixed(16.0),h: .Fixed(16.0) }) { mut v =>
+            v.image("icon",ui.Size { w: 16.0,h: 16.0 },icon)
+        }
+        if label != "" { hud_label(mut v,"label",label,if selected { 0xf4f4f5 } else { 0xa1a1a6 },13.0,h.fonts.semibold) }
+    }
+}
+
+fn snip_group(mut v: ui.View<HudAction>,h: Hud) {
+    let group = v.style(studio_surface(0x19191b,7.0))
+    let width = if h.video { 92.5f32 } else { 150.5f32 }
+    v.row("modes",ui.Box { style: group,w: .Fixed(width*2.0+12.0),h: .Fixed(39.0),align: .Center,justify: .Center,gap: 2.0 }) { mut v =>
+        snip_tab(mut v,h,"capture-video","Video",h.icons[1],h.video,width)
+        snip_tab(mut v,h,"capture-photo","Image",h.icons[0],!h.video,width)
+    }
+    v.rect("divider",ui.Box { style: v.style(studio_surface(0x38383b,0.0)),w: .Fixed(1.0),h: .Fixed(42.0) })
+    v.row("sources",ui.Box { style: group,w: .Fixed(110.0),h: .Fixed(40.0),align: .Center,justify: .Center,gap: 2.0 }) { mut v =>
+        snip_tab(mut v,h,"target-display","",h.icons[2],h.target == "display",32.0)
+        snip_tab(mut v,h,"target-area","",h.assets[4],h.target == "area",32.0)
+        snip_tab(mut v,h,"target-window","",h.assets[5],h.target == "window",32.0)
+    }
+    if h.video {
+        v.row("devices",ui.Box { w: .Fixed(112.0),h: .Fixed(36.0),gap: 2.0,align: .Center }) { mut v =>
+            launcher_button(mut v,"microphone-menu",if h.mic { h.icons[7] } else { h.assets[10] },36.0,18.0)
+            launcher_button(mut v,"system-audio-menu",if h.system { h.icons[9] } else { h.assets[11] },36.0,18.0)
+            launcher_button(mut v,"camera-menu",if h.camera { h.icons[5] } else { h.assets[9] },36.0,18.0)
+        }
+    }
+    launcher_button(mut v,"settings",h.icons[22],36.0,16.0)
+}
+
+fn snip_view(mut v: ui.View<HudAction>,h: Hud) {
+    let timer = h.remaining > 0
+    v.key(.Escape,ui.Mods {},HudAction { command: if timer { "cancel-timer" } else { "snip-close" } })
+    let bar = v.style(ui.Style { radius: 28.0,bg: .Some(ui.Color.from_rgb(0x2b2b2e,0.82)),
+        border: .Some(ui.Color.from_rgb(0x46464a,1.0)),border_w: 1.0,shadow_alpha: 0.18,shadow_blur: 8.0 })
+    v.col("snip",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center }) { mut v =>
+        v.row("bar",ui.Box { style: bar,w: .Fixed(596.0),h: .Fixed(56.0),align: .Center,gap: 4.0 }.with_pad_xy(7.0,0.0)) { mut v =>
+            hud_grip(mut v,h)
+            launcher_button(mut v,if timer { "cancel-timer" } else { "snip-close" },h.icons[12],36.0,16.0)
+            if timer || h.notice != "" {
+                v.row("message",ui.Box { w: .Fixed(472.0),h: .Fixed(36.0),align: .Center,justify: .Center }) { mut v =>
+                    hud_label(mut v,"status",if timer { "Starting in ${h.remaining}" } else { h.notice.clone() },0xf4f4f5,14.0,h.fonts.semibold)
+                }
+            } else { snip_group(mut v,h) }
+            let button = v.style(ui.Style { radius: 20.0,bg: .Some(ui.Color.from_rgb(0xcf4a1d,1.0)),
+                hover_bg: .Some(ui.Color.from_rgb(0xda572b,1.0)) })
+            v.col("offset",ui.Box { w: .Fixed(42.0),h: .Fixed(40.0),align: .End }) { mut v =>
+                v.row("capture",ui.Box { style: button,w: .Fixed(40.0),h: .Fixed(40.0),align: .Center,justify: .Center }) { mut v =>
+                    v.on_click(HudAction { command: if timer { "cancel-timer" } else if h.notice != "" { "snip-dismiss" } else { "snip-start" } })
+                    v.describe(0u8,if timer { "Cancel" } else if h.video { "Start" } else { "Screenshot" })
+                    if timer || h.notice != "" { v.image("close",ui.Size { w: 16.0,h: 16.0 },h.icons[12]) }
+                    else if h.video { v.rect("dot",ui.Box { style: v.style(studio_surface(0xffffff,8.0)),w: .Fixed(15.0),h: .Fixed(15.0) }) }
+                    else { v.image("symbol",ui.Size { w: 18.0,h: 18.0 },h.icons[27]) }
+                }
+            }
+        }
+    }
+}

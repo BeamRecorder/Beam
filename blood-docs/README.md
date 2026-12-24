@@ -1,16 +1,14 @@
 # Beam Native · Plan de migration Blood
 
-**But** — Porter toutes les fonctions de Beam en Blood sur macOS, Windows et Linux. Toute action doit être disponible par commande JSON. L’interface native est une création indépendante fondée exclusivement sur les observations de Shotbase.
+**But** — Porter toutes les fonctions de Beam en Blood sur macOS, Windows et Linux. Toute action doit être disponible par commande JSON. L’interface reprend fidèlement Beam Vue/Electron. Le [contrat de parité](INTERFACE.md) définit les écrans et le travail par tâche avec Astra low ou medium.
 
-[52 bibliothèques](PAQUETS.md) · [Moteur et applications](HOTES.md) · [Architecture](ARCHITECTURE.md) · [Protocole JSON](PROTOCOLE.md) · [Interface](INTERFACE.md) · [162 références Shotbase](shotbase/README.md) · [Galerie locale](shotbase/index.html)
+[Avancement](AVANCEMENT.md) · [52 bibliothèques](PAQUETS.md) · [Moteur et applications](HOTES.md) · [Architecture](ARCHITECTURE.md) · [Protocole JSON](PROTOCOLE.md)
 
-[![Motion, vue complète de référence](shotbase/web/016.webp)](shotbase/motion.md)
-
-*Référence Shotbase pour Motion. Cette image illustre la cible, pas l’état du prototype.*
+![Barre Beam Vue de référence](preview/vue/vue-bar.png)
 
 ## Point de départ
 
-Le [prototype Blood 0.0.20](BUILD.md) exécute deux parcours sous Linux. Le CLI ouvre un média, monte une piste et exporte en H.264 avec FFmpeg. Il capture aussi une région X11 en PNG ou MP4. Le playground présente le HUD, Static et Motion. Consulter les [captures du prototype](preview/README.md) et les [huit audits](audits/README.md). La parité du produit et les exécutions macOS et Windows restent ouvertes.
+Le [prototype Blood dev](BUILD.md) utilise les dépendances épinglées dans le verrou. Le CLI monte les pistes V1, V2 et A1, extrait une image et exporte en H.264. La [capture native](CAPTURE.md) propose des commandes caméra, écran, zone et fenêtre. Consulter les [captures Linux](preview/README.md) et les [huit audits historiques](audits/README.md). La parité du produit et les exécutions macOS et Windows restent ouvertes.
 
 Le workspace est à la racine. Les bibliothèques résident dans `blood-pkg/`, le moteur dans `engine/blood/`, les hôtes dans `apps/blood-*/`. Les fiches décrivent la suite du portage.
 
@@ -32,7 +30,7 @@ Le workspace est à la racine. Les bibliothèques résident dans `blood-pkg/`, l
 - [ ] **P05 · Pistes.** Synchroniser webcam, micro, son système, curseur et entrées dans le même projet. Documenter les sources perdues ou refusées.
 - [ ] **P06 · Lecture native.** Décoder un vrai projet et produire les mêmes frames dans la preview et le rendu hors écran. Voir [média](lots/04-media.md) et [rendu](lots/05-montage.md).
 - [ ] **P07 · Interface.** Valider le [playground](HOTES.md#apps-blood-playground), les [composants](lots/06-interface.md) et les proportions de référence sur trois bureaux.
-- [ ] **P08 · Capture depuis le HUD.** Déclencher les opérations P03 à P05 depuis les [surfaces Shotbase](INTERFACE.md#capture) et les raccourcis.
+- [ ] **P08 · Capture depuis le HUD.** Déclencher les opérations P03 à P05 depuis les [surfaces Beam Vue](INTERFACE.md#capture) et les raccourcis.
 - [ ] **P09 · Static.** Capturer, annoter, masquer, enregistrer, rouvrir et exporter une image depuis [Static](INTERFACE.md#static).
 - [ ] **P10 · Timeline.** Faire un montage multipiste réel avec sélection, trim, split, collage, historique et scrubbing depuis la [timeline](INTERFACE.md#timeline).
 - [ ] **P11 · Motion.** Composer des clips, du texte, des effets et du son. Passer de Static à [Motion](INTERFACE.md#motion) sans perdre les calques.

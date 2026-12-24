@@ -1,0 +1,41 @@
+namespace blood_cursor
+
+pub fn at(track: Telemetry, time: f64) -> Option<Position> {
+    let points = track.samples
+    let lo = 0u64
+    let hi = points.len()
+    while lo < hi {
+        let mid = lo + (hi-lo)/2
+        if points[mid].time_ms.to_f64() <= time { lo = mid+1 } else { hi = mid }
+    }
+    if lo == 0 || !points[lo-1].visible { return .None }
+    let a = points[lo-1]
+    if lo < points.len() && points[lo].visible {
+        let b = points[lo]
+        let t = (time-a.time_ms.to_f64())/(b.time_ms-a.time_ms).to_f64()
+        a.cx += (b.cx-a.cx)*t
+        a.cy += (b.cy-a.cy)*t
+    }
+    .Some(a)
+}
+
+pub fn decode(data: [u8]) -> Option<Telemetry> {
+    if data.len() > 33554432 { return .None }
+    let track = try { std.json.decode_bytes<Telemetry>(data)? } catch {
+        std.json.Bad { .. } => return .None
+    }
+    if track.version != 2 || track.samples.len() > 216000 { return .None }
+    let unordered = false
+    let last = 0u64
+    for i in 0u64..track.samples.len() {
+        let p = track.samples[i]
+        if !p.cx.is_finite() || !p.cy.is_finite() { return .None }
+        if p.time_ms < last { unordered = true }
+        last = p.time_ms
+        if p.cx < 0.0 || p.cx > 1.0 || p.cy < 0.0 || p.cy > 1.0 { track.samples[i].visible = false }
+    }
+    // Older Beam sessions can batch a click after a later movement.
+    // Stable ordering retains the original event order for equal timestamps.
+    if unordered { track.samples.sort_by { a, b => a.time_ms.cmp(b.time_ms) } }
+    .Some(move track)
+}

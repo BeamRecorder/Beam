@@ -1,0 +1,12 @@
+Package {
+    name: "blood_audio_input"
+    version: "0.1.0"
+    ffi: Ffi {}
+    deps: [
+        Dep { name: "blood_microphone" }
+        Dep { name: "blood_capture_clock" },
+        Dep { name: "blood_pipewire", allow_ffi: true }
+        Dep { name: "blood_wasapi", allow_ffi: true }
+        Dep { name: "blood_coreaudio", allow_ffi: true }
+    ]
+}

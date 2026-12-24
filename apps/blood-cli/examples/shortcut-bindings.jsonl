@@ -1,0 +1,4 @@
+{"id":"catalog","command":"shortcuts-list"}
+{"id":"assign","command":"shortcuts-set","action":"hud.startStopRecording","keys":"Ctrl+Shift+K"}
+{"id":"read","command":"hud-shortcuts-get"}
+{"id":"reset","command":"shortcuts-set","action":"hud.startStopRecording","keys":"","reset":true}

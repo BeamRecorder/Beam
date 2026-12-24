@@ -1,0 +1,43 @@
+namespace blood_pipewire
+
+pub shareable extern service Native {
+    @target(os: "linux")
+    priv fn list(mut out: [u8]) -> i32 = "blood_pw_list";
+    @target(os: "linux")
+    priv fn open(source: u32, device: std.ffi.CStr) -> u64 = "blood_pw_open";
+    @target(os: "linux")
+    priv fn read(handle: u64, mut data: [u8]) -> i32 = "blood_pw_read";
+    @target(os: "linux")
+    priv fn level(handle: u64) -> f64 = "blood_pw_level";
+    @target(os: "linux")
+    priv fn close(handle: u64) = "blood_pw_close";
+}
+
+pub fn list(mut out: [u8]) -> i32 needs { Native } {
+    if std.os.target() is .Linux { return Native.list(mut out) }
+    -1
+}
+
+pub fn open(source: u32, device: str) -> u64 needs { Native } {
+    if std.os.target() is .Linux {
+        provide { std.mem.Arena } {
+            let uid = try { std.ffi.CStr.from_str(device)? } catch { std.Malformed { .. } => return 0 }
+            return Native.open(source, uid)
+        }
+    }
+    0
+}
+
+pub fn read(handle: u64, mut data: [u8]) -> i32 needs { Native } {
+    if std.os.target() is .Linux { return Native.read(handle, mut data) }
+    -1
+}
+
+pub fn level(handle: u64) -> f64 needs { Native } {
+    if std.os.target() is .Linux { return Native.level(handle) }
+    -1.0
+}
+
+pub fn close(handle: u64) needs { Native } {
+    if std.os.target() is .Linux { Native.close(handle) }
+}

@@ -1,6 +1,6 @@
 namespace blood_composition
 
-@derive(std.Json)
+@derive(std.Json, Eq)
 @std.Json(rename_all: "camelCase")
 pub struct Document {
     pub source_duration_ms: f64,
@@ -15,3 +15,26 @@ pub struct Edit {
     pub kind: str,
     pub payload: std.json.Value,
 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct SourceAsset {
+    id: str, session_path: Option<str> = .None, file_name: Option<str> = .None, session_id: Option<str> = .None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct OriginalClip {
+    id: str, kind: str, asset_id: Option<str> = .None, group_id: Option<str> = .None,
+    timeline_start_ms: f64, timeline_duration_ms: f64, source_in_ms: f64, source_duration_ms: f64,
+    playback_rate: f64 = 1.0, enabled: bool = true, locked: bool = false, order: u32 = 0,
+}
+
+@derive(std.Json)
+struct OriginalComposition { assets: Vec<SourceAsset> = [], clips: Vec<OriginalClip> = [] }
+
+@derive(std.Json)
+struct OriginalEditor { composition: Option<OriginalComposition> = .None }
+
+@derive(std.Json)
+struct OriginalProject { editor: Option<OriginalEditor> = .None }

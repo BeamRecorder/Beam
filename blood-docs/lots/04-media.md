@@ -4,7 +4,7 @@
 
 Déclarer séparément les codecs réellement disponibles, le chemin matériel choisi et la solution logicielle. Préserver les pistes originales.
 
-[Runtime](../../packages/runtime/src/) · [Encodage](../../packages/encoder/src/) · [Transcription existante](../../apps/desktop/src/components/editor/captions/caption-transcript.ts) · [Sortie Shotbase](../shotbase/sortie.md)
+[Runtime](../../packages/runtime/src/) · [Encodage](../../packages/encoder/src/) · [Transcription existante](../../apps/desktop/src/components/editor/captions/caption-transcript.ts) · [Éditeur Beam](../INTERFACE.md#motion)
 
 ## blood-video
 
@@ -55,12 +55,12 @@ Déclarer séparément les codecs réellement disponibles, le chemin matériel c
 
 **À prévoir** — aucune.
 
-[Point de départ](../../blood-pkg/blood-transcript/) — Construction de segments depuis des légendes existantes. Parité à établir.
+[Point de départ](../../blood-pkg/blood-transcript/) — Construction de segments depuis des légendes existantes.
 
-- [ ] Porter le schéma beam-transcript v1, les intervalles absolus, les identifiants et les mots reconnus.
-- [ ] Respecter texte personnalisé même vide, clipping, ordre stable, clips désactivés et texte modifié sans faux alignement.
-- [ ] Retrouver texte, mots et bornes temporelles par rapport au même montage Beam après découpage.
-- [ ] Livrer `blood-pkg/blood-transcript/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison).
+- [x] Porter le schéma beam-transcript v1, les intervalles absolus, les identifiants et les mots reconnus.
+- [x] Respecter texte personnalisé même vide, clipping, ordre stable, clips désactivés et texte modifié sans faux alignement.
+- [x] Retrouver texte, mots et bornes temporelles par rapport au même montage Beam après découpage.
+- [x] Livrer `blood-pkg/blood-transcript/` avec API, exemple autonome, limites et preuves selon le [contrat commun](../ARCHITECTURE.md#livraison). [Preuve datée](../PARITE.md#blood-transcript).
 
 ## blood-captions
 

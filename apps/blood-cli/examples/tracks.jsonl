@@ -1,0 +1,7 @@
+{"id":"open","command":"media-open"}
+{"version":1,"id":"adjust","method":"transaction","transaction":{"version":1,"documentId":"media","actorId":"editor","operationId":"adjust","expectedRevision":0,"commands":[{"type":"clip.move","payload":{"clipId":"clip-1","startMs":250}},{"type":"clip.volume","payload":{"clipId":"audio-1","volume":105}},{"type":"track.lock","payload":{"trackId":"video-1","locked":true}}]}}
+{"version":1,"id":"locked","method":"snapshot"}
+{"version":1,"id":"mute","method":"transaction","transaction":{"version":1,"documentId":"media","actorId":"editor","operationId":"mute","expectedRevision":1,"commands":[{"type":"clip.lock","payload":{"clipId":"audio-1","locked":false}},{"type":"track.enable","payload":{"trackId":"audio-1","enabled":false}}]}}
+{"version":1,"id":"muted","method":"snapshot"}
+{"version":1,"id":"restore","method":"undo","expectedRevision":2}
+{"version":1,"id":"restored","method":"snapshot"}

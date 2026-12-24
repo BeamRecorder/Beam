@@ -1,0 +1,6 @@
+Package {
+    name: "blood_system_audio"
+    version: "0.1.0"
+    ffi: Ffi {}
+    deps: [Dep { name: "blood_audio_input", allow_ffi: true }]
+}

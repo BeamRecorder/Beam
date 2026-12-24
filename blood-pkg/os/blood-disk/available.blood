@@ -1,0 +1,14 @@
+namespace blood_disk
+
+pub extern service Native {
+    priv fn available(path: std.ffi.CStr) -> u64 = "blood_disk_available";
+}
+
+pub fn available(path: str) -> Option<u64> needs { Native } {
+    provide { std.mem.Arena } {
+        let local = try { std.ffi.CStr.from_str(path)? } catch { std.Malformed { .. } => return .None }
+        let bytes = Native.available(local)
+        if bytes == std.u64.MAX { return .None }
+        .Some(bytes)
+    }
+}

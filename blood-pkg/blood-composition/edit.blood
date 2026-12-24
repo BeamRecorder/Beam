@@ -15,10 +15,6 @@ fn edit_one(mut doc: Document, edit: Edit, id: str, right_id: str, new_group: st
     if clip.locked { return .Some("Clip is locked") }
     let next = clip.clone()
     match edit.kind {
-        "clip.move" => {
-            let time = p.field("startMs")?.as_f64()?
-            next.timeline_start_ms = (time + 0.5).floor().max(0.0)
-        }
         "clip.trim" => {
             let edge = p.field("edge")?.as_str()?
             let time = p.field("timeMs")?.as_f64()?
@@ -32,6 +28,12 @@ fn edit_one(mut doc: Document, edit: Edit, id: str, right_id: str, new_group: st
             if length < 40.0 { return .Some("Result shorter than 40 ms") }
             next.playback_rate = rate
             next.timeline_duration_ms = length
+        }
+        "clip.volume" => {
+            if clip.kind != "audio" { return .Some("Only audio clips have a volume") }
+            let volume = p.field("volume")?.as_f64()?
+            if !volume.is_finite() { return .Some("Invalid volume") }
+            next.volume = volume.clamp(0.0, 200.0)
         }
         "clip.enable" => next.enabled = p.field("enabled")?.as_bool()?,
         "clip.delete" => {
@@ -61,16 +63,39 @@ fn edit_one(mut doc: Document, edit: Edit, id: str, right_id: str, new_group: st
 pub fn edit_clip(mut doc: Document, edit: Edit, right_id: str) -> Option<str> fails { std.json.Bad } {
     if edit.kind == "render.patch" { return edit_one(mut doc, edit, "", "", "")? }
     let bytes = std.bytes.of_str(edit.payload.encode())
-    let id = std.json.Cursor.new(bytes).field("clipId")?.as_str()?
+    let p = std.json.Cursor.new(bytes)
+    if edit.kind == "track.zIndex" { return blood_timeline.set_depth(mut doc.clips, p.field("trackId")?.as_str()?, p.field("zIndex")?.as_u64()?) }
+    if edit.kind == "track.lock" || edit.kind == "track.enable" {
+        let track = p.field("trackId")?.as_str()?
+        let lock = edit.kind == "track.lock"
+        let value = p.field(if lock { "locked" } else { "enabled" })?.as_bool()?
+        return blood_timeline.set_track(mut doc.clips, track, if lock { .Lock(value) } else { .Enable(value) })
+    }
+    let id = p.field("clipId")?.as_str()?
+    if edit.kind == "timeline.closeGap" { return blood_timeline.close_gap(mut doc.clips, id) }
+    if edit.kind == "clip.move" {
+        return blood_timeline.move_group(mut doc.clips, id, p.field("startMs")?.as_f64()?)
+    }
     let .Some(index) = blood_timeline.at(doc.clips, id) else { return .Some("Unknown clip") }
     let selected = doc.clips[index].clone()
+    if edit.kind == "clip.lock" {
+        let locked = p.field("locked")?.as_bool()?
+        for i in 0u64..doc.clips.len() {
+            if blood_timeline.linked(selected, doc.clips[i]) { doc.clips[i].locked = locked }
+        }
+        return .None
+    }
     if selected.locked { return .Some("Clip is locked") }
+    if edit.kind == "clip.duplicate" || edit.kind == "clip.rippleDelete" {
+        return blood_timeline.ripple(mut doc.clips, selected, edit.kind == "clip.duplicate", right_id)
+    }
     if edit.kind == "clip.overlay" {
         if selected.kind != "video" || selected.order != 0 { return .Some("Choose a base video") }
         let copy = selected.clone()
         copy.id = "overlay-${right_id}"
         copy.track_id = "video-2"
         copy.order = 1
+        copy.z_index = .None
         copy.group_id = ""
         if doc.overlay_duration_ms > 0.0 {
             copy.asset_id = "overlay"
@@ -84,6 +109,22 @@ pub fn edit_clip(mut doc: Document, edit: Edit, right_id: str) -> Option<str> fa
         return .None
     }
     let group = selected.group_id
+    if edit.kind == "clip.detach" {
+        if group == "" { return .None }
+        let count = 0u64
+        for c in doc.clips { if c.group_id == group { count += 1 } }
+        if count == 2 {
+            for c in doc.clips {
+                if c.group_id == group && c.locked { return .Some("Group contains a locked clip") }
+            }
+        }
+        for i in 0u64..doc.clips.len() {
+            if doc.clips[i].id == id || (count == 2 && doc.clips[i].group_id == group) {
+                doc.clips[i].group_id = ""
+            }
+        }
+        return .None
+    }
     if edit.kind == "clip.unlink" {
         if group == "" { return .Some("Clip already independent") }
         for i in 0u64..doc.clips.len() {
@@ -94,7 +135,7 @@ pub fn edit_clip(mut doc: Document, edit: Edit, right_id: str) -> Option<str> fa
         }
         return .None
     }
-    let grouped = group != "" && edit.kind != "clip.enable"
+    let grouped = group != "" && edit.kind != "clip.enable" && edit.kind != "clip.volume"
     let targets: Vec<str> = []
     for c in doc.clips {
         if c.id == id || (grouped && c.group_id == group) { targets.push(c.id.clone()) }

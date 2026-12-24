@@ -1,0 +1,3 @@
+{"id":"read","command":"recording-settings-get"}
+{"id":"manual","command":"recording-settings-patch","settings":{"recordingStartAutomatically":false,"recordingCountdownSeconds":3,"recordingBar":{"visibility":"hover-only"}}}
+{"id":"read-again","command":"recording-settings-get"}

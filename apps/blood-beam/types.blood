@@ -4,19 +4,25 @@ namespace beam_desktop
 pub enum Tool {
     Photo, Video, Web, Display, Window, Area, Scroll, Timer, Close,
     Editor, Back, Play, Start, End, Seek(f64), Tick, Zoom,
-    Static, Motion, Background(u8), Padding(f64), Radius(f64),
+    Layer(u8, u32), SaveSettings, Panel(u8), CursorSize(f64), CursorEnabled(bool), ZoomValue(f64),
+    Mark(blood_annotations.Mark), StaticUndo, StaticRedo, Duplicate, Ripple, Snap, Fit(f64), Properties, StaticTool(u8),
+    BackgroundTab(u8), WallpaperPage(u8), Static, Motion, Background(u8), Padding(f64), Radius(f64),
     Split, Trim, Speed, Overlay, Unlink, Toggle, Undo, Redo, Export, Select(u8, f64),
+    CloseGap(u8, f64), Volume(f64), TrackLock(u8, bool), TrackEnable(u8, bool),
     Edge(u8, f64, bool, f64), Move(u8, f64, f64), Delete,
 }
 
 pub struct State {
-    skin: Skin,
+    shifted: Vec<u8>, shortcuts: Vec<beam_host.ShortcutRow>,
+    base_index: blood_timeline.IntervalIndex, inset_index: blood_timeline.IntervalIndex,
+    pointers: Vec<PointerPreview>, skin: Skin,
     peaks: Vec<u8>,
     frames: Vec<ui.ImageId>,
     secondary: Vec<ui.ImageId>,
     host: beam_host.Host,
     notice: str = "",
     exporting: bool = false,
+    saving: bool = false,
     serial: u64 = 0,
     snapshot: beam_engine.Reply,
     pending: bool = false,
@@ -29,15 +35,20 @@ struct Payload {
     time_ms: f64,
     start_ms: f64,
     edge: str = "end",
+    volume: f64 = 100.0,
     rate: f64,
     enabled: bool,
 }
 
 pub struct Skin {
+    fills: Vec<ui.ImageId>,
     icons: blood_icons.Glyphs,
-    ruby: ui.ImageId,
-    play: ui.ImageId,
-    mode: ui.ImageId,
-    group: ui.ImageId,
-    hud: ui.ImageId,
 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct LaneEdit { track_id: str, z_index: Option<u32> = .None, locked: Option<bool> = .None, enabled: Option<bool> = .None }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct OpenProject { id: str = "open", command: str = "library-open", project_id: str }

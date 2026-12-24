@@ -1,0 +1,187 @@
+namespace beam_host
+
+priv fn dimensions(b: blood_screen.Bounds, config: Config) -> Option<blood_recording.Region> {
+    let area = blood_recording.Region { width: b.width, height: b.height, duration_ms: 10800000,
+        fps: config.recording.target_fps, bitrate: config.recording.video_bitrate_bps,
+        keyframe_seconds: config.recording.keyframe_interval_seconds, cursor: config.cursor.mode == "embedded", separate_pointer: config.cursor.mode == "separate" }
+    area = crop_region(b, area, config.crop)?
+    area.width = area.width & 0xfffffffeu32
+    area.height = area.height & 0xfffffffeu32
+    if !blood_recording.valid(area, false, "segment.mp4") { return .None }
+    .Some(area)
+}
+
+fn crop_region(b: blood_screen.Bounds, original: blood_recording.Region, crop: Option<Crop>) -> Option<blood_recording.Region> {
+    let area = original
+    if crop is .Some(rect) {
+        if rect.x < 0.0 || rect.y < 0.0 || rect.width <= 0.0 || rect.height <= 0.0 ||
+            rect.x + rect.width > 1.0 || rect.y + rect.height > 1.0 { return .None }
+        let w = b.width.to_f64()
+        let h = b.height.to_f64()
+        area.x = (rect.x * w + 0.5).floor().to_u32()
+        area.y = (rect.y * h + 0.5).floor().to_u32()
+        area.width = ((rect.x + rect.width) * w + 0.5).floor().to_u32() - area.x
+        area.height = ((rect.y + rect.height) * h + 0.5).floor().to_u32() - area.y
+    }
+    .Some(area)
+}
+
+fn add_track(mut m: Manifest, kind: str, source: str, w: u32, h: u32, fps: u32)
+    needs { std.sys.Random, std.sys.Clock } fails { std.sys.IoError } {
+    let text = if kind == "cursor" {
+        "{\"mediaType\":\"events\",\"codec\":\"json\"}"
+    } else if fps == 0 {
+        "{\"mediaType\":\"audio\",\"sampleFormat\":\"f32le\",\"sampleRate\":48000,\"channels\":2}"
+    } else {
+        "{\"mediaType\":\"video\",\"codec\":\"h264\",\"width\":${w},\"height\":${h},\"nominalFps\":${fps}}"
+    }
+    let format = try { std.json.Value.parse(text)? } catch { std.json.Bad { .. } => fail std.sys.io(.Invalid, "") }
+    m.tracks.push(Track { track_id: uuid()?, kind: kind.clone(), source_id: source.clone(), format: move format })
+}
+
+fn checkpoint(mut take: Take) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let leaf = if take.manifest.completed { "manifest.json" } else { "manifest.partial.json" }
+    take.durable = blood_storage.save(std.path.join(take.folder, leaf), std.json.encode(take.manifest))? && take.durable
+}
+
+priv fn prepare_take(host: Host, id: str, config: Config) -> std.Result<Take, str>
+    needs { blood_audio_input.Inputs, blood_camera_input.Cameras, blood_disk.Native, blood_screen.Screens, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { std.sys.IoError } {
+    let .Some(mic) = selected_microphone(host,config) else {
+        return .Err(beam_engine.failure(id,"source-not-found","Microphone unavailable or outside grant"))
+    }
+    let camera = selected_camera(host,config)
+    if (config.camera || config.camera_id.is_some()) && camera.is_none() {
+        return .Err(beam_engine.failure(id,"permission-denied","Camera unavailable or outside grant"))
+    }
+    let script = config.teleprompter.clone()
+    if script is .Some(source_doc) {
+        let doc = source_doc.clone()
+        if !blood_teleprompter.normalize(mut doc) {
+            return .Err(beam_engine.failure(id,"invalid-configuration","Invalid teleprompter script"))
+        }
+        doc.updated_at_utc = std.time.format_rfc3339(std.sys.Clock.wall())
+        script = .Some(move doc)
+    }
+    let destination = if config.instant { host.instant_recordings.clone() } else { host.recordings.clone() }
+    let .Some(root) = destination else { return .Err(beam_engine.failure(id, "permission-denied", "Set BEAM_RECORDINGS")) }
+    if root.trim() == "" || root != config.recording.output_root || root.starts_with("-") || root.contains("%") || root.contains("://") {
+        return .Err(beam_engine.failure(id, "permission-denied", "Unapproved recording root"))
+    }
+    if config.camera && (config.camera_width < 2 || config.camera_height < 2 || config.camera_width % 2 != 0 ||
+        config.camera_height % 2 != 0 || config.camera_width.to_u64()*config.camera_height.to_u64() > 16777216) {
+        return .Err(beam_engine.failure(id, "invalid-configuration", "Expected even camera dimensions up to 16 megapixels"))
+    }
+    let project = try { std.Uuid.parse(config.project_id)? } catch {
+        std.Malformed { .. } => return .Err(beam_engine.failure(id, "invalid-configuration", "Invalid projectId"))
+    }
+    if config.recording.queue_capacity == 0 || (config.failure_policy != "fail-fast" &&
+        config.failure_policy != "continue-without-optional-tracks") {
+        return .Err(beam_engine.failure(id, "invalid-configuration", "Invalid capture policy"))
+    }
+    // Electron attaches its PID to every request. Beam's Rust model accepts it as metadata.
+    let filtered = config.hide_taskbar || config.hide_desktop_icons || config.excluded_window_handles.len() != 0
+    if (config.screen.mode != "source" && config.screen.mode != "portal") ||
+        (filtered && !(std.os.target() is .MacOs)) || config.excluded_window_handles.len() > 256 ||
+        (config.cursor.mode != "disabled" && config.cursor.mode != "embedded" && config.cursor.mode != "separate") ||
+        (config.cursor.mode == "separate" && (!(std.os.target() is .Linux) || !config.screen.source_id.starts_with("x11:") || config.screen.mode != "source")) {
+        return .Err(beam_engine.failure(id, "unsupported-operation", "Unsupported source, exclusion or cursor mode"))
+    }
+    let portal = config.screen.mode == "portal"
+    let window = config.screen.kind == "window"
+    let source_id = if portal { if window { "portal:window" } else { "portal:monitor" } } else { config.screen.source_id.clone() }
+    let .Some(display) = granted_display(host) else { return .Err(beam_engine.failure(id, "permission-denied", "Discovery disabled")) }
+    let selected: Option<blood_screen.Selection> = .None
+    let retained = false
+    defer { if !retained { if selected is .Some(s) { blood_screen.Screens.finish(s) } } }
+    let found: Option<blood_screen.Bounds> = .None
+    if portal {
+        if display != "portal" || (!window && config.screen.kind != "monitor") || (window && config.crop.is_some()) {
+            return .Err(beam_engine.failure(id, "invalid-configuration", "Invalid portal selection"))
+        }
+        let .Some(stream) = blood_screen.Screens.select(window, config.cursor.mode == "embedded") else {
+            return .Err(beam_engine.failure(id, "portal-unavailable", "Could not open portal selection"))
+        }
+        selected = .Some(stream)
+        found = .Some(blood_screen.Bounds { x: 0, y: 0, width: stream.width, height: stream.height })
+    } else {
+        let .Some(items) = blood_screen.Screens.list(display) else { return .Err(beam_engine.failure(id, "capture-error", "Cannot enumerate screens")) }
+        for target in items { if target.id == source_id { found = .Some(target.bounds); break } }
+    }
+    let .Some(bounds) = found else { return .Err(beam_engine.failure(id, "source-not-found", "Unknown screen source")) }
+    let .Some(area) = dimensions(bounds, config) else { return .Err(beam_engine.failure(id, "invalid-configuration", "Invalid capture region or encoding settings")) }
+    let input: Option<Input> = match selected {
+        .Some(s) => .Some(Input.Portal(s)),
+        .None => resolve_target(host, source_id, mut area),
+    }
+    if filtered && source_id.starts_with("sck:display:") && input.is_some() {
+        let filter = blood_screen.Filter { hide_taskbar: config.hide_taskbar, hide_desktop_icons: config.hide_desktop_icons }
+        for item in config.excluded_window_handles {
+            let uid = try { std.num.parse_u32(item)? } catch {
+                std.Malformed { .. } | std.Overflow { .. } => return .Err(beam_engine.failure(id, "invalid-configuration", "Invalid window ID"))
+            }
+            if uid == 0 { return .Err(beam_engine.failure(id, "invalid-configuration", "Invalid window ID")) }
+            filter.windows.push(uid)
+        }
+        input = .Some(.Filtered(source_id.clone(), move filter))
+    }
+    let .Some(source) = input else { return .Err(beam_engine.failure(id, "source-not-found", "Source changed")) }
+    let utc = std.time.format_rfc3339(std.sys.Clock.wall())
+    let sid = uuid()?
+    let os = match std.os.target() { .MacOs => "macos", .Linux => "linux", .Windows => "windows", .Wasm => "wasm" }
+    let backend = match std.os.target() { .MacOs => "sck", .Linux => if portal { "pipewire" } else { "x11" }, .Windows => "wgc", .Wasm => "unsupported" }
+    let m = Manifest { project_id: project.text(), session_id: sid.clone(), created_at_utc: utc.clone(),
+        platform: Platform { os, architecture: host.architecture.clone(), backend },
+        permissions: Permissions { screen: "granted" },
+        selected_sources: SelectedSources { screen: source_id.clone() }, cursor_embedded: area.cursor }
+    add_track(mut m, "screen", source_id, area.width, area.height, area.fps)?
+    if area.separate_pointer { add_track(mut m, "cursor", source_id, 0, 0, 0)? }
+    if config.system_audio is .Some(output) {
+        if output.mode != "default-output" || host.system_output.is_none() {
+            return .Err(beam_engine.failure(id, "permission-denied", "Grant default output capture"))
+        }
+        m.selected_sources.system_audio = .Some("system-audio:default-output")
+        add_track(mut m, "system-audio", "system-audio:default-output", 0, 0, 0)?
+    }
+    if config.microphone {
+        if host.mic_output.is_none() { return .Err(beam_engine.failure(id, "permission-denied", "Grant microphone capture")) }
+        let uid = if mic == "" { "microphone:default" } else { "microphone:${mic}" }
+        m.selected_sources.microphone = .Some(uid.clone())
+        add_track(mut m, "microphone", uid, 0, 0, 0)?
+    }
+    if camera is .Some(uid) {
+        m.selected_sources.camera = .Some(uid.clone())
+        add_track(mut m, "camera", uid, config.camera_width, config.camera_height, 30)?
+    }
+    std.sys.Fs.make_dir_all(root)?
+    let .Some(free) = blood_disk.available(root) else { return .Err(beam_engine.failure(id, "storage-error", "Cannot query available space")) }
+    if free < config.recording.minimum_free_bytes { return .Err(beam_engine.failure(id, "disk-full", "Insufficient free space")) }
+    let (dir, created, durable) = project_folder(root, project, utc)?
+    let folder = std.path.join(dir, "session-${sid}")
+    std.sys.Fs.create_dir_mode(folder, 448u32)?
+    let take = Take { camera_width: config.camera_width, camera_height: config.camera_height, durable, created, optional: config.failure_policy == "continue-without-optional-tracks", project: move dir, folder: move folder, manifest: move m, source: source.clone(),
+        area, mic_device: move mic, minimum: config.recording.minimum_free_bytes }
+    try {
+        for name in ["screen", "system-audio", "microphone", "camera", "cursor"] {
+            std.sys.Fs.create_dir_mode(std.path.join(take.folder, name), 448u32)?
+        }
+        if script is .Some(doc) {
+            let meta = std.path.join(take.folder,"session")
+            std.sys.Fs.create_dir_mode(meta,448u32)?
+            let saved = blood_storage.save(std.path.join(meta,"teleprompter.json"),std.json.encode(doc))?
+            if !saved { take.durable = false }
+        }
+        checkpoint(mut take)?
+    } catch { e => { let _ = blood_storage.discard(take.folder); fail e } }
+    retained = true
+    .Ok(move take)
+}
+
+pub fn prepare(host: Host, id: str, bytes: [u8]) -> std.Result<Take, str>
+    needs { blood_audio_input.Inputs, blood_camera_input.Cameras, blood_disk.Native, blood_screen.Screens, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let req = try { std.json.decode_bytes<Prepare>(bytes)? } catch {
+        std.json.Bad { .. } => return .Err(beam_engine.failure(id, "invalid-configuration", "Invalid capture configuration"))
+    }
+    try { prepare_take(host, id, req.config)? } catch {
+        std.sys.IoError { kind, .. } => .Err(storage_failure(id, kind)),
+    }
+}

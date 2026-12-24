@@ -1,0 +1,18 @@
+namespace blood_screen
+
+layer Selected(s: Selection, area: blood_recording.Region): blood_webcam.Frames needs { Native, std.sys.Clock } {
+    fn format() -> blood_webcam.Format {
+        blood_webcam.Format { width: area.width, height: area.height, pixel: .Bgra,
+            capacity: area.width.to_u64() * area.height.to_u64() * 4, stride: area.width * 4 }
+    }
+    fn read(mut destination: [u8]) -> blood_webcam.Sample fails { blood_webcam.CaptureError } {
+        if std.os.target() is .Linux {
+            let frame = Counter {}
+            let rect = Rect { x: area.x, y: area.y, width: area.width, height: area.height, cursor: 0, window: 0 }
+            blood_webcam.check_status(Native.crop(s.handle, rect, mut destination, mut frame))?
+            return blood_webcam.Sample { size: area.width.to_u64() * area.height.to_u64() * 4,
+                sequence: frame.value, timestamp_ns: .Some(std.sys.Clock.now()) }
+        }
+        fail blood_webcam.CaptureError.Unsupported
+    }
+}

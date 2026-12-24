@@ -1,0 +1,24 @@
+namespace blood_teleprompter
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Document {
+    pub schema_version: u32 = 1, pub text: str = "", pub mode: str = "continuous",
+    pub autoscroll: bool = true, pub scroll_speed: f64 = 42.0, pub font_size: u32 = 36,
+    pub line_height: f64 = 1.35, pub text_align: str = "left", pub theme: str = "system",
+    pub text_color: Option<str> = .None, pub window_opacity: f64 = 1.0, pub updated_at_utc: str = "",
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Reader {
+    pub document: Document = Document {}, pub active_line: u64 = 0, pub line_elapsed_ms: f64 = 0.0, pub scroll_top: f64 = 0.0,
+    pub is_paused: bool = true, pub is_editing: bool = false,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Action {
+    pub command: str, pub document: Option<Document> = .None, pub elapsed_ms: f64 = 0.0,
+    pub scroll_top: f64 = 0.0,
+}

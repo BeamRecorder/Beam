@@ -1,0 +1,12 @@
+namespace blood_x11
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct Region {
+    pub width: u32,
+    pub height: u32,
+    pub x: u32 = 0,
+    pub y: u32 = 0,
+    pub cursor: bool = true,
+    pub duration_ms: u32 = 0,
+}

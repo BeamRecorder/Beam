@@ -1,0 +1,22 @@
+namespace example
+
+priv fn run() needs { std.sys.Stdio, std.sys.Clock } fails { blood_time.Error, std.sys.IoError } {
+    let session = blood_time.start()
+    let track = blood_time.mapper(48000, 0, 48000)?
+    let series = blood_time.Series {}
+    for tick in [48000u64, 49584u64, 96000u64, 240000u64, 241920u64] {
+        let ns = blood_time.to_session_ns(mut track, tick)?
+        blood_time.append(mut series, blood_time.Anchor {
+            track_id: "mic", native_rate: 48000, native_position: tick, session_ns: ns,
+        })?
+    }
+    let anchors = blood_time.for_track(series, "mic")
+    let times = std.json.encode(anchors)
+    let duration = blood_time.milliseconds(anchors[4].session_ns)
+    let elapsed = blood_time.elapsed_ns(session)
+    std.sys.Stdio.write_out("${times}\nsessionMs=${duration} processingNs=${elapsed}\n")?
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    try { run()?; 0 } catch { blood_time.Error.ZeroRate | blood_time.Error.BeforeOrigin | blood_time.Error.Regression => 1, _ => ? }
+}

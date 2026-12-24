@@ -1,0 +1,2 @@
+{"id":"area","command":"panel-place","screen":{"x":0,"y":0,"width":1280,"height":900},"avoid":[{"x":40,"y":150,"width":610,"height":500}],"desired":{"x":169,"y":666,"width":352,"height":88},"gap":16}
+{"id":"full","command":"panel-place","screen":{"x":0,"y":0,"width":1280,"height":900},"avoid":[{"x":0,"y":0,"width":1280,"height":900}],"desired":{"x":169,"y":666,"width":352,"height":88},"gap":16}

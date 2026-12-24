@@ -28,7 +28,7 @@ Les sous-dossiers sont des responsabilités du moteur. Ils peuvent être sépar�
 ## apps/blood-beam
 
 - [ ] Structurer `src/app`, `windows`, `editor`, `projects`, `settings`, `onboarding`, `components`, `theme` et `i18n`.
-- [ ] Implémenter les fenêtres HUD, caméra, décompte, sélection de zone, Quick Snip et téléprompteur. Reprendre leur comportement et dessiner les contrôles selon [Shotbase](INTERFACE.md).
+- [ ] Implémenter les fenêtres HUD, caméra, décompte, sélection de zone, Quick Snip et téléprompteur. Reprendre leur comportement et dessiner les contrôles selon [Beam Vue](INTERFACE.md).
 - [ ] Séparer dans `editor/` les modules static, motion, timeline, canvas, inspector et toolbar. Partager le document, la sélection et la gestion du clavier.
 - [ ] Relier les commandes aux menus, raccourcis et gestes. Montrer les erreurs et options de récupération sans fermer toute l’application.
 - [ ] Porter ouverture de fichiers, presse-papiers, préférences, raccourcis, tray, lancement, mises à jour, langues, accessibilité et diagnostics.
@@ -55,6 +55,6 @@ Les sous-dossiers sont des responsabilités du moteur. Ils peuvent être sépar�
 ## apps/blood-playground
 
 - [x] Migrer le playground existant et étiqueter les scènes synthétiques. Réserver les données de démonstration à cet hôte.
-- [ ] Organiser un écran par état de la [galerie](shotbase/README.md), avec média original ou autorisé et commandes JSON traçables.
+- [ ] Organiser un écran par état de la [galerie Beam](preview/README.md), avec média original ou autorisé et commandes JSON traçables.
 - [ ] Exposer variations de taille, DPI, contraste, mouvement réduit, langues et erreurs. Ne pas embarquer les images de référence.
 - [ ] Documenter les composants prêts et transférer les composants génériques dans les bibliothèques visuelles. Retirer les actions factices des parcours de production.

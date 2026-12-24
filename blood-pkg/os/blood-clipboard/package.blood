@@ -1,0 +1,10 @@
+Package {
+    name: "blood_clipboard"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: ["blood_clipboard_png"]
+        linux: Link { c_sources: ["x11.c"], libs: ["xcb","pthread"] }
+        macos: Link { c_sources: ["mac.m"], c_flags: ["-fobjc-arc"], frameworks: ["AppKit","Foundation"] }
+        windows: Link { c_sources: ["windows.c"], libs: ["user32"] }
+    }
+}

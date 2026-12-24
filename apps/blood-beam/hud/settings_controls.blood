@@ -1,0 +1,38 @@
+namespace beam_desktop
+
+fn preference_choices(mut v: ui.View<PreferenceAction>, key: str, name: str, value: u32, choices: Vec<u32>) {
+    let line = v.style(blood_ui.setting())
+    v.row(key, ui.Box { style: line, w: .Fill, h: .Fixed(54.0), align: .Center }.with_pad_xy(16.0, 0.0)) { mut v =>
+        blood_ui.label(mut v, "name", name, blood_ui.INK, 14.0)
+        v.spacer("space", .Fill, .Fixed(1.0))
+        v.row("choices", ui.Box { w: .Fixed(choices.len().to_f32()*45.0+4.0), style: v.style(blood_ui.input()), h: .Fixed(34.0), align: .Center, gap: 2.0 }.with_pad_all(3.0)) { mut v =>
+            for n in choices {
+                let active = n == value
+                let style = v.style(ui.Style { radius: 6.0,
+                    bg: .Some(ui.Color.from_rgb(0x3e4148, if active { 1.0 } else { 0.0 })),
+                    hover_bg: .Some(ui.Color.from_rgb(0x34363b, 1.0)), transition: .Curve(ui.motion.SNAP.enter) })
+                v.row("choice-${n}", ui.Box { style, w: .Fixed(43.0), h: .Fixed(28.0), align: .Center, justify: .Center }) { mut v =>
+                    v.on_click(.Select(key.clone(), n))
+                    blood_ui.label(mut v, "value", "${n}", if active { blood_ui.INK } else { blood_ui.MUTED }, 13.0)
+                }
+            }
+        }
+    }
+}
+
+fn recording_option(key: str,n: u32) -> str {
+    if key == "start" { return if n == 0 { "Automatically" } else { "When I’m ready" } }
+    if n == 0 { "Off" } else { "${n}s" }
+}
+
+fn recording_options(mut v: ui.View<PreferenceAction>, key: str, current: u32) {
+    let count = if key == "start" { 2u32 } else { 11u32 }
+    v.col("options-${key}",ui.Box { w: .Fill,align: .End }) { mut v =>
+        for i in 0u32..count {
+            v.row("choose-${i}",ui.Box { style: v.style(blood_ui.tile(i == current,5.0)),w: .Fixed(144.0),h: .Fixed(32.0),align: .Center }.with_pad_xy(10.0,0.0)) { mut v =>
+                v.on_click(.Select(key.clone(),i))
+                blood_ui.label(mut v,"name",recording_option(key,i),0xf4f4f5,12.0)
+            }
+        }
+    }
+}

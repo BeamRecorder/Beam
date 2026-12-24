@@ -1,0 +1,34 @@
+namespace blood_library
+
+// Only recover closed screen segments. Never publish or rewrite a partial take.
+fn pending_screen(folder: str, project: str) -> Option<str> needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(folder)? } catch { std.sys.IoError { .. } => return .None }
+    let candidates: Vec<str> = []
+    for item in entries {
+        if !item.name.starts_with("session-") || !leaf(item.name) { continue }
+        let dir = std.path.join(folder, item.name)
+        if !directory(dir) || regular(std.path.join(dir, "manifest.json")) { continue }
+        let partial = std.path.join(dir, "manifest.partial.json")
+        if !regular(partial) { continue }
+        let checkpoint = try {
+            let bytes = blood_storage.read(partial, 4194304)?
+            std.json.decode_bytes<Checkpoint>(bytes.view_of())?
+        } catch { std.sys.IoError { .. } | std.json.Bad { .. } => continue }
+        if project != checkpoint.project_id || item.name != "session-${checkpoint.session_id}" { continue }
+        let screen = std.path.join(dir, "screen")
+        if !directory(screen) { continue }
+        for track in checkpoint.tracks {
+            if track.kind != "screen" { continue }
+            for segment in track.segments {
+                if !segment.complete { continue }
+                let name = try { std.text.strip_prefix(segment.path, "screen/")? } catch { std.NotFound {} => continue }
+                if !leaf(name) || !name.starts_with("segment-") || !name.ends_with(".mp4") { continue }
+                let path = std.path.join(screen, name)
+                if regular(path) { candidates.push(move path) }
+            }
+        }
+    }
+    candidates.sort()
+    if candidates.len() == 0 { return .None }
+    candidates.get_cloned(candidates.len()-1)
+}

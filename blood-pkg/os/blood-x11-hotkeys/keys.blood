@@ -1,0 +1,46 @@
+namespace blood_x11_hotkeys
+
+pub extern service Native {
+    @target(os: "linux")
+    priv fn shifted(mut out: [u8]) -> i32 = "beam_xkeys_shifted";
+    @target(os: "linux")
+    priv fn open() -> u64 = "beam_xkeys_open";
+    @target(os: "linux")
+    priv fn bind(handle: u64, symbol: u32, mods: u32) -> i32 = "beam_xkeys_bind";
+    @target(os: "linux")
+    priv fn poll(handle: u64) -> i32 = "beam_xkeys_poll";
+    @target(os: "linux")
+    priv fn close(handle: u64) = "beam_xkeys_close";
+}
+
+pub fn register(symbol: u32, mods: u32) -> Registration needs { Native } {
+    if std.os.target() is .Linux && symbol != 0 && mods != 0 {
+        let handle = Native.open()
+        if handle != 0 {
+            if Native.bind(handle,symbol,mods) == 1 { return Registration { handle } }
+            Native.close(handle)
+        }
+    }
+    Registration { handle: 0 }
+}
+
+pub fn active(r: Registration) -> bool { r.handle != 0 }
+
+pub fn pressed(r: Registration) -> bool needs { Native } {
+    if std.os.target() is .Linux && r.handle != 0 { return Native.poll(r.handle) == 1 }
+    false
+}
+
+pub fn unregister(move r: Registration) needs { Native } {
+    let Registration { handle } = r
+    if std.os.target() is .Linux && handle != 0 { Native.close(handle) }
+}
+
+pub fn shifted_symbols() -> Vec<u8> needs { Native } {
+    if std.os.target() is .Linux {
+        let data = Vec.zeroed_u8(128)
+        let out = data.slice_mut(0,128)
+        if Native.shifted(mut out) == 1 { return move data }
+    }
+    []
+}

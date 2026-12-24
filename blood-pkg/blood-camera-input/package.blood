@@ -1,0 +1,13 @@
+Package {
+    name: "blood_camera_input"
+    version: "0.1.0"
+    ffi: .Some { value: Ffi {} }
+    deps: [
+        Dep { name: "blood_capture_clock" },
+        Dep { name: "blood_webcam" }
+        Dep { name: "blood_recording" }
+        Dep { name: "blood_v4l2", allow_ffi: true }
+        Dep { name: "blood_media_foundation", allow_ffi: true }
+        Dep { name: "blood_avfoundation", allow_ffi: true }
+    ]
+}

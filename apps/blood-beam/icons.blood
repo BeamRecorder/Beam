@@ -1,20 +1,22 @@
 namespace beam_desktop
 
-fn load_skin(mut window: ui.Window) -> Skin needs { ui.WindowHost } {
-    Skin {
-        icons: blood_icons.upload(mut window),
-        ruby: blood_liquid_glass.patch(mut window, 110, 36, 1, 0xffefed, 0xe7d2d6),
-        play: blood_liquid_glass.patch(mut window, 36, 36, 1, 0xfffafa, 0xe9dfe1),
-        mode: blood_liquid_glass.patch(mut window, 84, 34, 1, 0xfbe9ed, 0xfffafa),
-        group: blood_liquid_glass.patch(mut window, 164, 40, 2, 0xf4dce4, 0xfffafa),
-        hud: blood_liquid_glass.patch(mut window, 732, 86, 2, 0x9e2949, 0xf9aa8a),
+fn load_skin(mut window: ui.Window, root: str) -> Skin needs { ui.WindowHost, std.sys.Fs } {
+    let fills: Vec<ui.ImageId> = []
+    for i in 0u64..20 {
+        let pixels = blood_color.pixels(i.to_u8(), 160, 90)
+        fills.push(window.upload_image(pixels.view_of(), 160, 90))
     }
+    for i in 20u64..69 {
+        let .Some(photo) = blood_renderer.wallpaper_pixels(root, i.to_u8()) else { fills.push(ui.ImageId.none()); continue }
+        fills.push(window.upload_image(photo.view_of(), 640, 360))
+    }
+    Skin { fills: move fills, icons: blood_icons.tinted(mut window, "#eaecef") }
 }
 
 fn control(mut v: ui.View<Tool>, name: str, glyph: ui.ImageId, action: Tool) {
     let style = v.style(ui.Style {
-        radius: 15.0, hover_bg: .Some(ui.Color.from_rgb(0xb71f40, 0.12)),
-        pressed_bg: .Some(ui.Color.from_rgb(0xb71f40, 0.22)),
+        radius: 15.0, hover_bg: .Some(ui.Color.from_rgb(blood_ui.ACCENT, 0.12)),
+        pressed_bg: .Some(ui.Color.from_rgb(blood_ui.ACCENT, 0.22)),
     })
     v.row(name, ui.Box { style, w: .Fixed(32.0), h: .Fixed(32.0), align: .Center, justify: .Center }) { mut v =>
         v.describe(0u8, name)
@@ -23,15 +25,11 @@ fn control(mut v: ui.View<Tool>, name: str, glyph: ui.ImageId, action: Tool) {
     }
 }
 
-fn capsule(mut v: ui.View<Tool>, name: str, text: str, lens: ui.ImageId, glyph: ui.ImageId, width: f32, action: Tool) {
-    let shadow = v.style(ui.Style {
-        radius: 18.0, bg: .Some(ui.Color.from_rgb(0xaa1233, 0.1)), shadow_blur: 6.0,
-        shadow_alpha: 0.13, shadow_dy: 2.0,
-    })
+fn capsule(mut v: ui.View<Tool>, name: str, text: str, primary: bool, glyph: ui.ImageId, width: f32, action: Tool) {
+    let shadow = v.style(if primary { blood_ui.primary(8.0) } else { blood_ui.tile(true, 9.0) })
     v.stack(name, ui.Box { style: shadow, w: .Fixed(width), h: .Fixed(36.0) }) { mut v =>
         v.on_click(action)
         v.describe(0u8, name)
-        v.image("glass", ui.Size { w: width, h: 36.0 }, lens)
         v.row("ink", ui.Box { w: .Fixed(width), h: .Fixed(36.0), align: .Center, justify: .Center, gap: 7.0 }) { mut v =>
             if !glyph.is_none() { v.image("icon", ui.Size { w: 17.0, h: 17.0 }, glyph) }
             if text != "" { blood_ui.label(mut v, "caption", text, 0xffffff, 13.0) }
@@ -42,13 +40,13 @@ fn capsule(mut v: ui.View<Tool>, name: str, text: str, lens: ui.ImageId, glyph: 
 fn mode_choice(mut v: ui.View<Tool>, name: str, action: Tool) {
     v.row(name, ui.Box { w: .Fixed(74.0), h: .Fixed(34.0), align: .Center, justify: .Center }) { mut v =>
         v.on_click(action)
-        blood_ui.label(mut v, "label", name, 0x432031, 13.0)
+        blood_ui.label(mut v, "label", name, blood_ui.INK, 13.0)
     }
 }
 
 fn section(mut v: ui.View<Tool>, name: str, icon: ui.ImageId) {
     v.row(name, ui.Box { gap: 8.0, align: .Center }) { mut v =>
         v.image("symbol", ui.Size { w: 16.0, h: 16.0 }, icon)
-        blood_ui.label(mut v, "heading", name, 0x301c27, 14.0)
+        blood_ui.label(mut v, "heading", name, blood_ui.INK, 14.0)
     }
 }

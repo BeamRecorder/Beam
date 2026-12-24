@@ -1,0 +1,18 @@
+namespace blood_v4l2
+
+// Linux LP64 single-plane UAPI. One aligned zeroed buffer covers the largest
+// ioctl here (v4l2_format, 208 bytes). Offsets are indexed in u32 words.
+@repr(C, nopad)
+priv struct Control { words: [u32; 52] = [0; 52], alignment: u64 = 0 }
+
+@repr(C, nopad) @derive(Copy)
+priv struct PollFd { fd: i32, events: i16 = 1, revents: i16 = 0 }
+
+@derive(Copy)
+priv struct Mapping { address: u64, size: u64 }
+
+priv struct Session {
+    fd: i32,
+    format: blood_webcam.Format,
+    buffers: Vec<Mapping>,
+}

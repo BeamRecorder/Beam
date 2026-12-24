@@ -1,0 +1,77 @@
+namespace beam_desktop
+
+fn hud_area(mut v: ui.View<HudAction>, h: Hud) {
+    let c = h.crop
+    let field = v.style(ui.Style { radius: 12.0, gradient: .Some(ui.Gradient {
+        from: ui.Color.from_rgb(0x383a40, 1.0), to: ui.Color.from_rgb(0x202126, 1.0) }) })
+    let box = v.style(ui.Style { radius: 5.0, border: .Some(ui.Color.from_rgb(0xffffff, 1.0)), border_w: 2.0,
+        bg: .Some(ui.Color.from_rgb(0xfffafc, 0.2)) })
+    v.row("area", ui.Box { w: .Fixed(536.0), h: .Fixed(152.0), align: .Center, justify: .Center,
+        gap: 22.0, style: v.style(dark_panel(16.0)) }) { mut v =>
+        v.col("map", ui.Box { w: .Fixed(224.0), h: .Fixed(126.0), style: field }) { mut v =>
+            v.on_drag(|e: ui.DragEvent| -> Option<HudAction> {
+                let rect = dragged_area(e)?
+                .Some(HudAction { command: "area-set", crop: .Some(rect) })
+            })
+            v.spacer("top", .Fixed(1.0), .Fixed(c.y.to_f32()*126.0))
+            v.row("position", ui.Box { h: .Fixed(c.height.to_f32()*126.0) }) { mut v =>
+                v.spacer("left", .Fixed(c.x.to_f32()*224.0), .Fixed(1.0))
+                v.rect("selected", ui.Box { style: box, w: .Fixed(c.width.to_f32()*224.0), h: .Fill })
+            }
+        }
+        v.col("instructions", ui.Box { w: .Fixed(244.0), justify: .Center, gap: 9.0 }) { mut v =>
+            blood_ui.label(mut v, "title", "Capture area", 0xfffafa, 16.0)
+            blood_ui.label(mut v, "help", "Drag a rectangle on the map", 0xd3c5ca, 12.0)
+            let width = (c.width*100.0).round().to_u32()
+            let height = (c.height*100.0).round().to_u32()
+            blood_ui.label(mut v, "size", "${width}% × ${height}% of display", blood_ui.ACCENT, 13.0)
+            v.row("actions", ui.Box { h: .Fixed(28.0), align: .Center, gap: 16.0 }) { mut v =>
+                v.row("pick", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
+                    v.on_click(HudAction { command: "draw-area" })
+                    blood_ui.label(mut v, "draw", "Draw on screen", blood_ui.ACCENT, 13.0)
+                }
+                v.row("reset", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
+                    v.on_click(HudAction { command: "area-set", crop: .Some(Fraction {}) })
+                    blood_ui.label(mut v, "name", "Reset area", 0xedece7, 12.0)
+                }
+            }
+        }
+    }
+}
+
+fn hud_width(h: Hud) -> f32 {
+    if h.active { 352.0 } else if h.quick { 616.0 } else if h.preparing { 496.0+camera_width(h)+microphone_width(h) } else { 672.0 }
+}
+
+fn hud_height(h: Hud) -> f32 {
+    if h.active || h.preparing { return 88.0 }
+    if h.quick { return 76.0 }
+    if h.collapsed { return 72.0 }
+    if h.target == "area" && h.area_map { 480.0 } else { 268.0 }
+}
+
+fn draw_hud(h: Hud, mut v: ui.View<HudAction>) {
+    v.key(.Hotkey { id: 1u32 },ui.Mods {},hud_key_action(h,false))
+    if h.active { v.key(.Hotkey { id: 2u32 },ui.Mods {},hud_key_action(h,true)) }
+    if h.preparing && !h.active {
+        v.col("manual",ui.Box { w: .Fill,h: .Fill,align: .Center,justify: .Center }) { mut v => preparation_bar(mut v,h) }
+        return
+    }
+    bind_capture_keys(mut v,h)
+    if !h.active && (h.quick || h.remaining == 0) { v.key(.Hotkey { id: 3u32 },ui.Mods {},snip_key_action(h)) }
+    if h.quick && !h.active { snip_view(mut v,h); return }
+    if !h.active { v.key(.Escape, ui.Mods {}, HudAction { command: if h.remaining > 0 { "cancel-timer" } else { "close" } }) }
+    v.col("capture-panel", ui.Box { h: .Fill,align: .Center,justify: .Center,gap: 8.0 }) { mut v =>
+        if h.active {
+            v.col("bar-target",ui.Box { w: .Fixed(320.0),h: .Fixed(56.0) }) { mut v =>
+                v.on_click(HudAction { command: "reveal" })
+                recording_strip(mut v,h)
+            }
+        }
+        else {
+            if h.target == "area" && h.area_map && !h.collapsed { hud_area(mut v,h) }
+            launcher(mut v,h)
+            if h.area_map && h.target == "area" && !h.collapsed { hud_primary(mut v,h) }
+        }
+    }
+}

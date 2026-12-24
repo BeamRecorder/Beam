@@ -1,0 +1,34 @@
+namespace blood_editor_settings
+
+@derive(std.Json, Copy)
+pub struct Canvas { pub palette: u8 = 0, pub padding: u8 = 32, pub radius: u8 = 12 }
+
+@derive(std.Json, Copy)
+pub struct Cursor { pub enabled: bool = true, pub size: u32 = 45 }
+
+@derive(std.Json, Copy)
+pub struct Settings {
+    pub version: u32 = 1, pub canvas: Canvas = Canvas {}, pub cursor: Cursor = Cursor {}, pub zoom: f64 = 2.0,
+}
+
+@derive(std.Json)
+pub struct Control {
+    pub path: str, pub title: str, pub kind: str, pub min: f64, pub max: f64, pub step: f64, pub command: str,
+}
+
+@derive(std.Json)
+pub struct Category { pub id: str, pub modes: Vec<str>, pub controls: Vec<Control> }
+
+@derive(std.Json)
+pub struct Schema {
+    pub version: u32 = 1, pub defaults: Settings = Settings {}, pub categories: Vec<Category> = [],
+}
+
+@derive(std.Json, Copy)
+struct LegacyPresentation { cursor: Option<Cursor> = .None }
+
+@derive(std.Json, Copy)
+struct Editor { presentation: Option<LegacyPresentation> = .None }
+
+@derive(std.Json, Copy)
+struct Legacy { editor: Option<Editor> = .None }

@@ -1,0 +1,21 @@
+namespace blood_webcam
+
+// The slice is borrowed for this call only. Return false to release the source.
+pub service Receiver {
+    fn frame(format: Format, sample: Sample, bytes: [u8]) -> bool;
+}
+
+pub fn deliver(limit: u32) -> u32 needs { Frames, Receiver } fails { CaptureError } {
+    let format = Frames.format()
+    if limit == 0 || format.capacity == 0 || format.capacity > 268435456 { fail .Unsupported }
+    let bytes = Vec.zeroed_u8(format.capacity)
+    let delivered = 0u32
+    while delivered < limit {
+        let destination = bytes.slice_mut(0, format.capacity)
+        let sample = Frames.read(mut destination)?
+        if sample.size == 0 || sample.size > format.capacity { fail .InvalidFrame }
+        delivered += 1
+        if !Receiver.frame(format, sample, bytes.view_of()[0..sample.size]) { break }
+    }
+    delivered
+}

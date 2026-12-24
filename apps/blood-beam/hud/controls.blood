@@ -1,0 +1,113 @@
+namespace beam_desktop
+
+fn mode_mask(name: str, ink: str) -> Option<Vec<u8>> needs { std.sys.Fs, std.sys.Env } {
+    let root = std.sys.Env.var("BEAM_RESOURCE_ROOT").unwrap_or(".")
+    let asset = if name == "video" { "beam-recorder.svg" } else { "beam-screenshot.svg" }
+    let path = std.path.join(std.path.join(root, "public/icons/capture"), asset)
+    let data = try { std.sys.Fs.read_regular_bounded_nofollow(path, 65536)? } catch { std.sys.IoError { .. } => return .None }
+    blood_icons.mask(data.view_of(), ink, 48)
+}
+
+fn glyphs(mut w: ui.Window, ink: str) -> Vec<ui.ImageId> needs { ui.WindowHost, std.sys.Fs, std.sys.Env } {
+    let icons: Vec<ui.ImageId> = []
+    for name in ["image", "video", "monitor", "app-window", "scan", "webcam", "video-off", "mic", "mic-off",
+        "volume-2", "volume-x", "timer", "x", "grip-vertical", "mouse-pointer-2", "pause", "play", "trash", "camera", "chevron-down", "check", "search", "settings", "palette", "eye", "sliders-horizontal", "film"] {
+        if name == "video" || name == "image" {
+            if mode_mask(name, ink) is .Some(mask) {
+                icons.push(w.upload_image(mask.view_of(), 48, 48))
+                continue
+            }
+        }
+        let .Some(bytes) = blood_icons.raster(name, ink, 48) else { icons.push(ui.ImageId.none()); continue }
+        icons.push(w.upload_image(bytes.view_of(), 48, 48))
+    }
+    for name in ["image", "video"] {
+        let .Some(mask) = mode_mask(name, "#ffffff") else { icons.push(ui.ImageId.none()); continue }
+        icons.push(w.upload_image(mask.view_of(), 48, 48))
+    }
+    for name in ["accessibility","keyboard","refresh-cw","info","folder-open","scroll-text","gauge","type","blend","rotate-ccw","pencil","circle","clock-3"] {
+        let .Some(data) = blood_icons.raster(name,"#ffffff",48) else { icons.push(ui.ImageId.none()); continue }
+        icons.push(w.upload_image(data.view_of(),48,48))
+    }
+    move icons
+}
+
+fn hud_button(mut v: ui.View<HudAction>, h: Hud, key: str, label: str, icon: u64, active: bool, width: f32) {
+    let timer = icon == 11 && h.delay > 0
+    let raised = active && icon > 1 && !timer
+    let style = v.style(ui.Style {
+        radius: 11.0, bg: .Some(ui.Color.from_rgb(0x393a3f, if raised { 0.98 } else { 0.0 })),
+        border: .Some(ui.Color.from_rgb(0xffffff, if raised { 0.14 } else { 0.0 })), border_w: 1.0,
+        hover_bg: .Some(ui.Color.from_rgb(if active { 0x46474c } else { 0x39393f }, 0.94)),
+        pressed_bg: .Some(ui.Color.from_rgb(0x292a30, 1.0)),
+        transition: .Curve(if h.options.reduce_motion { ui.motion.INSTANT.enter } else { ui.motion.SNAP.enter }),
+    })
+    let size = (if timer { 15.0f32 } else if active { 18.0 + 2.0*blood_motion.glide(h.phase.to_f64()/10.0).to_f32() } else { 18.0 }) + if h.options.large_icons { 3.0 } else { 0.0 }
+    v.row(key, ui.Box { style, w: .Fixed(width), h: .Fixed(39.0), align: .Center, justify: .Center, gap: 2.0 }) { mut v =>
+        v.describe(0u8, if label != "" { label.clone() } else { hint_text(h, icon+1) })
+        v.on_click(HudAction { command: key.clone() })
+        v.image("icon", ui.Size { w: size, h: size }, if active && !timer { h.accent[icon] } else { h.icons[icon] })
+        if timer { blood_ui.label(mut v, "seconds", "${h.delay}", 0xe4e4e9, 11.0) }
+    }
+    if !h.active && h.options.show_tooltips {
+        v.on_input(|move e: ui.InputEvent| -> ui.Reply<HudAction> {
+            match e.kind {
+                .Move | .Focus => .Send(HudAction { command: "hint", generation: icon+1, dx: e.rect.x+e.rect.w*0.5 }),
+                .Leave => .Send(HudAction { command: "hint" }),
+                _ => .Pass,
+            }
+        })
+    }
+}
+
+fn hint_text(h: Hud, n: u64) -> str {
+    match n {
+        1 => "Screenshot", 2 => "Video", 3 => "Select display", 4 => "Select window", 5 => "Select area",
+        6 => "Disable camera", 7 => "Enable camera", 8 => "Mute microphone", 9 => "Enable microphone",
+        10 => "Mute system audio", 11 => "Enable system audio", 12 => if h.delay == 0 { "Countdown off" } else { "Countdown · ${h.delay} s" }, 13 => "Close",
+        15 => if h.cursor { "Hide cursor" } else { "Show cursor" },
+        16 => "Pause", 17 => "Resume", 23 => "Settings", _ => "",
+    }
+}
+
+fn hud_divider(mut v: ui.View<HudAction>, key: str) {
+    let line = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xffffff, 0.19)), radius: 1.0 })
+    v.rect(key, ui.Box { style: line, w: .Fixed(1.0), h: .Fixed(25.0) })
+}
+
+fn hud_primary(mut v: ui.View<HudAction>, h: Hud) {
+    let title = if h.active { "Stop" } else if h.remaining > 0 { "Cancel  ${h.remaining}" } else if h.video && !h.options.recording_start_automatically { "Continue" } else if h.video { "Record" } else { "Capture" }
+    let key = if h.active { "stop" } else if h.remaining > 0 { "cancel-timer" } else { "take" }
+    let button = blood_ui.primary(8.0)
+    if h.options.reduce_motion { button.transition = .Snap }
+    let shadow = v.style(button)
+    v.stack("primary", ui.Box { w: .Fixed(108.0), h: .Fixed(42.0), style: shadow }) { mut v =>
+        v.on_click(HudAction { command: key })
+        v.describe(0u8, title)
+
+        v.row("ink", ui.Box { w: .Fixed(108.0), h: .Fixed(42.0), align: .Center, justify: .Center, gap: 7.0 }) { mut v =>
+            let dot = v.style(ui.Style { radius: if h.active { 3.0 } else { 8.0 }, bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)) })
+            let icon = h.icons[if h.video { 28u64 } else { 27u64 }]
+            if !h.active && h.remaining == 0 && !icon.is_none() {
+                v.image("capture-mode", ui.Size { w: 17.0, h: 17.0 }, icon)
+            } else if h.remaining == 0 {
+                v.rect("indicator", ui.Box { style: dot, w: .Fixed(12.0), h: .Fixed(12.0) })
+            }
+            blood_ui.label(mut v, "title", title, 0xffffff, 13.0)
+        }
+    }
+}
+
+fn hud_grip(mut v: ui.View<HudAction>, h: Hud) {
+    v.col("grip", ui.Box { w: .Fixed(if h.preparing || h.quick { 16.0 } else { 22.0 }), h: .Fixed(if h.preparing { 36.0 } else { 48.0 }), align: .Center, justify: .Center }) { mut v =>
+        v.on_drag(|e: ui.DragEvent| -> Option<HudAction> {
+            if !(e.kind is .End) { return .None }
+            .Some(HudAction { command: "move", dx: e.x-e.start_x, dy: e.y-e.start_y })
+        })
+        v.image("dots", ui.Size { w: 16.0, h: 16.0 }, h.icons[13])
+    }
+}
+
+fn dark_panel(radius: f32) -> ui.Style {
+    blood_ui.surface(radius)
+}

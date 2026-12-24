@@ -1,0 +1,36 @@
+namespace blood_ui
+
+pub const INK: u32 = 0xf6f7f9
+pub const MUTED: u32 = 0xa8acb4
+pub const ACCENT: u32 = 0xff9061
+pub const BRAND: u32 = 0xcf4a1d
+
+pub fn surface(radius: f32) -> ui.Style {
+    ui.Style { radius, bg: .Some(ui.Color.from_rgb(0x191a1d, 1.0)),
+        border: .Some(ui.Color.from_rgb(0x424449, 1.0)), border_w: 1.0 }
+}
+
+pub fn primary(radius: f32) -> ui.Style {
+    ui.Style { radius, bg: .Some(ui.Color.from_rgb(BRAND, 1.0)),
+        gradient: .Some(ui.Gradient { from: ui.Color.from_rgb(0xe45b29, 1.0), to: ui.Color.from_rgb(BRAND, 1.0), vertical: true }),
+        border: .Some(ui.Color.from_rgb(0xf18355, 1.0)), border_w: 1.0,
+        hover_bg: .Some(ui.Color.from_rgb(0xd45121, 1.0)), pressed_bg: .Some(ui.Color.from_rgb(0xbd4119, 1.0)),
+        hover_opacity: .Some(0.96), pressed_opacity: .Some(0.82), transition: .Curve(ui.motion.MORPH.enter) }
+}
+
+pub fn input() -> ui.Style {
+    ui.Style { radius: 8.0, bg: .Some(ui.Color.from_rgb(0x131416, 1.0)), font: ui.Font { size_pt: 13.0 },
+        color: .Some(ui.Color.from_rgb(INK, 1.0)), border: .Some(ui.Color.from_rgb(0x393b40, 1.0)), border_w: 1.0 }
+}
+
+pub fn tile(active: bool, radius: f32) -> ui.Style {
+    ui.Style { radius, bg: .Some(ui.Color.from_rgb(if active { 0x3c4047 } else { 0x252629 }, 1.0)),
+        hover_bg: .Some(ui.Color.from_rgb(if active { 0x484c54 } else { 0x333539 }, 1.0)),
+        pressed_bg: .Some(ui.Color.from_rgb(0x18191a, 1.0)),
+        border: .Some(ui.Color.from_rgb(0xffffff, if active { 0.14 } else { 0.06 })),
+        border_w: 1.0, transition: .Curve(ui.motion.SNAP.enter) }
+}
+
+pub fn setting() -> ui.Style {
+    ui.Style { radius: 10.0, bg: .Some(ui.Color.from_rgb(0x232427, 1.0)) }
+}

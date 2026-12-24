@@ -1,0 +1,7 @@
+{"id":"open","command":"media-open"}
+{"id":"static","command":"static-open"}
+{"id":"arrow","command":"static-annotate","mark":{"tool":2,"x":165,"y":110,"u":405,"v":200}}
+{"id":"crop","command":"static-annotate","mark":{"tool":1,"x":160,"y":90,"u":480,"v":270}}
+{"id":"undo","command":"static-undo"}
+{"id":"redo","command":"static-redo"}
+{"id":"export","command":"frame-render"}

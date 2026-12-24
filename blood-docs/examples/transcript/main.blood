@@ -1,0 +1,16 @@
+namespace example
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let clips: Vec<blood_transcript.Clip> = [blood_transcript.Clip {
+        id: "intro", kind: "caption", enabled: true,
+        timeline_start_ms: 100.0, timeline_duration_ms: 1200.0,
+        caption: .Some(blood_transcript.Caption {
+            kind: "text", style: blood_transcript.Style { custom_text: .Some("Café 👋") },
+        }),
+    }]
+    if !blood_transcript.has_transcript(clips, 1000.0) { return 1 }
+    let doc = blood_transcript.build(clips, 1000.0)
+    let .Some(text) = blood_transcript.export_json(doc) else { return 2 }
+    std.sys.Stdio.write_out(text)?
+    0
+}

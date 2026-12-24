@@ -1,0 +1,27 @@
+namespace blood_webcam
+
+@derive(Copy, Eq)
+pub enum Pixel { Mjpeg, Yuyv, Rgba, Bgra, Nv12 }
+
+@derive(Copy)
+pub struct Format {
+    pub width: u32,
+    pub height: u32,
+    pub pixel: Pixel,
+    pub capacity: u64,
+    pub stride: u32,
+}
+
+@derive(Copy)
+pub struct Sample {
+    pub pointer: Option<(i32, i32)> = .None,
+    pub size: u64,
+    pub sequence: u32,
+    pub timestamp_ns: Option<u64>,
+}
+
+@derive(Copy, Eq)
+pub enum CaptureError { Unavailable, Denied, Busy, Unsupported, Timeout, Lost, InvalidFrame, Cancelled }
+
+@derive(std.Json)
+pub struct Device { pub id: str, pub label: str, pub backend: str }

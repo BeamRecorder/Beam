@@ -1,0 +1,60 @@
+namespace beam_host
+
+pub fn hud_shortcuts(root: str) -> HudShortcuts needs { std.sys.Fs } {
+    global_capture_keys(shortcut_rows(root))
+}
+
+pub fn global_capture_keys(rows: Vec<ShortcutRow>) -> HudShortcuts {
+    let keys = HudShortcuts {}
+    for row in rows {
+        if row.id == "hud.startStopRecording" { keys.record = row.keys.clone() }
+        if row.id == "hud.playPause" { keys.pause = row.keys.clone() }
+    }
+    move keys
+}
+
+pub fn shortcut_command(action: str, phase: str) -> str {
+    if action == "quickSnip.toggle" {
+        return match phase {
+            "idle" => "snip-open", "snip" => "snip-start", "selecting" => "take",
+            "countdown" => "cancel-timer", "starting" => "cancel",
+            "recording" | "paused" => "stop", _ => "",
+        }
+    }
+    if phase == "snip" && action == "capture.confirm" { return "snip-start" }
+    if action == "hud.playPause" {
+        return match phase { "recording" => "pause", "paused" => "resume", _ => "" }
+    }
+    if action == "capture.confirm" && phase == "selecting" { return "take" }
+    if action != "hud.startStopRecording" {
+        if phase != "idle" && phase != "snip" { return "" }
+        if phase == "snip" && action == "capture.instant" { return "" }
+        return match action {
+            "capture.studio" => "capture-video",
+            "capture.screenshot" => "capture-photo",
+            "capture.instant" => "capture-instant",
+            "capture.screen" => "target-display",
+            "capture.region" => "target-area",
+            "capture.window" => "target-window",
+            "app.settings" => "settings",
+            _ => "",
+        }
+    }
+    match phase {
+        "idle" => "record-selected",
+        "selecting" | "preparing" => "take",
+        "countdown" => "cancel-timer",
+        "starting" => "cancel",
+        "recording" | "paused" => "stop",
+        _ => "",
+    }
+}
+
+fn resolve_shortcut(id: str, line: [u8]) -> str {
+    let input = try { std.json.decode_bytes<ResolveShortcut>(line)? } catch {
+        std.json.Bad { .. } => return beam_engine.failure(id,"invalid-configuration","Expected action and phase")
+    }
+    let command = shortcut_command(input.action,input.phase)
+    if command == "" { return beam_engine.failure(id,"invalid-transition","Shortcut inactive") }
+    beam_engine.success(id,ShortcutCommand { command: move command })
+}

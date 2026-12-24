@@ -1,0 +1,26 @@
+Package {
+    name: "blood_screen"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "image", source: .Git { url: "https://github.com/anomalyco/blood.git", rev: "eb05554ef412b3f28ac1a83e6b825ce3909313fc", path: "pkg/image" } },
+        Dep { name: "blood_capture_clock" }, Dep { name: "blood_webcam" }, Dep { name: "blood_recording" }]
+    ffi: Ffi {
+        symbols: ["blood_screen_*"]
+        linux: Link {
+            include_dirs: ["linux"]
+            c_sources: ["linux/catalog.c", "linux/xcb.c", "linux/portal.c", "linux/pipewire.c"]
+            c_flags: ["-std=gnu11", "-I/usr/include/glib-2.0",
+                "-I/usr/include/pipewire-0.3", "-I/usr/include/spa-0.2"]
+            libs: ["xcb-randr", "xcb", "xcb-composite", "xcb-xfixes", "gio-2.0", "glib-2.0", "gobject-2.0", "pipewire-0.3"]
+        }
+        macos: Link {
+            c_sources: ["mac/catalog.m", "mac/screen.m"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["Foundation", "ScreenCaptureKit", "CoreMedia", "CoreVideo", "CoreGraphics"]
+        }
+        windows: Link {
+            c_sources: ["win/catalog.c", "win/screen.c"]
+            libs: ["runtimeobject", "d3d11", "dxgi", "user32", "uuid"]
+        }
+    }
+}

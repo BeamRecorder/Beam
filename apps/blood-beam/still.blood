@@ -1,0 +1,20 @@
+namespace beam_desktop
+
+fn still_proxy(path: str) -> Option<std.bytes.Bytes> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let data = blood_storage.read(path, 268435456)?
+    let scaled = try {
+        let source = image.decode(data.view_of(), image.Caps { max_pixels: 67108864 })?
+        let factor = (640.0f64/source.w.to_f64()).min(360.0/source.h.to_f64())
+        let w = (source.w.to_f64()*factor).round().clamp(1.0, 640.0).to_u32()
+        let h = (source.h.to_f64()*factor).round().clamp(1.0, 360.0).to_u32()
+        image.resample(source, w, h, .Bilinear)?
+    } catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => return .None }
+    let frame = Vec.zeroed_u8(blood_video.STRIDE)
+    let w = scaled.w.to_u64()
+    let h = scaled.h.to_u64()
+    let origin = ((360-h)/2*640+(640-w)/2)*4
+    for row in 0u64..h {
+        frame.copy_from_slice(origin+row*2560, scaled.pixels.view_of(), row*w*4, w*4)
+    }
+    .Some(std.bytes.Bytes.from_vec(move frame))
+}

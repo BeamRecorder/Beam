@@ -1,0 +1,27 @@
+namespace beam_host
+
+fn save_positions(mut take: Take, control: blood_capture_clock.Control) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let tracks = take.manifest.tracks
+    let screen = tracks[0].segments[take.generation-1]
+    let .Some(end) = screen.end_ns else { fail std.sys.io(.Invalid, take.folder) }
+    let clock = blood_capture_clock.SidecarClock { start_ns: screen.start_ns, rate: 1000000000 }
+    let positions = blood_capture_clock.take_positions(control)
+    if positions.len() == 0 { fail std.sys.io(.Invalid, take.folder) }
+    let events = take.positions.len()
+    for pos in positions {
+        let ns = blood_capture_clock.session_ns(clock, pos.relative_ns)
+        if ns >= end { break }
+        let visible = pos.x >= 0 && pos.y >= 0
+        take.positions.push(blood_cursor.RecordedMove { session_ns: ns, visible, pixel_x: pos.x, pixel_y: pos.y,
+            normalized_x: if visible { pos.x.to_f64()/take.area.width.to_f64() } else { 0.0 },
+            normalized_y: if visible { pos.y.to_f64()/take.area.height.to_f64() } else { 0.0 } })
+    }
+    if take.positions.len() == events { fail std.sys.io(.Invalid, take.folder) }
+    let last = take.positions[take.positions.len()-1]
+    last.visible = false
+    last.session_ns = end
+    take.positions.push(last)
+    let .Some((raw, samples)) = blood_cursor.encode(take.positions) else { fail std.sys.io(.Invalid, take.folder) }
+    take.durable = blood_storage.save(std.path.join(take.folder, "cursor/cursor.json"), raw)? && take.durable
+    take.durable = blood_storage.save(std.path.join(take.folder, "cursor/telemetry.json"), samples)? && take.durable
+}

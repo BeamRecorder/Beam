@@ -1,0 +1,72 @@
+namespace beam_desktop
+
+fn camera_pixels(frame: beam_engine.CameraSample) -> Option<Vec<u8>> {
+    if frame.width != 640 || frame.height != 480 || frame.data == "" { return .None }
+    let bytes = try { std.enc.base64_decode_vec(std.bytes.of_str(frame.data), .Standard)? }
+        catch { std.Malformed { .. } => return .None }
+    if frame.pixel != "mjpeg" {
+        return blood_webcam.preview_rgba(frame.width, frame.height, frame.pixel, bytes.view_of())
+    }
+    let decoded = try { image.decode(bytes.view_of(), image.Caps { max_pixels: 307200 })? } catch {
+        image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => return .None
+    }
+    if decoded.w != 640 || decoded.h != 480 { return .None }
+    .Some(move decoded.pixels)
+}
+
+fn draw_camera(b: Bubble, mut v: ui.View<HudAction>) {
+    let edge = v.style(ui.Style { radius: 26.0, bg: .Some(ui.Color.from_rgb(0x131318, 0.96)),
+        border: .Some(ui.Color.from_rgb(blood_ui.ACCENT, 0.85)), border_w: 1.0 })
+    let crop = v.style(ui.Style { radius: 22.0, clip_children: true, bg: .Some(ui.Color.from_rgb(0x181416, 1.0)) })
+    v.col("floating-camera", ui.Box { style: edge, w: .Fixed(200.0), h: .Fixed(152.0), align: .Center, justify: .Center }) { mut v =>
+        v.on_drag(|e: ui.DragEvent| -> Option<HudAction> {
+            if !(e.kind is .End) { return .None }
+            .Some(HudAction { command: "camera-move", dx: e.x-e.start_x, dy: e.y-e.start_y })
+        })
+        v.col("mask", ui.Box { style: crop, w: .Fixed(192.0), h: .Fixed(144.0), align: .Center, justify: .Center }) { mut v =>
+            if b.frame.is_none() { blood_ui.label(mut v, "waiting", "Camera", 0xffecef, 13.0) }
+            else { v.image("live", ui.Size { w: 192.0, h: 144.0 }, b.frame) }
+        }
+    }
+}
+
+fn on_camera(mut b: Bubble, move action: HudAction, move cmds: ui.Cmds<HudAction>) -> ui.Cmds<HudAction> {
+    b.dx = action.dx
+    b.dy = action.dy
+    move cmds
+}
+
+fn camera_panel(enabled: bool, bounds: Option<ui.Rect>) -> ui.Window needs { ui.WindowHost } {
+    if !enabled { return ui.Window.headless(.Dark) }
+    let w = ui.Window.open(200.0, 152.0, "Beam Camera", .Dark, .FloatingPanel { start_hidden: true })
+    if w.is_open() {
+        let _ = w.set_window_level(.Floating)
+        let _ = w.set_screen_share_private(true)
+        if bounds is .Some(box) {
+            if !w.set_panel_origin(box.x,box.y) { w.close(); return ui.Window.headless(.Dark) }
+        } else if w.display_at_pointer() is .Some(d) {
+            let r = d.visible_rect()
+            let _ = w.set_panel_origin(r.x+24.0, if d.top_left_origin() { r.y+r.h-180.0 } else { r.y+28.0 })
+        }
+        w.set_visible(true)
+    }
+    move w
+}
+
+fn pump_camera(mut win: ui.Window, mut scene: ui.Scene<HudAction>, mut b: Bubble,mut h: Hud) needs { ui.WindowHost } {
+    if b.closed || !win.is_open() { return }
+    let kind = scene.step_host_with(b, mut win, draw_camera)
+    if !(kind is ui.engine.FrameKind.Idle) { let _ = win.present(mut scene, kind, scene.wants_frame()) }
+    let empty = ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 }
+    let events = std.buf.filled<ui.engine.HostEvent>(8u64, empty)
+    let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0u64, 8u64)
+    if !win.poll_inputs_with(0u64, mut into, mut scene, mut b, ui.OutlineText {}, draw_camera, on_camera) {
+        b.closed = true
+        win.set_visible(false)
+    }
+    if b.dx != 0.0 || b.dy != 0.0 {
+        move_panel(mut win,mut h,b.dx,b.dy,"camera")
+        b.dx = 0.0
+        b.dy = 0.0
+    }
+}
