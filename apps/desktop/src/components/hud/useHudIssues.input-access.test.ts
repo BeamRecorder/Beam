@@ -1,5 +1,5 @@
 import { computed, defineComponent, h, nextTick, ref, type Ref } from 'vue';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   CaptureCatalog,
@@ -11,7 +11,11 @@ import type { InteractionAccessViewState } from './interactions/interaction-acce
 import type { useInteractionAccess } from './interactions/useInteractionAccess';
 import { useHudIssues } from './useHudIssues';
 
-const capture = vi.hoisted(() => ({ platform: 'linux' }));
+const capture = vi.hoisted(() => ({
+  platform: 'linux',
+  getCaptureHiding: vi.fn(),
+  enableCaptureHiding: vi.fn(),
+}));
 vi.mock('~/api/capture', () => ({ capture }));
 vi.mock('~/i18n/useTranslate', () => ({
   useTranslate: () => ({ t: (key: string) => key }),
@@ -118,16 +122,57 @@ const mountHudIssues = (
       : null,
   );
   const shownError = ref('');
+  const cameraId = ref('off');
   const wrapper = mount(
     defineComponent({
       setup() {
-        state = useHudIssues(catalog, shownError, interaction.access);
+        state = useHudIssues(catalog, shownError, interaction.access, cameraId);
         return () => h('div');
       },
     }),
   );
-  return { state, wrapper, interaction, shownError };
+  return { state, wrapper, interaction, shownError, cameraId };
 };
+
+describe('useHudIssues camera preview', () => {
+  const cameraIssue = (state: ReturnType<typeof useHudIssues>) =>
+    state.hudIssues.value.find((issue) => issue.id === 'camera-capture');
+
+  it('offers to keep the camera out of screen recordings once a camera is on', async () => {
+    capture.getCaptureHiding.mockResolvedValue('available');
+    capture.enableCaptureHiding.mockRejectedValueOnce(new Error('read-only home'));
+    capture.enableCaptureHiding.mockResolvedValueOnce('restart-required');
+    const { state, wrapper, cameraId } = mountHudIssues(available);
+    await flushPromises();
+    expect(cameraIssue(state)).toBeUndefined();
+    expect(capture.getCaptureHiding).not.toHaveBeenCalled();
+
+    cameraId.value = 'camera-1';
+    await flushPromises();
+    expect(cameraIssue(state)).toMatchObject({
+      details: ['cameraCaptureDescription'],
+      actionLabel: 'cameraCaptureHide',
+    });
+    await state.handleHudIssueAction('camera-capture');
+    expect(cameraIssue(state)!.details).toEqual(['cameraCaptureDescription', 'read-only home']);
+    await state.handleHudIssueAction('camera-capture');
+    expect(cameraIssue(state)).toMatchObject({ details: ['cameraCaptureRestart'], actionLabel: undefined });
+
+    cameraId.value = 'off';
+    await flushPromises();
+    expect(cameraIssue(state)).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it.each(['active', 'unsupported'])('says nothing when hiding is %s', async (hiding) => {
+    capture.getCaptureHiding.mockResolvedValue(hiding);
+    const { state, wrapper, cameraId } = mountHudIssues(available);
+    cameraId.value = 'camera-1';
+    await flushPromises();
+    expect(cameraIssue(state)).toBeUndefined();
+    wrapper.unmount();
+  });
+});
 
 describe('useHudIssues input access', () => {
   beforeEach(() => {

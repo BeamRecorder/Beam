@@ -304,6 +304,8 @@ contextBridge.exposeInMainWorld(
     resizeTeleprompter: (size) => ipcRenderer.invoke('teleprompter:resize', size),
     toggleTeleprompterVisibility: () => ipcRenderer.send('teleprompter:toggle-visibility'),
     setTeleprompterSession: (context) => ipcRenderer.send('teleprompter:set-session', context),
+    getCaptureHiding: () => ipcRenderer.invoke('capture-hiding:state'),
+    enableCaptureHiding: () => ipcRenderer.invoke('capture-hiding:enable'),
     getTeleprompterResumeState: () => ipcRenderer.invoke('teleprompter:resume-state'),
     onTeleprompterSuspend: (listener) => {
       const callback = (_event, id) => listener(id);

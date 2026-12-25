@@ -163,7 +163,10 @@
     "resize": "Resize",
     "settingsReset": "Settings reset",
     "eyedropper": "Pick screen color",
-    "colorFormat": "Color format"
+    "colorFormat": "Color format",
+    "captureVisible": "Full-screen recordings will show this window.",
+    "captureHide": "Hide with a GNOME extension",
+    "captureRestart": "Log out and back in to hide this window from recordings."
   },
   "TimelineToolbar": {
     "seekPreview": "Seek in preview",

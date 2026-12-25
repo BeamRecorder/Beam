@@ -4,6 +4,10 @@ User-facing changes to Beam are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- GNOME 50: keep the camera preview and the teleprompter on your screen but out of recordings and screenshots with a bundled Shell extension, offered in the recorder and in the teleprompter window. The camera is still recorded separately, and the teleprompter no longer has to sit outside a recorded region.
+
 ## [0.6.2] - 2026-11-17
 
 ### Added

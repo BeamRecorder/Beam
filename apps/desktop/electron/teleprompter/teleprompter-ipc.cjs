@@ -11,6 +11,8 @@ function registerTeleprompterIpc(ipcMain, teleprompterWindow, storage, getSessio
   ipcMain.on('teleprompter:suspended', (event, id, state) =>
     teleprompterWindow.acknowledgeSuspend(event.sender, id, state),
   );
+  ipcMain.handle('capture-hiding:state', () => teleprompterWindow.captureHiding.refresh());
+  ipcMain.handle('capture-hiding:enable', () => teleprompterWindow.captureHiding.enable());
   ipcMain.handle('teleprompter:save-session', (_event, payload = {}) =>
     storage.save(payload.projectId, payload.sessionId, payload.document),
   );

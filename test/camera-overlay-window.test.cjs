@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const Module = require('node:module');
 const test = require('node:test');
 const { EventEmitter } = require('node:events');
@@ -553,6 +555,26 @@ test('notifies the main process when the overlay web contents are destroyed', ()
     const contents = fixture.windows[0].webContents;
     fixture.windows[0].destroy();
     assert.deepEqual(destroyed, [contents]);
+  } finally {
+    fixture.restore();
+  }
+});
+
+test('keeps its own window title so the GNOME extension can leave it out of recordings', () => {
+  const fixture = createElectronFixture();
+  try {
+    const overlay = loadOverlayWindow().createCameraOverlayWindow({ applicationRoot: '/app', isPackaged: false });
+    overlay.configure({ cameraId: 'camera-1' });
+    const [window] = fixture.windows;
+    let prevented = false;
+    window.emit('page-title-updated', { preventDefault: () => (prevented = true) });
+    assert.equal(prevented, true, 'the page title must not replace the window title');
+    const extension = fs.readFileSync(
+      path.join(__dirname, '../apps/desktop/electron/capture/gnome-extension/extension.js'),
+      'utf8',
+    );
+    assert.match(extension, new RegExp(`WINDOW_TITLES = \\[.*'${window.options.title}'`));
+    overlay.destroy();
   } finally {
     fixture.restore();
   }

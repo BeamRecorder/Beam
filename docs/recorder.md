@@ -34,6 +34,8 @@ Teleprompter :
 Next to the microphone selection box, you have a Teleprompter button that allows you to add a teleprompter when recording. This allows you to display a script that will automatically scroll through during your recording. It comes with a bunch of options (changing speed of scrolling, size of the text, spacing between lines, continuous scrolling or line by line scrolling)
 You can find shortcuts related to the teleprompter in the Preferences --> Shortcuts window.
 
+Windows and macOS keep the camera preview and the teleprompter out of screen recordings. The camera is always recorded separately, so you can still place it in Studio. On GNOME 50, choose "Hide with a GNOME extension", then log out and back in once. The button is in the recorder's issues list while a camera is on, and in the teleprompter while you edit its script. On other Linux desktops, full-screen recordings show both windows: record a window, or a region that leaves room beside them.
+
 Preferences :
 In the Topbar of the Recorder, you have a Cog icon that opens the Preferences window.
 Preferences are stored in the user's home directory `/video/Beam/user/preferences.json`. It includes the management of Shortcuts, Theme, Language, Updates, amongst other settings.

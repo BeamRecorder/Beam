@@ -20,6 +20,7 @@ const capture = vi.hoisted(() => ({
   onTeleprompterShortcut: vi.fn().mockReturnValue(() => undefined),
   getPreferences: vi.fn().mockResolvedValue({ extras: {} }),
   updatePreferences: vi.fn().mockResolvedValue({}),
+  getCaptureHiding: vi.fn().mockResolvedValue('unsupported'),
   getTeleprompterResumeState: vi.fn().mockResolvedValue(null),
   onTeleprompterSuspend: vi.fn().mockReturnValue(() => undefined),
   onTeleprompterVisibility: vi.fn().mockReturnValue(() => undefined),

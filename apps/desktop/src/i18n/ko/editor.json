@@ -163,7 +163,10 @@
     "resize": "크기 조절",
     "settingsReset": "설정이 초기화되었습니다",
     "eyedropper": "화면 색상 선택",
-    "colorFormat": "색상 형식"
+    "colorFormat": "색상 형식",
+    "captureVisible": "전체 화면 녹화에 이 창이 표시됩니다.",
+    "captureHide": "GNOME 확장으로 숨기기",
+    "captureRestart": "녹화에서 이 창을 숨기려면 로그아웃한 후 다시 로그인하세요."
   },
   "TimelineToolbar": {
     "seekPreview": "미리보기 탐색",

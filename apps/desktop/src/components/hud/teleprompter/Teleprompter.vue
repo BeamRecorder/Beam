@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import TeleprompterCaptureNotice from './TeleprompterCaptureNotice.vue';
 import TeleprompterView from './TeleprompterView.vue';
 import { useThemeStore } from '~/stores/theme';
 import TeleprompterResizeHandle from './TeleprompterResizeHandle.vue';
@@ -92,6 +93,9 @@ onBeforeUnmount(() => {
     @edit="state.editScript"
     @play="state.togglePlayback"
   >
+    <template #notice>
+      <TeleprompterCaptureNotice :editing="state.isEditing.value" />
+    </template>
     <TeleprompterResizeHandle @error="state.error.value = $event" />
     <ToastProvider class="teleprompter-toasts" :dismiss-label="t('close')" />
   </TeleprompterView>

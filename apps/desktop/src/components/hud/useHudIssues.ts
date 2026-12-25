@@ -1,20 +1,39 @@
-import { computed, onBeforeUnmount, ref, type Ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue';
 import { capture } from '~/api/capture';
 import { linuxInteractionGuidance, linuxRequirementGuidance } from '~/api/linux-requirement-guidance';
 import { useTranslate } from '~/i18n/useTranslate';
 import type { CaptureCatalog } from '~/api/types/capture-api';
 import type { useInteractionAccess } from './interactions/useInteractionAccess';
 import type { HudIssueModel } from './hud-issue-types';
+import { useCaptureHiding } from './useCaptureHiding';
 
 export function useHudIssues(
   captureCatalog: Ref<CaptureCatalog | null>,
   shownError: Ref<string>,
   interactionAccess: ReturnType<typeof useInteractionAccess>,
+  cameraId: Ref<string>,
 ) {
   const { t } = useTranslate('HUD');
   const desktopPlatform = capture.platform;
   const needsInteractionAccess = desktopPlatform === 'linux' || desktopPlatform === 'darwin';
   const macInputGuidance = () => t('interactionAccessNoticeDescriptionMac');
+  const captureHiding = useCaptureHiding();
+  const isCameraOn = computed(() => desktopPlatform === 'linux' && cameraId.value !== 'off');
+  watch(isCameraOn, (isOn) => isOn && captureHiding.refresh(), { immediate: true });
+  const cameraIssue = computed<HudIssueModel | null>(() => {
+    const { hiding, isBusy, error } = captureHiding;
+    if (!isCameraOn.value || !['available', 'restart-required'].includes(hiding.value)) return null;
+    const isAvailable = hiding.value === 'available';
+    return {
+      id: 'camera-capture',
+      title: t('cameraCaptureTitle'),
+      details: [t(isAvailable ? 'cameraCaptureDescription' : 'cameraCaptureRestart'), error.value].filter(Boolean),
+      tone: 'warning',
+      actionLabel: isAvailable ? t('cameraCaptureHide') : undefined,
+      actionLoading: isBusy.value,
+      actionDisabled: isBusy.value,
+    };
+  });
   const interactionAuthorizedFeedback = ref(false);
   let interactionFeedbackTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -49,6 +68,7 @@ export function useHudIssues(
         copiedLabel: t('copied'),
       });
     }
+    if (cameraIssue.value) issues.push(cameraIssue.value);
     if (needsInteractionAccess && interactionAuthorizedFeedback.value) {
       issues.push({
         id: 'interaction-success',
@@ -113,9 +133,8 @@ export function useHudIssues(
   };
 
   const handleHudIssueAction = async (issueId: string) => {
-    if (issueId === 'interaction-access') {
-      await authorizeInteractionAccess();
-    }
+    if (issueId === 'interaction-access') await authorizeInteractionAccess();
+    if (issueId === 'camera-capture') await captureHiding.enable();
   };
 
   onBeforeUnmount(() => {

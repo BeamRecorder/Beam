@@ -2,6 +2,7 @@ const { BrowserWindow, screen } = require('electron');
 const path = require('path');
 const { developmentRendererUrl } = require('../lifecycle/development-session.cjs');
 const { placeOutsideRegion, regionRectangle } = require('./teleprompter-region.cjs');
+const { createCaptureHiding } = require('../capture/capture-hiding.cjs');
 const { createTeleprompterCheckpoint } = require('./teleprompter-checkpoint.cjs');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -33,7 +34,13 @@ const clampTeleprompterBounds = (bounds, area) => {
 const validContext = (context) =>
   context && typeof context === 'object' && UUID.test(context.projectId) && UUID.test(context.sessionId);
 
-function createTeleprompterWindow({ applicationRoot, isPackaged, preferencesStore = null, appIconPath }) {
+function createTeleprompterWindow({
+  applicationRoot,
+  isPackaged,
+  preferencesStore = null,
+  appIconPath,
+  captureHiding = createCaptureHiding(),
+}) {
   let regionConstraint = null;
   let unconstrainedBounds = null;
   let constraining = false;
@@ -79,6 +86,10 @@ function createTeleprompterWindow({ applicationRoot, isPackaged, preferencesStor
   const setRegionConstraint = (options) => {
     regionRectangle(options);
     if (process.platform !== 'linux') return;
+    if (captureHiding.isActive()) {
+      clearRegionConstraint();
+      return;
+    }
     const bounds =
       window && !window.isDestroyed()
         ? window.getBounds()
@@ -306,6 +317,7 @@ function createTeleprompterWindow({ applicationRoot, isPackaged, preferencesStor
   };
 
   return {
+    captureHiding,
     resize(sender, size) {
       if (!window || window.isDestroyed() || window.webContents !== sender)
         throw new Error('Only the teleprompter may resize its window.');
@@ -369,7 +381,9 @@ function createTeleprompterWindow({ applicationRoot, isPackaged, preferencesStor
     updateRegionConstraint(options) {
       if (regionConstraint) setRegionConstraint(options);
     },
-    toggleForRegion: (options) => {
+    toggleForRegion: async (options) => {
+      // A failed check counts as not hidden, so the window stays outside the region.
+      await captureHiding.refresh().catch((error) => console.error('Cannot check capture hiding:', error));
       setRegionConstraint(options);
       return toggle();
     },

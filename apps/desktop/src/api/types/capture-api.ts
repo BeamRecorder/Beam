@@ -30,6 +30,7 @@ import type { BackgroundMedia, BackgroundValue } from '@beam/engine/shared/backg
 import type { OutputCanvasSettings } from '@beam/engine/layout/output-canvas';
 import type { CursorPresentationSettings } from '@beam/engine/capture/cursor-presentation';
 import type { CursorPackDescriptor, CursorPackImportResult } from '@beam/engine/capture/cursor-pack';
+import type { CaptureHiding } from './capture-hiding';
 import type {
   TeleprompterDocument,
   TeleprompterViewState,
@@ -205,6 +206,8 @@ export interface DesktopCaptureApi
   resizeTeleprompter(size: { width: number; height: number }): Promise<void>;
   toggleTeleprompterVisibility(): void;
   setTeleprompterSession(context: TeleprompterSessionContext | null): void;
+  getCaptureHiding(): Promise<CaptureHiding>;
+  enableCaptureHiding(): Promise<CaptureHiding>;
   getTeleprompterResumeState(): Promise<TeleprompterViewState | null>;
   onTeleprompterSuspend(listener: (requestId: string) => void): () => void;
   acknowledgeTeleprompterSuspend(requestId: string, state: TeleprompterViewState): void;
