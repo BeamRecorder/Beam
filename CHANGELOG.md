@@ -4,6 +4,10 @@ User-facing changes to Beam are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- GNOME 50: keep the teleprompter on your screen but out of recordings and screenshots with a bundled Shell extension, offered in the teleprompter window. It then no longer has to sit outside a recorded region.
+
 ## [0.6.2] - 2026-11-17
 
 ### Added
