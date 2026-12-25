@@ -709,3 +709,28 @@ test(
     }
   },
 );
+test(
+  'leaves the teleprompter inside a recorded region when the desktop hides it from capture',
+  { skip: process.platform !== 'linux' },
+  () => {
+    const fixture = createElectronFixture();
+    try {
+      const teleprompter = loadTeleprompterWindow().createTeleprompterWindow({
+        applicationRoot: '/app',
+        isPackaged: false,
+        captureHiding: { isActive: () => true },
+      });
+      teleprompter.prepare();
+      const before = fixture.windows[0].getBounds();
+      // A full-display region leaves no room outside it, which is rejected without capture hiding.
+      teleprompter.toggleForRegion({
+        bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+        region: { x: 0, y: 0, width: 1, height: 1 },
+      });
+      assert.deepEqual(fixture.windows[0].getBounds(), before);
+      teleprompter.destroy();
+    } finally {
+      fixture.restore();
+    }
+  },
+);

@@ -22,6 +22,7 @@ function createIpcFixture() {
     markRendererReady: (sender) => (calls.push(['markRendererReady', sender]), sender === owner),
     resumeState: (sender) => (calls.push(['resumeState', sender]), sender === owner ? snapshot : null),
     acknowledgeSuspend: (sender, id, state) => calls.push(['acknowledgeSuspend', sender, id, state]),
+    captureHiding: { refresh: async () => 'available', enable: async () => 'restart-required' },
   };
   const storage = { save: () => null, get: () => null };
 
@@ -89,4 +90,10 @@ test('forwards resize requests and the sender to native ownership validation', (
     ['resize', fixture.other, { width: 1, height: 1 }],
     ['resize', fixture.owner, null],
   ]);
+});
+
+test('exposes capture hiding state and activation to renderers', async () => {
+  const { handlers } = createIpcFixture();
+  assert.equal(await handlers.get('teleprompter:capture-hiding')(), 'available');
+  assert.equal(await handlers.get('teleprompter:enable-capture-hiding')(), 'restart-required');
 });

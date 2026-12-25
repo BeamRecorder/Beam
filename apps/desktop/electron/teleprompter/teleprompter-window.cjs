@@ -2,6 +2,7 @@ const { BrowserWindow, screen } = require('electron');
 const path = require('path');
 const { developmentRendererUrl } = require('../lifecycle/development-session.cjs');
 const { placeOutsideRegion, regionRectangle } = require('./teleprompter-region.cjs');
+const { createCaptureHiding } = require('./capture-hiding.cjs');
 const { createTeleprompterCheckpoint } = require('./teleprompter-checkpoint.cjs');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -33,7 +34,13 @@ const clampTeleprompterBounds = (bounds, area) => {
 const validContext = (context) =>
   context && typeof context === 'object' && UUID.test(context.projectId) && UUID.test(context.sessionId);
 
-function createTeleprompterWindow({ applicationRoot, isPackaged, preferencesStore = null, appIconPath }) {
+function createTeleprompterWindow({
+  applicationRoot,
+  isPackaged,
+  preferencesStore = null,
+  appIconPath,
+  captureHiding = createCaptureHiding(),
+}) {
   let regionConstraint = null;
   let unconstrainedBounds = null;
   let constraining = false;
@@ -78,7 +85,7 @@ function createTeleprompterWindow({ applicationRoot, isPackaged, preferencesStor
   };
   const setRegionConstraint = (options) => {
     regionRectangle(options);
-    if (process.platform !== 'linux') return;
+    if (process.platform !== 'linux' || captureHiding.isActive()) return;
     const bounds =
       window && !window.isDestroyed()
         ? window.getBounds()
@@ -306,6 +313,7 @@ function createTeleprompterWindow({ applicationRoot, isPackaged, preferencesStor
   };
 
   return {
+    captureHiding,
     resize(sender, size) {
       if (!window || window.isDestroyed() || window.webContents !== sender)
         throw new Error('Only the teleprompter may resize its window.');

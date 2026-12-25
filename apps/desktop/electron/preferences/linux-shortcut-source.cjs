@@ -96,7 +96,7 @@ function shellQuote(value) {
   return `'${String(value).replaceAll("'", "'\\''")}'`;
 }
 
-function readPaths(output) {
+function readStringList(output) {
   return [...String(output).matchAll(/'([^']+)'/g)].map((match) => match[1]);
 }
 
@@ -129,7 +129,7 @@ function createLinuxShortcutSource({
   if ((!app.isPackaged && env.BEAM_DEVELOPMENT_INSTANCE === '1') || !isGnomeWayland(platform, env)) return null;
 
   const readCurrentPaths = async () =>
-    readPaths((await run(execFile, ['get', SETTINGS_SCHEMA, 'custom-keybindings'])).stdout);
+    readStringList((await run(execFile, ['get', SETTINGS_SCHEMA, 'custom-keybindings'])).stdout);
   const setPaths = (paths) => run(execFile, ['set', SETTINGS_SCHEMA, 'custom-keybindings', gvariantStringList(paths)]);
   const cleanup = async () => {
     const paths = await readCurrentPaths();
@@ -177,6 +177,8 @@ function createLinuxShortcutSource({
 module.exports = {
   createLinuxShortcutSource,
   gnomeAccelerator,
+  gvariantStringList,
   isGnomeWayland,
+  readStringList,
   customPath,
 };
