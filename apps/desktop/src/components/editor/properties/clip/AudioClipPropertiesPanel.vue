@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import PlaybackSpeedControl from './PlaybackSpeedControl.vue';
 import BigSlider from '~/ui/slider/BigSlider.vue';
 import { useTranslate } from '~/i18n/useTranslate';
 import Switch from '~/ui/switch/Switch.vue';
@@ -12,6 +13,7 @@ const props = defineProps<{
     name?: string;
     enabled?: boolean;
     volume?: number;
+    playbackRate?: number;
     normalization?: AudioNormalization;
   } | null;
   normalizationStatus?: 'analyzing' | 'ready' | 'silent' | 'error';
@@ -20,6 +22,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:volume', value: number): void;
+  (e: 'update:playbackRate', value: number): void;
   (e: 'normalize'): void;
   (e: 'reset-normalization'): void;
 }>();
@@ -53,6 +56,10 @@ const updateNormalization = (enabled: boolean) => {
           @update:model-value="emit('update:volume', $event)"
         />
       </div>
+      <PlaybackSpeedControl
+        :playback-rate="clip.playbackRate"
+        @update:playback-rate="emit('update:playbackRate', $event)"
+      />
       <div class="normalization-control">
         <div class="normalization-label">
           <span>{{ t('normalize') }}</span>
@@ -78,6 +85,7 @@ const updateNormalization = (enabled: boolean) => {
       <p v-else-if="normalizationError" class="normalization-error" role="alert">
         {{ normalizationError }}
       </p>
+      <slot name="sidecars" />
     </div>
   </div>
 </template>

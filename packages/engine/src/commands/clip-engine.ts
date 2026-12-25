@@ -26,22 +26,15 @@ import { normalizeShapeLayerStyle } from '@beam/engine/shared/shape-layer-style'
 import type { ShapeLayerStyle } from '@beam/engine/shared/shape-layer-types';
 import { EMPTY_CLIP_TRANSITIONS } from '@beam/engine/shared/clip-transitions';
 import {
-  maximumVisualTrackDuration,
   normalizeClipOrders,
   reorderClipOrders,
   visualMoveDeltaBounds,
 } from '@beam/engine/commands/visual-track-layout';
 import { reorderTextCaptionOrders } from '@beam/engine/commands/caption-layer-layout';
-import {
-  CompositionEngineError,
-  MAX_PLAYBACK_RATE,
-  MIN_CLIP_DURATION_MS,
-  MIN_PLAYBACK_RATE,
-  validateComposition,
-} from '@beam/engine/commands/clip-composition-validation';
+import { CompositionEngineError, validateComposition } from '@beam/engine/commands/clip-composition-validation';
 import { forkComposition } from '../document/immutable-document';
 import { validateSceneEdit } from '../scene/scene-edit';
-import { byId, targetIds } from './clip-targets';
+import { byId, normalizeClipGroups, targetIds } from './clip-targets';
 export {
   setCameraLayout,
   setCameraSplitPadding,
@@ -61,13 +54,6 @@ const finite = (value: number) => Number.isFinite(value);
 const integer = (value: number) => Math.round(value);
 const cloneValue = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const clone = forkComposition<ClipComposition>;
-const createId = (): string => crypto.randomUUID();
-
-const normalizeGroups = (clips: Clip[]) => {
-  const counts = new Map<string, number>();
-  for (const clip of clips) if (clip.groupId) counts.set(clip.groupId, (counts.get(clip.groupId) ?? 0) + 1);
-  return clips.map((clip) => (clip.groupId && counts.get(clip.groupId) === 1 ? { ...clip, groupId: undefined } : clip));
-};
 
 export const createComposition = (
   assets: MediaAsset[] = [],
@@ -78,7 +64,7 @@ export const createComposition = (
     schemaVersion: COMPOSITION_SCHEMA_VERSION,
     assets: cloneValue(assets),
     clips: normalizeClipOrders(
-      normalizeGroups(
+      normalizeClipGroups(
         cloneValue(clips).map((clip) => ({
           ...clip,
           transitions: clip.transitions ?? { entry: null, exit: null },
@@ -139,17 +125,22 @@ export function updateClip(
   const next = clone(composition);
   next.clips = next.clips.map((clip) => (clip.id === clipId ? update(cloneValue(clip)) : clip));
   byId(next, clipId);
-  next.clips = normalizeClipOrders(normalizeGroups(next.clips));
+  next.clips = normalizeClipOrders(normalizeClipGroups(next.clips));
   validateSceneEdit(next, composition);
   return next;
 }
 
-export function moveClip(composition: ClipComposition, clipId: string, timelineStartMs: number): ClipComposition {
+export function moveClip(
+  composition: ClipComposition,
+  clipId: string,
+  timelineStartMs: number,
+  linked = true,
+): ClipComposition {
   if (!finite(timelineStartMs)) throw new CompositionEngineError('Invalid timeline position.');
   const next = clone(composition);
   const source = byId(next, clipId);
   const delta = integer(timelineStartMs) - source.timelineStartMs;
-  const ids = new Set(targetIds(next, clipId));
+  const ids = new Set(targetIds(next, clipId, linked));
   const { min, max } = visualMoveDeltaBounds(next.clips, ids);
   const minimum = Math.min(...next.clips.filter((clip) => ids.has(clip.id)).map((clip) => clip.timelineStartMs));
   const adjustedDelta = Math.max(-minimum, delta);
@@ -163,37 +154,8 @@ export function moveClip(composition: ClipComposition, clipId: string, timelineS
   return next;
 }
 
-export function setPlaybackRate(composition: ClipComposition, clipId: string, playbackRate: number): ClipComposition {
-  if (!finite(playbackRate) || playbackRate < MIN_PLAYBACK_RATE || playbackRate > MAX_PLAYBACK_RATE) {
-    throw new CompositionEngineError(`Playback rate must be between ${MIN_PLAYBACK_RATE}x and ${MAX_PLAYBACK_RATE}x.`);
-  }
-  const next = clone(composition);
-  const ids = new Set(targetIds(next, clipId));
-  const source = byId(next, clipId);
-  const desiredDuration = Math.max(MIN_CLIP_DURATION_MS, integer(source.sourceDurationMs / playbackRate));
-  const maximumDuration = maximumVisualTrackDuration(next.clips, ids);
-  const effectiveRate =
-    desiredDuration > maximumDuration
-      ? Math.max(playbackRate, source.sourceDurationMs / maximumDuration)
-      : playbackRate;
-  next.clips = next.clips.map((clip) =>
-    ids.has(clip.id)
-      ? {
-          ...clip,
-          playbackRate: effectiveRate,
-          timelineDurationMs: Math.max(MIN_CLIP_DURATION_MS, integer(clip.sourceDurationMs / effectiveRate)),
-          transitions: normalizeClipTransitions(
-            clip.transitions ?? EMPTY_CLIP_TRANSITIONS,
-            Math.max(MIN_CLIP_DURATION_MS, integer(clip.sourceDurationMs / effectiveRate)),
-            clip.kind,
-          ),
-        }
-      : clip,
-  );
-  validateSceneEdit(next, composition);
-  return next;
-}
-
+export { setPlaybackRate } from './clip-playback-rate';
+export { linkClips, unlinkClips } from './clip-links';
 export { splitClip } from './split-clip';
 
 export function setClipEnabled(
@@ -213,7 +175,7 @@ export function deleteClip(composition: ClipComposition, clipId: string, grouped
   const next = clone(composition);
   const ids = new Set(grouped ? targetIds(next, clipId) : [clipId]);
   byId(next, clipId);
-  next.clips = normalizeClipOrders(normalizeGroups(next.clips.filter((clip) => !ids.has(clip.id))));
+  next.clips = normalizeClipOrders(normalizeClipGroups(next.clips.filter((clip) => !ids.has(clip.id))));
   const usedAssets = new Set(
     next.clips.flatMap((clip) =>
       clip.kind === 'caption' || isColorClip(clip) || isShapeClip(clip) || isBlurClip(clip) ? [] : [clip.assetId],
@@ -411,27 +373,6 @@ export function reorderTextCaption(composition: ClipComposition, clipId: string,
 
 export function detachClip(composition: ClipComposition, clipId: string): ClipComposition {
   return updateClip(composition, clipId, (clip) => ({ ...clip, groupId: undefined, recordingClipId: null }));
-}
-
-export function linkClips(composition: ClipComposition, clipIds: string[], groupId = createId()): ClipComposition {
-  const next = clone(composition);
-  const unique = [...new Set(clipIds)];
-  if (unique.length < 2) throw new CompositionEngineError('At least two clips are required for a group.');
-  const clips = unique.map((id) => byId(next, id));
-  const anchor = clips[0];
-  if (
-    clips.some(
-      (clip) =>
-        clip.timelineStartMs !== anchor.timelineStartMs ||
-        clip.timelineDurationMs !== anchor.timelineDurationMs ||
-        clip.playbackRate !== anchor.playbackRate,
-    )
-  ) {
-    throw new CompositionEngineError('Grouped clips must share timeline timing.');
-  }
-  next.clips = next.clips.map((clip) => (unique.includes(clip.id) ? { ...clip, groupId } : clip));
-  validateSceneEdit(next, composition);
-  return next;
 }
 
 export const resetComposition = () => emptyComposition();

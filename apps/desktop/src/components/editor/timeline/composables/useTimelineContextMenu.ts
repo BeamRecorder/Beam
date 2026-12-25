@@ -2,17 +2,24 @@ import { useElementAssetSaving } from '../../elements/useElementAssetSaving';
 import { actionKeys } from '~/shortcuts/action-bindings';
 import { computed, ref, type Ref } from 'vue';
 import { engineMetrics } from '@beam/runtime/performance/engine-metrics';
-import { AudioLines, ClipboardPaste, Copy, Library, Lock, Unlock, Pause, Trash2 } from '@lucide/vue';
-import { isAudioClip, type Clip, type ClipComposition, type MediaAsset } from '@beam/engine/shared/composition-types';
+import { AudioLines, ClipboardPaste, Copy, Library, Link, Lock, Unlink, Unlock, Pause, Trash2 } from '@lucide/vue';
+import {
+  isAudioClip,
+  isVisualClip,
+  type Clip,
+  type ClipComposition,
+  type MediaAsset,
+} from '@beam/engine/shared/composition-types';
 import type { ZoomElement } from '@beam/engine/zoom/zoom-types';
 import type { ContextMenuItemOrDivider } from '~/components/ui/context-menu';
+import { isLinkedEditing } from '~/components/editor/composables/linked-editing';
 import { getClipCategory, useTimelineClipboard } from './useTimelineClipboard';
 import type { TimelineItemCategory, TimelinePasteTarget } from './timeline-clipboard-types';
 import type { TimelineTracksEmits } from './timeline-tracks-types';
 import { MIN_CLIP_DURATION_MS } from '@beam/engine/commands/clip-engine';
 import { selectionHasLocks } from '@beam/engine/composition/timeline-locks';
 import { rippleRangeForSelection } from '@beam/engine/composition/timeline-edit-operations';
-import { recordingLinkedClipIds } from '@beam/engine/composition/recording-media-links';
+import { createRecordingMediaLinkIndex, recordingLinkedClipIds } from '@beam/engine/composition/recording-media-links';
 
 export interface TimelineContextMenuState {
   isOpen: boolean;
@@ -206,7 +213,9 @@ export function useTimelineContextMenu(options: {
 
   const cutSelected = () => {
     const selected = selectedItem();
-    const linkedClipIds = recordingLinkedClipIds(options.composition.value, selected.clipIds);
+    const linkedClipIds = isLinkedEditing.value
+      ? recordingLinkedClipIds(options.composition.value, selected.clipIds)
+      : selected.clipIds;
     if (
       selectionHasLocks(options.composition.value, options.zoomElements.value, {
         clipIds: linkedClipIds,
@@ -244,6 +253,20 @@ export function useTimelineContextMenu(options: {
     options.currentTimeMs.value >= clip.timelineStartMs + MIN_CLIP_DURATION_MS &&
     options.currentTimeMs.value <= clip.timelineStartMs + clip.timelineDurationMs - MIN_CLIP_DURATION_MS;
 
+  const linkMenuItems = (clipIds: readonly string[], locked: boolean): ContextMenuItemOrDivider[] => {
+    const links = createRecordingMediaLinkIndex(options.composition.value);
+    const selected = options.composition.value.clips.filter((item) => clipIds.includes(item.id));
+    const media = selected.filter((item) => isVisualClip(item) || isAudioClip(item));
+    const linkedToFirst = new Set(media[0] ? links.linkedClips(media[0].id).map((item) => item.id) : []);
+    const canLink = media.length > 1 && media.length === selected.length;
+    const items: ContextMenuItemOrDivider[] = [];
+    if (canLink && !media.every((item) => linkedToFirst.has(item.id)))
+      items.push({ id: 'link', label: options.t('linkClips'), icon: Link, disabled: locked });
+    if (selected.some((item) => links.linkedClips(item.id).length > 1))
+      items.push({ id: 'unlink', label: options.t('unlinkClips'), icon: Unlink, disabled: locked });
+    return items.length ? [...items, { isDivider: true }] : [];
+  };
+
   const contextMenuItems = computed<ContextMenuItemOrDivider[]>(() => {
     const { clip, zoom, clipIds, zoomIds } = contextMenuState.value;
     const canCopy = Boolean(options.scopeId.value && (zoom || clip));
@@ -273,6 +296,7 @@ export function useTimelineContextMenu(options: {
         { id: 'save-asset', label: saving.label(), icon: Library, disabled: !saving.canSave(clip) },
         { isDivider: true },
       );
+    items.push(...linkMenuItems(clipIds, locked));
     const audioClipIds = clipIds.filter((id) => {
       const selected = options.composition.value.clips.find((item) => item.id === id);
       return selected ? isAudioClip(selected) : false;
@@ -345,6 +369,8 @@ export function useTimelineContextMenu(options: {
         zoomIds,
         locked: actionId === 'lock',
       });
+    else if (actionId === 'link' || actionId === 'unlink')
+      options.emit('link:clips', { clipIds, linked: actionId === 'link' });
     else if (actionId === 'hold' && clip && canHoldClip(clip))
       options.emit('hold:clip', {
         id: clip.id,

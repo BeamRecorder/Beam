@@ -186,6 +186,8 @@
     "zoomIn": "拡大",
     "snappingOn": "マグネットスナップを有効化",
     "snappingOff": "マグネットスナップを無効化",
+    "linkedEditingOn": "リンク編集オン：リンクしたクリップにも編集を適用します",
+    "linkedEditingOff": "リンク編集オフ：選択したクリップだけを編集します",
     "fullscreenPreview": "プレビューを全画面表示",
     "exitFullscreenPreview": "全画面プレビューを終了",
     "timelineZoom": "タイムラインのズーム",
@@ -252,6 +254,8 @@
     "clipboardEmpty": "貼り付ける前にタイムライン項目をコピーしてください。",
     "lock": "ロック",
     "unlock": "ロック解除",
+    "linkClips": "クリップをリンク",
+    "unlinkClips": "リンクを解除",
     "locked": "ロック中",
     "removeGap": "空白を削除",
     "removeGapBlocked": "この空白は削除できません。別のクリップやズームが重なっているか、リンクされた項目がロックされています。",
@@ -595,7 +599,7 @@
   },
   "RecordingSidecarLinks": {
     "title": "リンクされた項目",
-    "description": "リンクされた項目は録画と一緒に移動します。録画を移動しても位置を維持するには、項目のリンクを解除してください。",
+    "description": "移動、分割、トリミング、速度の変更は、これらのリンクした項目にも適用されます。個別に編集するにはリンクを解除してください。",
     "unlinkOne": "{name} のリンクを解除",
     "unlink": "リンクを解除",
     "unlinkAll": "すべて解除"

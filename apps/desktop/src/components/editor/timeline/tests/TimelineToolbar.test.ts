@@ -56,6 +56,19 @@ describe('TimelineToolbar', () => {
     wrapper.unmount();
   });
 
+  it('switches linked editing on and off', async () => {
+    const wrapper = mountHistory({ isLinkedEditing: true });
+    const button = wrapper.get('.toolbar-linked-btn');
+    expect(button.attributes()).toMatchObject({ 'aria-pressed': 'true', 'data-variant': 'selected' });
+    await button.trigger('click');
+    expect(wrapper.emitted('update:isLinkedEditing')).toEqual([[false]]);
+    await wrapper.setProps({ isLinkedEditing: false });
+    expect(button.attributes()).toMatchObject({ 'aria-pressed': 'false', 'data-variant': 'ghost' });
+    await button.trigger('click');
+    expect(wrapper.emitted('update:isLinkedEditing')).toEqual([[false], [true]]);
+    wrapper.unmount();
+  });
+
   it('follows each history stack availability without allowing disabled actions', async () => {
     const wrapper = mountHistory({ canUndo: false, canRedo: true });
     await wrapper.get('button[aria-label="Undo (Ctrl+Z)"]').trigger('click');

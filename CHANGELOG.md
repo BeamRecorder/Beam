@@ -4,6 +4,10 @@ User-facing changes to Beam are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Edit linked clips together: cutting, trimming, moving, holding or changing the speed of one part of a recording also applies to its linked camera, microphone, system audio and screen, even when their lengths differ slightly. Switch linked editing off in the timeline toolbar to change one clip alone, or use Link clips and Unlink in the clip menu to choose what belongs together. Audio clips also have a playback speed control.
+
 ## [0.6.2] - 2026-11-17
 
 ### Added

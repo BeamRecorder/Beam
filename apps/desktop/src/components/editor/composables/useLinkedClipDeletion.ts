@@ -1,6 +1,7 @@
 import { recordingLinkedClipIds } from '@beam/engine/composition/recording-media-links';
 import { selectionHasLocks } from '@beam/engine/composition/timeline-locks';
 import { ref, type Ref } from 'vue';
+import { isLinkedEditing } from './linked-editing';
 import type { Clip, ClipComposition } from '@beam/engine/shared/composition-types';
 import type { ZoomElement } from '@beam/engine/zoom/zoom-types';
 import { deleteTimelineItems } from '@beam/engine/composition/timeline-edit-operations';
@@ -67,7 +68,7 @@ export function useLinkedClipDeletion(options: {
     const hasLinkedCandidates = requested.some(
       (clip) => recordingLinkedClipIds(options.composition.value, [clip.id]).length > 1,
     );
-    if (!hasLinkedCandidates) {
+    if (!isLinkedEditing.value || !hasLinkedCandidates) {
       applyDeletion(
         requested.map((clip) => clip.id),
         selection.zoomIds,

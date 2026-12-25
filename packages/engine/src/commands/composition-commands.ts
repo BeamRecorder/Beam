@@ -14,6 +14,8 @@ import {
   setVolume,
   reorderClip,
   detachClip,
+  linkClips,
+  unlinkClips,
 } from './clip-engine';
 
 const object = (value: unknown): Record<string, unknown> => {
@@ -24,6 +26,17 @@ const object = (value: unknown): Record<string, unknown> => {
 const clipId = (payload: Record<string, unknown>) => {
   if (typeof payload.clipId !== 'string' || !payload.clipId) throw new TypeError('Command requires a clipId.');
   return payload.clipId;
+};
+const clipIds = (payload: Record<string, unknown>) => {
+  const ids = payload.clipIds;
+  if (!Array.isArray(ids) || !ids.length || !ids.every((id) => typeof id === 'string' && id))
+    throw new TypeError('Command requires clipIds.');
+  return ids as string[];
+};
+/** Timing edits apply to every linked clip unless a command opts out. */
+const linkedEdit = (payload: Record<string, unknown>) => {
+  if (payload.linked !== undefined && typeof payload.linked !== 'boolean') throw new TypeError('Invalid linked value.');
+  return payload.linked !== false;
 };
 const number = (payload: Record<string, unknown>, name: string) => {
   const value = payload[name];
@@ -49,9 +62,23 @@ export function createCompositionCommands(): CommandRegistry<ClipComposition> {
       apply: (document, payload) => apply(document, payload.clipId, payload.value),
     });
   };
-  numeric('clip.move', 'startMs', moveClip);
-  numeric('clip.split', 'timeMs', splitClip);
-  numeric('clip.rate', 'rate', setPlaybackRate);
+  const timing = (
+    type: string,
+    key: string,
+    apply: (document: ClipComposition, id: string, value: number, linked: boolean) => ClipComposition,
+  ) => {
+    registry.register({
+      type,
+      parse: (input) => {
+        const payload = object(input);
+        return { clipId: clipId(payload), value: number(payload, key), linked: linkedEdit(payload) };
+      },
+      apply: (document, payload) => apply(document, payload.clipId, payload.value, payload.linked),
+    });
+  };
+  timing('clip.move', 'startMs', moveClip);
+  timing('clip.split', 'timeMs', (document, id, timeMs, linked) => splitClip(document, id, timeMs, undefined, linked));
+  timing('clip.rate', 'rate', setPlaybackRate);
   numeric('clip.volume', 'volume', setVolume);
   numeric('clip.reorder', 'index', reorderClip);
   registry.register({
@@ -63,9 +90,10 @@ export function createCompositionCommands(): CommandRegistry<ClipComposition> {
         clipId: clipId(payload),
         edge: payload.edge as 'start' | 'end',
         timeMs: number(payload, 'timeMs'),
+        linked: linkedEdit(payload),
       };
     },
-    apply: (document, payload) => trimClip(document, payload.clipId, payload.edge, payload.timeMs),
+    apply: (document, payload) => trimClip(document, payload.clipId, payload.edge, payload.timeMs, payload.linked),
   });
   registry.register({
     type: 'clip.enable',
@@ -81,6 +109,16 @@ export function createCompositionCommands(): CommandRegistry<ClipComposition> {
     ['clip.detach', detachClip],
   ] as const) {
     registry.register({ type, parse: (input) => clipId(object(input)), apply });
+  }
+  for (const [type, apply] of [
+    ['clip.link', linkClips],
+    ['clip.unlink', unlinkClips],
+  ] as const) {
+    registry.register({
+      type,
+      parse: (input) => clipIds(object(input)),
+      apply: (document, ids) => apply(document, ids),
+    });
   }
   return {
     register: registry.register,

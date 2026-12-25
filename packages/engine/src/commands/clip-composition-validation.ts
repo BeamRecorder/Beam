@@ -79,7 +79,6 @@ export function validateComposition(composition: ClipComposition): void {
       throw new CompositionEngineError('Invalid audio analysis cache.');
   }
   const clipIds = new Set<string>();
-  const groupTiming = new Map<string, string>();
   for (const clip of composition.clips) {
     if (clip.locked !== undefined && typeof clip.locked !== 'boolean')
       throw new CompositionEngineError('Invalid clip lock.');
@@ -256,12 +255,6 @@ export function validateComposition(composition: ClipComposition): void {
       (typeof clip.recordingClipId !== 'string' || !clip.recordingClipId.trim())
     )
       throw new CompositionEngineError('Invalid recording sidecar link.');
-    if (clip.groupId) {
-      const timing = `${clip.timelineStartMs}:${clip.timelineDurationMs}:${clip.playbackRate}`;
-      const known = groupTiming.get(clip.groupId);
-      if (known && known !== timing) throw new CompositionEngineError('Grouped clips must share timeline timing.');
-      groupTiming.set(clip.groupId, timing);
-    }
   }
   assertValidVisualTracks(composition.clips, (message) => {
     throw new CompositionEngineError(message);

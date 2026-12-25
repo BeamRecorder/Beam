@@ -3,7 +3,19 @@ import { computed } from 'vue';
 import FullscreenSeekBar from './FullscreenSeekBar.vue';
 import { formatPlaybackTime } from './playback-time';
 import type { PlaybackSeekMode } from '@beam/runtime/playback/index';
-import { Play, Pause, SkipBack, SkipForward, ZoomIn, ZoomOut, Scissors, Magnet, Maximize2 } from '@lucide/vue';
+import {
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  ZoomIn,
+  ZoomOut,
+  Scissors,
+  Magnet,
+  Maximize2,
+  Link,
+  Unlink,
+} from '@lucide/vue';
 import Button from '~/ui/button/Button.vue';
 import Popover from '~/ui/popover/Popover.vue';
 import BigSlider from '~/ui/slider/BigSlider.vue';
@@ -27,6 +39,7 @@ const props = withDefaults(
     canUndo?: boolean;
     canRedo?: boolean;
     isSnappingEnabled?: boolean;
+    isLinkedEditing?: boolean;
     loading?: boolean;
     previewQuality?: PreviewQuality;
     performanceSnapshot?: PreviewPerformanceSnapshot | null;
@@ -38,6 +51,7 @@ const props = withDefaults(
     canUndo: false,
     canRedo: false,
     isSnappingEnabled: true,
+    isLinkedEditing: true,
     loading: false,
     previewQuality: 'full',
     isCanvasFullscreen: false,
@@ -49,6 +63,7 @@ const emit = defineEmits<{
   (e: 'update:currentTime', value: number, mode?: PlaybackSeekMode): void;
   (e: 'update:zoomLevel', value: number): void;
   (e: 'update:isSnappingEnabled', value: boolean): void;
+  (e: 'update:isLinkedEditing', value: boolean): void;
   (e: 'update:previewQuality', value: PreviewQuality): void;
   (e: 'split'): void;
   (e: 'undo'): void;
@@ -107,6 +122,16 @@ const handleFullscreenClick = (event?: MouseEvent) => {
             :tooltip="canSplit ? `${t('split')} (S)` : t('selectClipToSplit')"
             class="toolbar-split-btn"
             @click="emit('split')"
+          />
+          <Button
+            :variant="isLinkedEditing ? 'selected' : 'ghost'"
+            size="sm"
+            icon-only
+            :icon="isLinkedEditing ? Link : Unlink"
+            :tooltip="isLinkedEditing ? t('linkedEditingOn') : t('linkedEditingOff')"
+            class="toolbar-linked-btn"
+            :aria-pressed="isLinkedEditing"
+            @click="emit('update:isLinkedEditing', !isLinkedEditing)"
           />
           <Button
             :variant="isSnappingEnabled ? 'selected' : 'ghost'"

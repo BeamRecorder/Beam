@@ -186,6 +186,8 @@
     "zoomIn": "Powiększ",
     "snappingOn": "Magnetyczne przyciąganie włączone",
     "snappingOff": "Magnetyczne przyciąganie wyłączone",
+    "linkedEditingOn": "Edycja połączona włączona: zmiany dotyczą też połączonych klipów",
+    "linkedEditingOff": "Edycja połączona wyłączona: zmiany dotyczą tylko zaznaczonego klipu",
     "fullscreenPreview": "Podgląd pełnoekranowy",
     "exitFullscreenPreview": "Zamknij podgląd pełnoekranowy",
     "timelineZoom": "Powiększenie osi czasu",
@@ -252,6 +254,8 @@
     "clipboardEmpty": "Skopiuj element osi czasu przed wklejeniem.",
     "lock": "Zablokuj",
     "unlock": "Odblokuj",
+    "linkClips": "Połącz klipy",
+    "unlinkClips": "Rozłącz",
     "locked": "Zablokowano",
     "removeGap": "Usuń przerwę",
     "removeGapBlocked": "Nie można usunąć przerwy: inny klip lub powiększenie nakłada się na nią albo połączony element jest zablokowany.",
@@ -595,7 +599,7 @@
   },
   "RecordingSidecarLinks": {
     "title": "Powiązane elementy",
-    "description": "Powiązane elementy przesuwają się razem z nagraniem. Odłącz element, aby zachować jego pozycję podczas przesuwania nagrania.",
+    "description": "Przesuwanie, cięcie, przycinanie i zmiana prędkości dotyczą też tych połączonych elementów. Rozłącz element, aby edytować go osobno.",
     "unlinkOne": "Odłącz {name}",
     "unlink": "Odłącz",
     "unlinkAll": "Odłącz wszystkie"

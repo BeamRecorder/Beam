@@ -1,6 +1,7 @@
 import { additiveSelection } from '~/shortcuts/pointer-modifiers';
 import type { TimelineFrameQueue } from '@beam/runtime/timeline/frame-queue-types';
 import { recordingMoveSelection } from '@beam/engine/composition/recording-sidecars';
+import { isLinkedEditing } from '~/components/editor/composables/linked-editing';
 import { timelineMovePreviews } from './timeline-composition-preview';
 import { computed, markRaw, ref } from 'vue';
 import { DEFAULT_ZOOM_DURATION_MS, type ZoomElement } from '@beam/engine/zoom/zoom-types';
@@ -155,10 +156,6 @@ export function useTimelineTracks(
     const state = activeTrimState.value;
     return state?.ids.includes(id) ? { edge: state.edge, durationMs: state.durationMs, atLimit: state.atLimit } : null;
   };
-  const linkedIdsFor = (clip: Clip) =>
-    clip.groupId
-      ? props.composition.clips.filter((entry: Clip) => entry.groupId === clip.groupId).map((entry: Clip) => entry.id)
-      : [clip.id];
   const clearLinkedPreview = (ids: string[]) => {
     const next = { ...clipPreview.value };
     for (const id of ids) delete next[id];
@@ -174,12 +171,12 @@ export function useTimelineTracks(
     event.stopPropagation();
     const explicitlySelected = props.selectedClipIds?.includes(clip.id) ?? false;
     const selectedIds = explicitlySelected && props.selectedClipIds?.length ? props.selectedClipIds : [clip.id];
-    const linked = recordingMoveSelection(props.composition, props.zoomElements, {
-      clipIds: selectedIds,
-      zoomIds: explicitlySelected ? (props.selectedZoomIds ?? []) : [],
-    });
-    const ids = [...linked.clipIds];
-    const zoomIds = [...linked.zoomIds];
+    const linked = isLinkedEditing.value;
+    const zoomSelection = explicitlySelected ? (props.selectedZoomIds ?? []) : [];
+    const selection = { clipIds: selectedIds, zoomIds: zoomSelection };
+    const moved = recordingMoveSelection(props.composition, props.zoomElements, selection, linked);
+    const ids = [...moved.clipIds];
+    const zoomIds = [...moved.zoomIds];
     const isMultipleSelection =
       selectedIds.length + (explicitlySelected ? (props.selectedZoomIds?.length ?? 0) : 0) > 1;
     movingClipIds.value = ids;
@@ -190,6 +187,7 @@ export function useTimelineTracks(
       composition: props.composition,
       zoomElements: props.zoomElements,
       selection: { clipIds: ids, zoomIds },
+      linked,
     });
     let lastPreview: ReturnType<typeof previewMove> | null = null;
     const initialVisualTrack = baseVisualTracks.value.find((track) =>
@@ -334,7 +332,6 @@ export function useTimelineTracks(
     previewDurationMs,
     clipPreview,
     activeTrimState,
-    linkedIdsFor,
     clearLinkedPreview,
     resolveMsPerPx,
     updateAutoScroll,
@@ -474,7 +471,6 @@ export function useTimelineTracks(
     displayedClip,
     displayedZoom,
     trimStateFor,
-    linkedIdsFor,
     beginClipMove,
     beginClipTrim,
     beginZoomMove,

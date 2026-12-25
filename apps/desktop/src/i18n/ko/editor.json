@@ -186,6 +186,8 @@
     "zoomIn": "확대",
     "snappingOn": "자석 맞춤 사용",
     "snappingOff": "자석 맞춤 사용 안 함",
+    "linkedEditingOn": "연결 편집 켜짐: 연결된 클립에도 편집이 적용됩니다",
+    "linkedEditingOff": "연결 편집 꺼짐: 선택한 클립에만 편집이 적용됩니다",
     "fullscreenPreview": "미리보기 전체 화면",
     "exitFullscreenPreview": "전체 화면 미리보기 종료",
     "timelineZoom": "타임라인 확대/축소",
@@ -252,6 +254,8 @@
     "clipboardEmpty": "붙여넣기 전에 타임라인 항목을 복사하세요.",
     "lock": "잠금",
     "unlock": "잠금 해제",
+    "linkClips": "클립 연결",
+    "unlinkClips": "연결 해제",
     "locked": "잠김",
     "removeGap": "빈 공간 제거",
     "removeGapBlocked": "다른 클립이나 확대/축소가 겹치거나 연결된 항목이 잠겨 있어 이 빈 공간을 제거할 수 없습니다.",
@@ -595,7 +599,7 @@
   },
   "RecordingSidecarLinks": {
     "title": "연결된 항목",
-    "description": "연결된 항목은 녹화와 함께 이동합니다. 녹화를 이동할 때 항목의 위치를 유지하려면 연결을 해제하세요.",
+    "description": "이동, 자르기, 트리밍, 속도 변경이 연결된 항목에도 적용됩니다. 따로 편집하려면 항목의 연결을 해제하세요.",
     "unlinkOne": "{name} 연결 해제",
     "unlink": "연결 해제",
     "unlinkAll": "모두 연결 해제"

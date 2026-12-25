@@ -30,6 +30,19 @@ describe('AudioClipPropertiesPanel', () => {
     expect(wrapper.emitted('update:volume')).toEqual([[125]]);
   });
 
+  it('changes the speed of a clip and shows its linked items', async () => {
+    const wrapper = mount(AudioClipPropertiesPanel, {
+      props: { clip: { name: 'Voice track', enabled: true, volume: 80, playbackRate: 1.5 } },
+      slots: { sidecars: '<p class="links">Linked items</p>' },
+      global: { stubs: { BigSlider } },
+    });
+    const presets = wrapper.findAll('.preset-pill');
+    expect(presets.map((preset) => preset.text())).toEqual(['0.5×', '1×', '1.5×', '2×', '3×']);
+    await presets[3]!.trigger('click');
+    expect(wrapper.emitted('update:playbackRate')).toEqual([[2]]);
+    expect(wrapper.find('.links').exists()).toBe(true);
+  });
+
   it('emits normalize when the compact switch changes from off to on', async () => {
     const wrapper = mount(AudioClipPropertiesPanel, {
       props: { clip: { name: 'Voice track', enabled: true, volume: 80 } },

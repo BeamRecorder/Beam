@@ -15,6 +15,7 @@ import type {
 import type {
   TimelinePlacementRequest,
   TimelineItemSelectionRequest,
+  TimelineLinkRequest,
   TimelineSelectionIds,
   TimelineSelectionDelete,
   TimelineSelectionMove,
@@ -75,6 +76,7 @@ const emit = defineEmits<{
   (event: 'select:item', selection: TimelineItemSelectionRequest): void;
   (event: 'select:all'): void;
   (event: 'lock:selection', request: TimelineLockRequest): void;
+  (event: 'link:clips', request: TimelineLinkRequest): void;
   (event: 'remove:gap', gap: TimelineGap): void;
   (event: 'select:box', selection: TimelineSelectionIds): void;
   (event: 'toggle:clip', clipId: string): void;
@@ -164,6 +166,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown));
         @select:item="emit('select:item', $event)"
         @select:all="emit('select:all')"
         @lock:selection="emit('lock:selection', $event)"
+        @link:clips="emit('link:clips', $event)"
         @remove:gap="emit('remove:gap', $event)"
         @select:box="emit('select:box', $event)"
         @toggle:clip="emit('toggle:clip', $event)"

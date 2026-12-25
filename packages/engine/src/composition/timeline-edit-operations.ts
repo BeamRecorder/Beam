@@ -10,6 +10,8 @@ import type {
   TimelineEditResult,
   TimelineRange,
   TimelineSelectionIds,
+  TimelineSelectionMoveResult,
+  TimelineSelectionMoveSource,
 } from '@beam/engine/composition/timeline-edit-types';
 export { expandLinkedClipIds } from '@beam/engine/composition/timeline-selection-move';
 
@@ -77,9 +79,6 @@ export const deleteTimelineItems = (options: {
   return { composition, zoomElements, rippleRange };
 };
 
-export const shiftTimelineSelection = (options: {
-  composition: ClipComposition;
-  zoomElements: readonly ZoomElement[];
-  selection: TimelineSelectionIds;
-  deltaMs: number;
-}): TimelineEditResult & { deltaMs: number } => prepareTimelineSelectionMove(options)(options.deltaMs);
+export const shiftTimelineSelection = (
+  options: TimelineSelectionMoveSource & { deltaMs: number },
+): TimelineSelectionMoveResult => prepareTimelineSelectionMove(options)(options.deltaMs);

@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { computed, ref, shallowRef } from 'vue';
-import { cursorComposition } from '@beam/engine/capture/screen-cursor.test-support';
+import { cursorComposition, screenClip } from '@beam/engine/capture/screen-cursor.test-support';
 import type { ZoomElement } from '@beam/engine/zoom/zoom-types';
+import { isLinkedEditing } from '../linked-editing';
 import { useRecordingClipSplit } from '../useRecordingClipSplit';
 
 function fixture() {
@@ -22,7 +23,24 @@ function fixture() {
   const selected = computed(() => composition.value.clips.find((clip) => clip.id === id.value) ?? null);
   return { composition, zooms, id, time, split: useRecordingClipSplit(composition, zooms, selected, time) };
 }
+afterEach(() => {
+  isLinkedEditing.value = true;
+});
 describe('editor recording split', () => {
+  it.each([
+    { linked: true, clips: 4 },
+    { linked: false, clips: 3 },
+  ])('cuts $clips fragments when linked editing is $linked', ({ linked, clips }) => {
+    const f = fixture();
+    f.composition.value = cursorComposition([
+      screenClip('screen', { groupId: 'link' }),
+      screenClip('camera', { groupId: 'link', trackId: 'camera-track', order: 1 }),
+    ]);
+    isLinkedEditing.value = linked;
+    f.split();
+    expect(f.composition.value.clips).toHaveLength(clips);
+  });
+
   it('publishes both recording and automatic zoom fragments in one synchronous edit', () => {
     const f = fixture();
     f.split();

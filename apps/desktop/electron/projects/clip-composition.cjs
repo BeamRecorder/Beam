@@ -137,7 +137,6 @@ function normalizeComposition(value) {
     };
   });
   const clipIds = new Set();
-  const groups = new Map();
   const clips = value.clips.map((clip) => {
     if (!clip || !id(clip.id) || clipIds.has(clip.id) || !clipKinds.has(clip.kind) || typeof clip.enabled !== 'boolean')
       throw new Error('Clip invalide');
@@ -186,11 +185,6 @@ function normalizeComposition(value) {
     };
     if (clip.recordingClipId !== undefined && clip.recordingClipId !== null && !id(clip.recordingClipId))
       throw new Error('Lien de piste enregistrée invalide');
-    if (common.groupId) {
-      const key = `${common.timelineStartMs}:${common.timelineDurationMs}:${common.playbackRate}`;
-      if (groups.has(common.groupId) && groups.get(common.groupId) !== key) throw new Error('Groupe de clips invalide');
-      groups.set(common.groupId, key);
-    }
     if (clip.kind === 'caption') {
       if (clip.rotation !== undefined && !finite(clip.rotation)) throw new Error('Rotation de texte invalide');
       return {

@@ -133,7 +133,7 @@ describe('TimelineTracks', () => {
     expect(pendingFrames.size).toBe(0);
   });
 
-  it('clamps a grouped video trim preview to the shortest source bound without snapping back on pointerup', async () => {
+  it('extends a linked trim to the end of each source without snapping back on pointerup', async () => {
     const groupedComposition: ClipComposition = {
       schemaVersion: 6,
       keyboardCaptionSessions: [],
@@ -170,7 +170,7 @@ describe('TimelineTracks', () => {
       isSnappingEnabled: false,
     });
     const bounds = clipTrimBounds(groupedComposition, 'grouped-video', 'end');
-    expect(bounds.maxMs).toBe(3_000);
+    expect(bounds.maxMs).toBe(8_000);
     const videoClip = mounted!
       .findAllComponents(TimelineClipStub)
       .find((component) => (component.props('clip') as VisualClip).id === 'grouped-video');
@@ -179,7 +179,7 @@ describe('TimelineTracks', () => {
     await triggerPointer(videoClip.find('.trim-handle.end'), 'pointerdown', {
       clientX: 200,
     });
-    window.dispatchEvent(pointerEvent('pointermove', 600));
+    window.dispatchEvent(pointerEvent('pointermove', 5_000));
     await flushPromises();
 
     const previews = mounted!.emitted('preview:composition') ?? [];
@@ -189,11 +189,11 @@ describe('TimelineTracks', () => {
     expect(previewClip.timelineStartMs + previewClip.timelineDurationMs).toBe(bounds.maxMs);
     expect(preview?.clips.find((clip) => clip.id === 'grouped-short')).toMatchObject({
       timelineStartMs: 0,
-      timelineDurationMs: bounds.maxMs,
+      timelineDurationMs: 3_000,
     });
     expect(mounted!.emitted('trim:clip') ?? []).toHaveLength(0);
 
-    window.dispatchEvent(pointerEvent('pointerup', 600));
+    window.dispatchEvent(pointerEvent('pointerup', 5_000));
 
     const trimEvents = mounted!.emitted('trim:clip') ?? [];
     expect(trimEvents.at(-1)?.[0]).toEqual({

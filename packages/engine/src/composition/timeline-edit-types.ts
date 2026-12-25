@@ -23,6 +23,8 @@ export interface TimelineSelectionMoveSource {
   composition: ClipComposition;
   zoomElements: readonly ZoomElement[];
   selection: TimelineSelectionIds;
+  /** False moves only the selected clips; linked clips stay where they are. */
+  linked?: boolean;
 }
 
 export interface TimelineSelectionMoveResult extends TimelineEditResult {

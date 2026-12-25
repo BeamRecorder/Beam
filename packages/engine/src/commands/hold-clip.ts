@@ -6,6 +6,8 @@ import { normalizeClipTransitions } from '@beam/engine/shared/clip-transitions';
 import { CompositionEngineError, MIN_CLIP_DURATION_MS } from '@beam/engine/commands/clip-composition-validation';
 import { normalizeClipOrders } from '@beam/engine/commands/visual-track-layout';
 import { downstreamVisualTrackRippleIds } from '@beam/engine/commands/visual-track-ripple';
+import { normalizeClipGroups, targetIds } from './clip-targets';
+import { linkedClipSides } from './linked-clip-sides';
 
 export const HOLD_SEGMENT_DURATION_MS = 1_000;
 
@@ -20,6 +22,7 @@ export function holdClipAtPlayhead(
   clipId: string,
   timelineTimeMs: number,
   idFactory: () => string = createId,
+  linked = true,
 ): ClipComposition {
   const next = forkComposition(composition);
   const source = next.clips.find((clip) => clip.id === clipId);
@@ -35,33 +38,25 @@ export function holdClipAtPlayhead(
   )
     throw new CompositionEngineError('Hold must be inside the clip.');
 
-  const targetIds = new Set(
-    source.groupId ? next.clips.filter((clip) => clip.groupId === source.groupId).map((clip) => clip.id) : [source.id],
-  );
-  const heldTargets = next.clips.filter((clip) => targetIds.has(clip.id) && isVideoClip(next, clip));
-  const rippleIds = downstreamVisualTrackRippleIds(next.clips, targetIds, target);
-  const rightGroupId = source.groupId ? idFactory() : undefined;
-  const holdGroupId = heldTargets.length > 1 ? idFactory() : undefined;
+  const ids = new Set(targetIds(next, clipId, linked));
+  const sides = linkedClipSides(next, ids, clipId, target, idFactory);
+  const divided = next.clips.filter((clip) => sides.sideOf(clip.id) === 'both');
+  const rippleIds = downstreamVisualTrackRippleIds(next.clips, ids, target, linked);
+  const holdGroupId = divided.filter((clip) => isVideoClip(next, clip)).length > 1 ? idFactory() : undefined;
   const additions: Clip[] = [];
-  const rightIds = new Map<string, string>();
+  const rightIds = new Map(divided.map((clip) => [clip.id, idFactory()]));
   const fragments = new Map<string, SceneClipFragment>();
 
-  next.clips = next.clips.map((clip) => {
-    if (!targetIds.has(clip.id))
-      return rippleIds.has(clip.id)
-        ? { ...clip, timelineStartMs: clip.timelineStartMs + HOLD_SEGMENT_DURATION_MS }
-        : clip;
-
+  for (const clip of divided) {
     const offset = target - clip.timelineStartMs;
     const leftSourceDuration = Math.round(offset * clip.playbackRate);
     const rightDuration = clip.timelineDurationMs - offset;
-    const rightId = idFactory();
-    rightIds.set(clip.id, rightId);
+    const rightId = rightIds.get(clip.id)!;
+    const right = sides.right(clip, rightIds);
     fragments.set(rightId, { sourceId: clip.id, localOffsetMs: offset });
     additions.push({
       ...clip,
       id: rightId,
-      groupId: rightGroupId,
       timelineStartMs: target + HOLD_SEGMENT_DURATION_MS,
       timelineDurationMs: rightDuration,
       sourceInMs: clip.sourceInMs + leftSourceDuration,
@@ -71,38 +66,43 @@ export function holdClipAtPlayhead(
         rightDuration,
         clip.kind,
       ),
+      ...right,
     });
+    if (!isVideoClip(next, clip) || !isVisualClip(clip)) continue;
+    const freezeFrameSourceMs = clip.sourceInMs + leftSourceDuration;
+    const heldId = idFactory();
+    fragments.set(heldId, { sourceId: clip.id, localOffsetMs: offset });
+    additions.push({
+      ...clip,
+      id: heldId,
+      timelineStartMs: target,
+      timelineDurationMs: HOLD_SEGMENT_DURATION_MS,
+      sourceInMs: freezeFrameSourceMs,
+      sourceDurationMs: HOLD_SEGMENT_DURATION_MS,
+      playbackRate: 1,
+      transitions: { entry: null, exit: null },
+      freezeFrameSourceMs,
+      ...right,
+      groupId: linked ? holdGroupId : clip.groupId,
+    });
+  }
 
-    if (isVideoClip(next, clip) && isVisualClip(clip)) {
-      const freezeFrameSourceMs = clip.sourceInMs + leftSourceDuration;
-      const heldId = idFactory();
-      fragments.set(heldId, { sourceId: clip.id, localOffsetMs: offset });
-      additions.push({
-        ...clip,
-        id: heldId,
-        groupId: holdGroupId,
-        timelineStartMs: target,
-        timelineDurationMs: HOLD_SEGMENT_DURATION_MS,
-        sourceInMs: freezeFrameSourceMs,
-        sourceDurationMs: HOLD_SEGMENT_DURATION_MS,
-        playbackRate: 1,
-        transitions: { entry: null, exit: null },
-        freezeFrameSourceMs,
-      });
-    }
-
+  next.clips = next.clips.map((clip) => {
+    const side = sides.sideOf(clip.id);
+    const delayed = { ...clip, timelineStartMs: clip.timelineStartMs + HOLD_SEGMENT_DURATION_MS };
+    if (!side) return rippleIds.has(clip.id) ? delayed : clip;
+    if (side === 'right') return { ...delayed, ...sides.right(clip, rightIds) };
+    if (side === 'left') return { ...clip, ...sides.left(clip) };
+    const offset = target - clip.timelineStartMs;
     return {
       ...clip,
       timelineDurationMs: offset,
-      sourceDurationMs: leftSourceDuration,
+      sourceDurationMs: Math.round(offset * clip.playbackRate),
       transitions: normalizeClipTransitions({ entry: clip.transitions?.entry ?? null, exit: null }, offset, clip.kind),
+      ...sides.left(clip),
     };
   });
-  for (const right of additions) {
-    if (right.recordingClipId && rightIds.has(right.recordingClipId))
-      right.recordingClipId = rightIds.get(right.recordingClipId);
-  }
-  next.clips = normalizeClipOrders([...next.clips, ...additions]);
+  next.clips = normalizeClipOrders(normalizeClipGroups([...next.clips, ...additions]));
   validateSceneEdit(next, composition, fragments);
   return next;
 }

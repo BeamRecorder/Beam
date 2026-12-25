@@ -186,6 +186,8 @@
     "zoomIn": "Zoom In",
     "snappingOn": "Magnet Snapping Enabled",
     "snappingOff": "Magnet Snapping Disabled",
+    "linkedEditingOn": "Linked editing on: edits apply to linked clips too",
+    "linkedEditingOff": "Linked editing off: edits apply only to the selected clip",
     "fullscreenPreview": "Fullscreen preview",
     "exitFullscreenPreview": "Exit fullscreen preview",
     "timelineZoom": "Timeline zoom",
@@ -252,6 +254,8 @@
     "clipboardEmpty": "Copy a timeline item before pasting.",
     "lock": "Lock",
     "unlock": "Unlock",
+    "linkClips": "Link clips",
+    "unlinkClips": "Unlink",
     "locked": "Locked",
     "removeGap": "Remove gap",
     "removeGapBlocked": "Cannot remove this gap: another clip or zoom overlaps it, or a linked item is locked.",
@@ -595,7 +599,7 @@
   },
   "RecordingSidecarLinks": {
     "title": "Sidecar links",
-    "description": "Linked items move with this recording. Unlink an item to keep its timeline position when the recording moves.",
+    "description": "Moving, cutting, trimming or changing speed also applies to these linked items. Unlink an item to edit it on its own.",
     "unlinkOne": "Unlink {name}",
     "unlink": "Unlink",
     "unlinkAll": "Unlink all"

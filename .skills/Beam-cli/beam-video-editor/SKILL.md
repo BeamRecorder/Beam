@@ -25,7 +25,7 @@ Use `beam-cli commands` and `beam-cli docs commands`. Common payloads:
 ]
 ```
 
-These values demonstrate command shape; derive real timings from the source and snapshot. Times are milliseconds. Split, trim and playback-rate changes affect source mapping; inspect the resulting intervals rather than subtracting seconds blindly. Do not speed up narration until it becomes unintelligible.
+These values demonstrate command shape; derive real timings from the source and snapshot. Times are milliseconds. Split, trim and playback-rate changes affect source mapping; inspect the resulting intervals rather than subtracting seconds blindly. Move, trim, split and rate also apply to the clips linked to the target, such as the camera, microphone and system audio of one recording. Add `"linked":false` to the payload to change only that clip. `clip.link` and `clip.unlink` take `{"clipIds":[…]}`. Do not speed up narration until it becomes unintelligible.
 
 `clip.add` requires a complete valid clip; there is no generic `clip.insert` command supplying defaults. `asset.add` likewise needs complete metadata. `assets.import` copies media into the project but does not create a timeline clip. Use `../beam-assets/SKILL.md` for media/font handling.
 

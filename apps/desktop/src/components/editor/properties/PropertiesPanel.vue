@@ -286,6 +286,7 @@ defineExpose({ openCanvasTransitions: openTransitionEdge });
                 "
                 :normalization-error="selectedDomainClip ? audioNormalizationErrors[selectedDomainClip.id] : undefined"
                 @update:volume="emit('update:clip-volume', $event)"
+                @update:playback-rate="emit('update:clip-rate', $event)"
                 @normalize="
                   emit(
                     'normalize:audio',
@@ -298,7 +299,17 @@ defineExpose({ openCanvasTransitions: openTransitionEdge });
                     selectedDomainClips.map((clip) => clip.id),
                   )
                 "
-              />
+              >
+                <template #sidecars>
+                  <RecordingSidecarLinks
+                    v-if="selectedClipIds.length === 1"
+                    :clip-id="normalizedSelectedClip.id"
+                    :composition="composition"
+                    :zooms="zoomElements ?? []"
+                    @unlink="emit('unlink-sidecars', $event)"
+                  />
+                </template>
+              </AudioClipPropertiesPanel>
               <GeneratedLayerPropertiesPanel
                 v-else-if="
                   showsSelectedProperties &&
