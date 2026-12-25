@@ -163,7 +163,10 @@
     "resize": "调整大小",
     "settingsReset": "设置已重置",
     "eyedropper": "拾取屏幕颜色",
-    "colorFormat": "颜色格式"
+    "colorFormat": "颜色格式",
+    "captureVisible": "全屏录制会显示此窗口。",
+    "captureHide": "使用 GNOME 扩展隐藏",
+    "captureRestart": "请注销并重新登录，以便在录制中隐藏此窗口。"
   },
   "TimelineToolbar": {
     "seekPreview": "预览进度",

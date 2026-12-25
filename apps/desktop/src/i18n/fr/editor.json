@@ -163,7 +163,10 @@
     "resize": "Redimensionner",
     "settingsReset": "Paramètres réinitialisés",
     "eyedropper": "Pipette",
-    "colorFormat": "Format couleur"
+    "colorFormat": "Format couleur",
+    "captureVisible": "Les enregistrements plein écran montreront cette fenêtre.",
+    "captureHide": "Masquer avec une extension GNOME",
+    "captureRestart": "Déconnectez-vous puis reconnectez-vous pour masquer cette fenêtre dans les enregistrements."
   },
   "TimelineToolbar": {
     "seekPreview": "Naviguer dans l’aperçu",

@@ -163,7 +163,10 @@
     "resize": "Đổi kích thước",
     "settingsReset": "Đã đặt lại cài đặt",
     "eyedropper": "Chọn màu trên màn hình",
-    "colorFormat": "Định dạng màu"
+    "colorFormat": "Định dạng màu",
+    "captureVisible": "Bản ghi toàn màn hình sẽ hiển thị cửa sổ này.",
+    "captureHide": "Ẩn bằng tiện ích GNOME",
+    "captureRestart": "Đăng xuất rồi đăng nhập lại để ẩn cửa sổ này khỏi bản ghi."
   },
   "TimelineToolbar": {
     "seekPreview": "Tua bản xem trước",

@@ -56,6 +56,7 @@ const setDisplayElement: VNodeRef = (element) => {
       <p v-if="error" class="teleprompter-error" role="alert">
         {{ error }}
       </p>
+      <slot name="notice" />
       <Textarea
         v-if="editing"
         class="teleprompter-editor"

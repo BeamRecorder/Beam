@@ -163,7 +163,10 @@
     "resize": "Redimensionar",
     "settingsReset": "Configurações redefinidas",
     "eyedropper": "Escolher cor da tela",
-    "colorFormat": "Formato de cor"
+    "colorFormat": "Formato de cor",
+    "captureVisible": "As gravações em tela cheia mostrarão esta janela.",
+    "captureHide": "Ocultar com uma extensão do GNOME",
+    "captureRestart": "Saia da sessão e entre novamente para ocultar esta janela nas gravações."
   },
   "TimelineToolbar": {
     "seekPreview": "Avançar na prévia",

@@ -163,7 +163,10 @@
     "resize": "Ridimensiona",
     "settingsReset": "Impostazioni ripristinate",
     "eyedropper": "Scegli colore dallo schermo",
-    "colorFormat": "Formato colore"
+    "colorFormat": "Formato colore",
+    "captureVisible": "Le registrazioni a schermo intero mostreranno questa finestra.",
+    "captureHide": "Nascondi con un'estensione GNOME",
+    "captureRestart": "Esci e accedi di nuovo per nascondere questa finestra nelle registrazioni."
   },
   "TimelineToolbar": {
     "seekPreview": "Scorri nell’anteprima",

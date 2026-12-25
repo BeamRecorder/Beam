@@ -163,7 +163,10 @@
     "resize": "Größe ändern",
     "settingsReset": "Einstellungen zurückgesetzt",
     "eyedropper": "Bildschirmfarbe wählen",
-    "colorFormat": "Farbformat"
+    "colorFormat": "Farbformat",
+    "captureVisible": "Vollbildaufnahmen zeigen dieses Fenster.",
+    "captureHide": "Mit GNOME-Erweiterung ausblenden",
+    "captureRestart": "Melde dich ab und wieder an, um dieses Fenster in Aufnahmen auszublenden."
   },
   "TimelineToolbar": {
     "seekPreview": "In der Vorschau springen",
