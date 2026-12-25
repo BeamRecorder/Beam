@@ -3,6 +3,7 @@ import { clipEndMs, type ClipComposition } from '../shared/composition-types';
 import type { ZoomElement } from '../zoom/zoom-types';
 import type { TimelineEditResult } from './timeline-edit-types';
 import { automaticZoomOwner } from './recording-sidecars';
+import { recordingLinkedClipIds } from './recording-media-links';
 import { selectionHasLocks } from './timeline-locks';
 
 /** Cut automatically linked zoom regions with their screen; each half follows its own recording fragment. */
@@ -12,18 +13,20 @@ export function splitRecordingClip(
   clipId: string,
   timeMs: number,
   idFactory: () => string = () => crypto.randomUUID(),
+  linked = true,
 ): TimelineEditResult {
   const source = composition.clips.find((clip) => clip.id === clipId);
   if (!source) throw new CompositionEngineError(`Unknown clip: ${clipId}`);
+  const clipIds = linked ? recordingLinkedClipIds(composition, [clipId]) : [clipId];
   const owners = new Map(zoomElements.map((zoom) => [zoom.id, automaticZoomOwner(composition, zoom)]));
   const associated = zoomElements.filter((zoom) => {
     const owner = owners.get(zoom.id);
-    return owner && (owner.id === source.id || Boolean(source.groupId && owner.groupId === source.groupId));
+    return owner && clipIds.includes(owner.id);
   });
-  if (selectionHasLocks(composition, zoomElements, { clipIds: [clipId], zoomIds: associated.map((zoom) => zoom.id) }))
+  if (selectionHasLocks(composition, zoomElements, { clipIds, zoomIds: associated.map((zoom) => zoom.id) }))
     return { composition, zoomElements: [...zoomElements], rippleRange: null };
   const target = Math.round(timeMs);
-  const next = splitClip(composition, clipId, target, idFactory);
+  const next = splitClip(composition, clipId, target, idFactory, linked);
   const previousIds = new Set(composition.clips.map((clip) => clip.id));
   const rightScreens = next.clips.filter(
     (clip) => clip.kind === 'screen' && !previousIds.has(clip.id) && clip.timelineStartMs === target,

@@ -410,17 +410,21 @@ describe('clip composition engine', () => {
     });
   });
 
-  it('links only timing-compatible clips', () => {
+  it('links clips even when their timing differs', () => {
     const detached = detachClip(linked(), 'camera');
-    const relinked = linkClips(detached, ['screen', 'camera'], 'new-recording');
+    const relinked = linkClips(detached, ['screen', 'camera'], '00000000-0000-4000-8000-000000000001');
     expect(
       relinked.clips
-        .filter((entry) => entry.groupId === 'new-recording')
+        .filter((entry) => entry.groupId === '00000000-0000-4000-8000-000000000001')
         .map((entry) => entry.id)
         .sort(),
-    ).toEqual(['camera', 'screen']);
-    const incompatible = moveClip(detached, 'camera', 2_000);
-    expect(() => linkClips(incompatible, ['screen', 'camera'])).toThrow(/share timeline timing/);
+    ).toEqual(['audio', 'camera', 'screen']);
+    const offset = linkClips(
+      moveClip(detached, 'camera', 2_000),
+      ['screen', 'camera'],
+      '00000000-0000-4000-8000-000000000002',
+    );
+    expect(offset.clips.filter((entry) => entry.groupId === '00000000-0000-4000-8000-000000000002')).toHaveLength(3);
   });
 
   it('validates and updates an assetless blur clip', () => {

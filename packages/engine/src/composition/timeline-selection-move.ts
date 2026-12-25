@@ -21,7 +21,12 @@ export const expandLinkedClipIds = (composition: ClipComposition, clipIds: reado
 // Resolve selection and collision bounds once per gesture. Unchanged media and
 // clips retain their identity so a drag does not invalidate every renderer.
 export const prepareTimelineSelectionMove = (options: TimelineSelectionMoveSource) => {
-  const selection = recordingMoveSelection(options.composition, options.zoomElements, options.selection);
+  const selection = recordingMoveSelection(
+    options.composition,
+    options.zoomElements,
+    options.selection,
+    options.linked,
+  );
   const clipIds = new Set(selection.clipIds);
   const zoomIds = new Set(selection.zoomIds);
   const owners = new Map(

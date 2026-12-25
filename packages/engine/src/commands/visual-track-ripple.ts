@@ -1,6 +1,12 @@
 import { isCompositingClip, type Clip } from '@beam/engine/shared/composition-types';
 
-export function downstreamVisualTrackRippleIds(clips: Clip[], editedIds: Set<string>, boundaryMs: number): Set<string> {
+/** Clips pushed along after an edit. Unless `linked` is off, the tracks linked to them follow. */
+export function downstreamVisualTrackRippleIds(
+  clips: Clip[],
+  editedIds: ReadonlySet<string>,
+  boundaryMs: number,
+  linked = true,
+): Set<string> {
   const trackIds = new Set(
     clips.flatMap((clip) => (editedIds.has(clip.id) && isCompositingClip(clip) && clip.trackId ? [clip.trackId] : [])),
   );
@@ -13,7 +19,7 @@ export function downstreamVisualTrackRippleIds(clips: Clip[], editedIds: Set<str
       trackIds.has(clip.trackId),
   );
   const directIds = new Set(direct.map((clip) => clip.id));
-  const linkedGroupIds = new Set(direct.flatMap((clip) => (clip.groupId ? [clip.groupId] : [])));
+  const linkedGroupIds = new Set(linked ? direct.flatMap((clip) => (clip.groupId ? [clip.groupId] : [])) : []);
   return new Set(
     clips.flatMap((clip) =>
       !editedIds.has(clip.id) &&

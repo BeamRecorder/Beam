@@ -57,6 +57,42 @@ test('screen cursor visibility survives project storage for independently cut fr
   );
 });
 
+test('linked clips keep their link in storage when their timing and speed differ', () => {
+  const asset = (id) => ({
+    id,
+    kind: 'video',
+    name: id,
+    fileName: `${id}.mp4`,
+    durationMs: 2000,
+    width: 100,
+    height: 50,
+    origin: 'project',
+  });
+  const linked = { groupId: 'link' };
+  const saved = normalizeComposition({
+    ...emptyComposition(),
+    assets: [asset('screen'), asset('camera')],
+    clips: [
+      visualClip('screen', { id: 'screen', kind: 'screen', trackId: 'screen', ...linked }),
+      visualClip('camera', {
+        id: 'camera',
+        kind: 'webcam',
+        trackId: 'camera',
+        timelineStartMs: 1,
+        order: 1,
+        ...linked,
+      }),
+    ],
+  });
+  assert.deepEqual(
+    normalizeComposition(JSON.parse(JSON.stringify(saved))).clips.map((clip) => [clip.groupId, clip.timelineStartMs]),
+    [
+      ['link', 0],
+      ['link', 1],
+    ],
+  );
+});
+
 test('legacy screen clips keep inherited cursor visibility when saved', () => {
   const asset = {
     id: 'screen',

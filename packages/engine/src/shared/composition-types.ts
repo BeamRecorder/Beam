@@ -188,7 +188,7 @@ export interface ClipBase {
   enabled: boolean;
   /** Lower values are nearer the foreground. */
   order: number;
-  /** Clips sharing a group are edited by the same engine operation until detached. */
+  /** Clips sharing a group are linked: timing edits on one apply to all, even when their media differ in length. */
   groupId?: string;
   /** Null explicitly detaches a recorded sidecar; undefined resolves its session association. */
   recordingClipId?: string | null;

@@ -30,8 +30,9 @@ export const recordingMoveSelection = (
   composition: ClipComposition,
   zooms: readonly ZoomElement[],
   selection: TimelineSelectionIds,
+  linked = true,
 ): TimelineSelectionIds => {
-  const clipIds = new Set(recordingLinkedClipIds(composition, selection.clipIds));
+  const clipIds = new Set(linked ? recordingLinkedClipIds(composition, selection.clipIds) : selection.clipIds);
   const zoomIds = new Set(selection.zoomIds);
   for (const zoom of zooms) {
     const owner = automaticZoomOwner(composition, zoom);

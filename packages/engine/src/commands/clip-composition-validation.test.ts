@@ -233,15 +233,6 @@ describe('composition validation with an extended timeline', () => {
       error: 'Invalid color clip settings',
     },
     {
-      label: 'group timing',
-      change: (value: ClipComposition) => {
-        value.clips[0]!.groupId = 'g';
-        value.clips[2]!.groupId = 'g';
-        value.clips[2]!.timelineStartMs = 500;
-      },
-      error: 'Grouped clips must share timeline timing',
-    },
-    {
       label: 'track overlap',
       change: (value: ClipComposition) => {
         value.clips.push({ ...colorClip('copy'), trackId: 'a' });

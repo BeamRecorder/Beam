@@ -90,21 +90,6 @@ export const visualTrimBounds = (
   return { min, max };
 };
 
-export const maximumVisualTrackDuration = (clips: Clip[], editedIds: Set<string>): number => {
-  let maximum = Infinity;
-  for (const clip of clips) {
-    if (!editedIds.has(clip.id) || !isCompositingClip(clip)) continue;
-    const nextStart = Math.min(
-      Infinity,
-      ...stationarySiblings(clips, clip, editedIds)
-        .filter((entry) => entry.timelineStartMs >= clipEndMs(clip))
-        .map((entry) => entry.timelineStartMs),
-    );
-    maximum = Math.min(maximum, nextStart - clip.timelineStartMs);
-  }
-  return maximum;
-};
-
 export const reorderClipOrders = (clips: Clip[], clipId: string, targetIndex: number): Clip[] | null => {
   if (!Number.isInteger(targetIndex)) return null;
   const ordered = normalizeClipOrders(clips);
