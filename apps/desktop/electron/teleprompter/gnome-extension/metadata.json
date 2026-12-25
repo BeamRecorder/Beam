@@ -1,6 +1,0 @@
-{
-  "uuid": "beam-teleprompter-privacy@com.beam.app",
-  "name": "Beam Teleprompter Privacy",
-  "description": "Keeps the Beam teleprompter on your screen but out of recordings and screenshots.",
-  "shell-version": ["50"]
-}

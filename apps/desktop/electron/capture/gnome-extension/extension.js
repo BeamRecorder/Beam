@@ -3,7 +3,7 @@ import GObject from 'gi://GObject';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const EFFECT_NAME = 'beam-hide-from-capture';
-const WINDOW_TITLE = 'Beam Teleprompter';
+const WINDOW_TITLES = ['Beam Camera', 'Beam Teleprompter'];
 
 // GNOME paints shared-memory recordings and screenshots into a framebuffer of their own, never into
 // one that a monitor shows. An effect also stops GNOME from culling the windows behind this one, so
@@ -18,7 +18,7 @@ const HideFromCapture = GObject.registerClass(
   },
 );
 
-export default class BeamTeleprompterPrivacy extends Extension {
+export default class BeamWindowPrivacy extends Extension {
   enable() {
     for (const actor of global.get_window_actors()) this._watch(actor.meta_window);
     global.display.connectObject('window-created', (_display, window) => this._watch(window), this);
@@ -40,8 +40,9 @@ export default class BeamTeleprompterPrivacy extends Extension {
   _update(window) {
     const actor = window.get_compositor_private();
     if (!actor) return;
-    const hidden = Boolean(actor.get_effect(EFFECT_NAME));
-    if (window.title === WINDOW_TITLE && !hidden) actor.add_effect_with_name(EFFECT_NAME, new HideFromCapture());
-    if (window.title !== WINDOW_TITLE && hidden) actor.remove_effect_by_name(EFFECT_NAME);
+    const isHidden = Boolean(actor.get_effect(EFFECT_NAME));
+    const shouldHide = WINDOW_TITLES.includes(window.title);
+    if (shouldHide && !isHidden) actor.add_effect_with_name(EFFECT_NAME, new HideFromCapture());
+    if (!shouldHide && isHidden) actor.remove_effect_by_name(EFFECT_NAME);
   }
 }

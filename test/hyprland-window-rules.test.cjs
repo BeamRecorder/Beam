@@ -46,7 +46,7 @@ test('modern Hyprland gets one persistent Lua rule with exact overlay matching',
   const titlePattern = f.calls[1].match(/title = \[\[(.*?)\]\]/)[1];
   assert.equal(new RegExp(classPattern).test('com.beam.app'), true);
   assert.equal(new RegExp(classPattern).test('comXbeamXapp'), false);
-  for (const title of ['Beam Recorder', 'Beam Quick Snip', 'Beam Countdown', 'Beam Region Selection']) {
+  for (const title of ['Beam Recorder', 'Beam Camera', 'Beam Quick Snip', 'Beam Countdown', 'Beam Region Selection']) {
     assert.equal(new RegExp(titlePattern).test(title), true);
   }
   for (const title of [

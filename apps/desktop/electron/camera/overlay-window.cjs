@@ -3,6 +3,8 @@ const path = require('path');
 const { developmentRendererUrl } = require('../lifecycle/development-session.cjs');
 const { enforceDefaultZoom, installBrowserZoomPolicy } = require('../window/browser-zoom-policy.cjs');
 
+// The GNOME extension that keeps this window out of recordings finds it by this title.
+const WINDOW_TITLE = 'Beam Camera';
 const DEFAULT_SIZE = { width: 220, height: 220 };
 const PREVIOUS_DEFAULT_SIZE = { width: 320, height: 180 };
 const MIN_SIZE = { width: 120, height: 90 };
@@ -161,6 +163,7 @@ function createCameraOverlayWindow({
     }
 
     window = new BrowserWindow({
+      title: WINDOW_TITLE,
       width,
       height,
       minWidth: MIN_SIZE.width,
@@ -192,6 +195,7 @@ function createCameraOverlayWindow({
     const cleanupBrowserZoomPolicy = installBrowserZoomPolicy(window.webContents);
     rendererReady = false;
     window.setContentProtection(true);
+    window.on('page-title-updated', (event) => event.preventDefault());
     window.setAlwaysOnTop(true, 'floating');
     window.on('move', schedulePlacementSave);
     window.on('moved', () => {

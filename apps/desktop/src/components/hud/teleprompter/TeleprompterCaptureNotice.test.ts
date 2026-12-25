@@ -5,8 +5,8 @@ import en from '~/i18n/en/editor.json';
 import TeleprompterCaptureNotice from './TeleprompterCaptureNotice.vue';
 
 const capture = vi.hoisted(() => ({
-  getTeleprompterCaptureHiding: vi.fn(),
-  enableTeleprompterCaptureHiding: vi.fn(),
+  getCaptureHiding: vi.fn(),
+  enableCaptureHiding: vi.fn(),
 }));
 vi.mock('~/api/capture', () => ({ capture }));
 
@@ -21,8 +21,8 @@ describe('TeleprompterCaptureNotice', () => {
   beforeEach(() => vi.resetAllMocks());
 
   it('warns that the script is recorded, then asks for a new login once hiding is installed', async () => {
-    capture.getTeleprompterCaptureHiding.mockResolvedValue('available');
-    capture.enableTeleprompterCaptureHiding.mockResolvedValue('restart-required');
+    capture.getCaptureHiding.mockResolvedValue('available');
+    capture.enableCaptureHiding.mockResolvedValue('restart-required');
     const wrapper = await mountNotice();
     expect(wrapper.text()).toContain(en.Teleprompter.captureVisible);
     await wrapper.get('button').trigger('click');
@@ -32,22 +32,26 @@ describe('TeleprompterCaptureNotice', () => {
   });
 
   it.each(['active', 'unsupported'])('stays out of the way when hiding is %s', async (state) => {
-    capture.getTeleprompterCaptureHiding.mockResolvedValue(state);
+    capture.getCaptureHiding.mockResolvedValue(state);
     expect((await mountNotice()).text()).toBe('');
   });
 
   it('never covers the script while reading', async () => {
-    capture.getTeleprompterCaptureHiding.mockResolvedValue('available');
+    capture.getCaptureHiding.mockResolvedValue('available');
     expect((await mountNotice(false)).text()).toBe('');
   });
 
-  it('reports a failed installation and keeps the action available', async () => {
-    capture.getTeleprompterCaptureHiding.mockResolvedValue('available');
-    capture.enableTeleprompterCaptureHiding.mockRejectedValue(new Error('read-only home'));
+  it('reports a failed installation until a new attempt succeeds', async () => {
+    capture.getCaptureHiding.mockResolvedValue('available');
+    capture.enableCaptureHiding.mockRejectedValueOnce(new Error('read-only home'));
+    capture.enableCaptureHiding.mockResolvedValueOnce('restart-required');
     const wrapper = await mountNotice();
     await wrapper.get('button').trigger('click');
     await flushPromises();
-    expect(wrapper.emitted('error')).toEqual([['read-only home']]);
-    expect(wrapper.get('button').attributes('disabled')).toBeUndefined();
+    expect(wrapper.get('[role="alert"]').text()).toBe('read-only home');
+    await wrapper.get('button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.text()).toBe(en.Teleprompter.captureRestart);
   });
 });

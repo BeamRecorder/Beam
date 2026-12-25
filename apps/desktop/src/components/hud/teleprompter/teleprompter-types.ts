@@ -73,9 +73,6 @@ export interface TeleprompterViewState {
   error: string;
 }
 
-/** Whether the desktop leaves the teleprompter out of recordings, on platforms that need setup for it. */
-export type TeleprompterCaptureHiding = 'unsupported' | 'available' | 'restart-required' | 'active';
-
 /** Native reader presentation, independent from window IPC and playback clocks. */
 export interface TeleprompterViewProps {
   document: TeleprompterDocument;

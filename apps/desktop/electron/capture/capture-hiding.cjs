@@ -11,9 +11,9 @@ const SHELL_SCHEMA = 'org.gnome.shell';
 const EXTENSIONS = 'org.gnome.Shell.Extensions';
 
 /**
- * Linux has no content protection. On GNOME, a bundled Shell extension leaves the teleprompter out of
- * recordings instead. States: `unsupported`, `available` (can be installed), `restart-required`
- * (GNOME only discovers new extensions at login) and `active`.
+ * Linux has no content protection. On GNOME, a bundled Shell extension leaves the camera preview and
+ * the teleprompter out of recordings instead. States: `unsupported`, `available` (can be installed or
+ * updated), `restart-required` (GNOME only loads new extension files at login) and `active`.
  */
 function createCaptureHiding({
   platform = process.platform,
@@ -58,14 +58,21 @@ function createCaptureHiding({
     if (!isGnomeWayland(platform, env)) return 'unsupported';
     const version = await callShell('org.freedesktop.DBus.Properties.Get', EXTENSIONS, 'ShellVersion');
     if (!metadata['shell-version'].includes(/\d+/.exec(version)?.[0])) return 'unsupported';
+    if ((await run('gsettings', ['get', SHELL_SCHEMA, 'disable-user-extensions'])).trim() === 'true')
+      return 'unsupported';
+    // GNOME reports the version it loaded at login, which can be older than the installed files.
     const info = await callShell(`${EXTENSIONS}.GetExtensionInfo`, metadata.uuid);
-    if (info.includes("'state': <1.0>")) return 'active';
+    if (info.includes("'state': <1.0>") && info.includes(`'version': <${metadata.version}.0>`)) return 'active';
     const enabled = (await readList('enabled-extensions')).includes(metadata.uuid);
     return enabled && (await isInstalled()) ? 'restart-required' : 'available';
   };
   const refresh = async () => {
-    state = 'unsupported'; // An unreadable state must not leave the script exposed inside a region.
-    state = await detect();
+    try {
+      state = await detect();
+    } catch (error) {
+      state = 'unsupported'; // An unreadable state must not leave the script exposed inside a region.
+      throw error;
+    }
     return state;
   };
 

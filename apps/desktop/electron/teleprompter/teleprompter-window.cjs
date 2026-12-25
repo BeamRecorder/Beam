@@ -2,7 +2,7 @@ const { BrowserWindow, screen } = require('electron');
 const path = require('path');
 const { developmentRendererUrl } = require('../lifecycle/development-session.cjs');
 const { placeOutsideRegion, regionRectangle } = require('./teleprompter-region.cjs');
-const { createCaptureHiding } = require('./capture-hiding.cjs');
+const { createCaptureHiding } = require('../capture/capture-hiding.cjs');
 const { createTeleprompterCheckpoint } = require('./teleprompter-checkpoint.cjs');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,7 +85,11 @@ function createTeleprompterWindow({
   };
   const setRegionConstraint = (options) => {
     regionRectangle(options);
-    if (process.platform !== 'linux' || captureHiding.isActive()) return;
+    if (process.platform !== 'linux') return;
+    if (captureHiding.isActive()) {
+      clearRegionConstraint();
+      return;
+    }
     const bounds =
       window && !window.isDestroyed()
         ? window.getBounds()
@@ -377,7 +381,9 @@ function createTeleprompterWindow({
     updateRegionConstraint(options) {
       if (regionConstraint) setRegionConstraint(options);
     },
-    toggleForRegion: (options) => {
+    toggleForRegion: async (options) => {
+      // A failed check counts as not hidden, so the window stays outside the region.
+      await captureHiding.refresh().catch((error) => console.error('Cannot check capture hiding:', error));
       setRegionConstraint(options);
       return toggle();
     },

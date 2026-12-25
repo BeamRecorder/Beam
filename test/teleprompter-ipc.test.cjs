@@ -94,6 +94,6 @@ test('forwards resize requests and the sender to native ownership validation', (
 
 test('exposes capture hiding state and activation to renderers', async () => {
   const { handlers } = createIpcFixture();
-  assert.equal(await handlers.get('teleprompter:capture-hiding')(), 'available');
-  assert.equal(await handlers.get('teleprompter:enable-capture-hiding')(), 'restart-required');
+  assert.equal(await handlers.get('capture-hiding:state')(), 'available');
+  assert.equal(await handlers.get('capture-hiding:enable')(), 'restart-required');
 });

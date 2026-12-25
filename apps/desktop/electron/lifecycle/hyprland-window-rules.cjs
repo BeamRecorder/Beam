@@ -2,7 +2,7 @@ const net = require('node:net');
 const path = require('node:path');
 
 const APP_CLASS = '^com\\.beam\\.app$';
-const OVERLAY_TITLE = '^Beam (Recorder|Countdown|Quick Snip|Region Selection|Recording Region|Teleprompter)$';
+const OVERLAY_TITLE = '^Beam (Recorder|Camera|Countdown|Quick Snip|Region Selection|Recording Region|Teleprompter)$';
 const MATCH_RULE = `/keyword windowrule border_size 0, no_shadow on, match:class ${APP_CLASS}, match:title ${OVERLAY_TITLE}`;
 
 function hyprlandRequest(socketPath, command, timeoutMs) {

@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
     @play="state.togglePlayback"
   >
     <template #notice>
-      <TeleprompterCaptureNotice :editing="state.isEditing.value" @error="state.error.value = $event" />
+      <TeleprompterCaptureNotice :editing="state.isEditing.value" />
     </template>
     <TeleprompterResizeHandle @error="state.error.value = $event" />
     <ToastProvider class="teleprompter-toasts" :dismiss-label="t('close')" />

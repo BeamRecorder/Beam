@@ -55,10 +55,12 @@ export function useHudState(props: HudProps, emit: HudEmit) {
       () => Boolean(props.recorderLauncherContext),
       props.prepareRecording,
     );
+  const selectedCameraId = ref('off');
   const { hudIssues, authorizeInteractionAccess, handleHudIssueAction } = useHudIssues(
     captureCatalog,
     shownError,
     interactionAccess,
+    selectedCameraId,
   );
 
   const selectedSourceId = ref<string | null>(null);
@@ -70,7 +72,6 @@ export function useHudState(props: HudProps, emit: HudEmit) {
       .map((source) => ({ value: source.id, label: source.label })),
     { value: 'off', label: t('cameraOff') },
   ]);
-  const selectedCameraId = ref('off');
 
   const micOptions = computed(() => [
     ...sources.value

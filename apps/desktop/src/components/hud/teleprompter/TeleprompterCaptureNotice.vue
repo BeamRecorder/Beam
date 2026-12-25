@@ -1,39 +1,22 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted } from 'vue';
 import Button from '~/ui/button/Button.vue';
-import { capture } from '~/api/capture';
 import { useTranslate } from '~/i18n/useTranslate';
-import type { TeleprompterCaptureHiding } from './teleprompter-types';
+import { useCaptureHiding } from '../useCaptureHiding';
 
 defineProps<{ editing: boolean }>();
-const emit = defineEmits<{ error: [message: string] }>();
 const { t } = useTranslate('Teleprompter');
-const hiding = ref<TeleprompterCaptureHiding>('unsupported');
-const busy = ref(false);
-const update = async (request: () => Promise<TeleprompterCaptureHiding>) => {
-  busy.value = true;
-  try {
-    hiding.value = await request();
-  } catch (error) {
-    emit('error', error instanceof Error ? error.message : String(error));
-  } finally {
-    busy.value = false;
-  }
-};
-onMounted(() => update(capture.getTeleprompterCaptureHiding));
+const { hiding, isBusy, error, refresh, enable } = useCaptureHiding();
+onMounted(refresh);
 </script>
 
 <template>
+  <div v-if="editing && error" class="capture-notice" role="alert">{{ error }}</div>
   <div v-if="editing && hiding === 'available'" class="capture-notice" role="status">
     <span>{{ t('captureVisible') }}</span>
-    <Button
-      variant="secondary"
-      size="xs"
-      :loading="busy"
-      :disabled="busy"
-      @click="update(capture.enableTeleprompterCaptureHiding)"
-      >{{ t('captureHide') }}</Button
-    >
+    <Button variant="secondary" size="xs" :loading="isBusy" :disabled="isBusy" @click="enable">{{
+      t('captureHide')
+    }}</Button>
   </div>
   <div v-else-if="editing && hiding === 'restart-required'" class="capture-notice" role="status">
     {{ t('captureRestart') }}

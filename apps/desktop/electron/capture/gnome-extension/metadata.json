@@ -1,0 +1,7 @@
+{
+  "uuid": "beam-window-privacy@com.beam.app",
+  "name": "Beam Window Privacy",
+  "description": "Keeps the Beam camera preview and teleprompter on your screen but out of recordings and screenshots.",
+  "shell-version": ["50"],
+  "version": 1
+}
