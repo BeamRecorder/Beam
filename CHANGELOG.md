@@ -4,6 +4,10 @@ User-facing changes to Beam are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Changing the speed of a clip no longer changes the pitch of its sound. Voices and music keep their character at every speed, in the Studio preview and in exports.
+
 ## [0.6.2] - 2026-11-17
 
 ### Added

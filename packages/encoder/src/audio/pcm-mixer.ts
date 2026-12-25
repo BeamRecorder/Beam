@@ -3,19 +3,14 @@ import type { AudioClip } from '@beam/engine/shared/composition-types';
 import { audioTransitionGainAt } from '@beam/engine/shared/clip-transitions';
 import { effectiveAudioClipGain } from '@beam/engine/shared/audio-gain';
 import { StreamingAudioLimiter } from '@beam/engine/shared/audio-limiter';
+import { stretchAudio } from '@beam/engine/shared/time-stretch';
+import type { AudioBlock } from '@beam/engine/shared/time-stretch-types';
 import type { ClipComposition } from '@beam/engine/shared/composition-types';
 import { createAudioGainSampler } from '@beam/engine/scene/audio-animation';
 
 export const EXPORT_AUDIO_RATE = 48_000;
 export const EXPORT_AUDIO_CHANNELS = 2;
 export const EXPORT_AUDIO_BLOCK_FRAMES = EXPORT_AUDIO_RATE;
-
-type DecodedBlock = {
-  start: number;
-  end: number;
-  rate: number;
-  channels: Float32Array[];
-};
 
 const stereoChannel = (channels: readonly Float32Array[], frame: number, right: boolean) => {
   if (channels.length === 1) return channels[0]?.[frame] ?? 0;
@@ -36,10 +31,36 @@ export function stereoSample(channels: readonly Float32Array[], frame: number): 
   return [stereoChannel(channels, frame, false), stereoChannel(channels, frame, true)];
 }
 
+const decodedBlock = (sample: AudioSample): AudioBlock => {
+  try {
+    const channels = Array.from({ length: sample.numberOfChannels }, (_, planeIndex) => {
+      const data = new Float32Array(sample.numberOfFrames);
+      sample.copyTo(data, { planeIndex, format: 'f32-planar' });
+      return data;
+    });
+    return {
+      start: sample.timestamp,
+      end: sample.timestamp + sample.duration,
+      sampleRate: sample.sampleRate,
+      channels,
+    };
+  } finally {
+    sample.close();
+  }
+};
+
+async function* decodedBlocks(
+  samples: AsyncIterableIterator<AudioSample>,
+): AsyncGenerator<AudioBlock, void, undefined> {
+  for await (const sample of samples) yield decodedBlock(sample);
+}
+
+/** Reads a clip at its timeline speed. Block times count timeline seconds from the clip's source in-point. */
 class ClipPcmReader {
   readonly clip: AudioClip;
-  private readonly iterator: AsyncIterator<AudioSample>;
-  private blocks: DecodedBlock[] = [];
+  private readonly samples: AsyncIterableIterator<AudioSample>;
+  private readonly iterator: AsyncIterator<AudioBlock>;
+  private blocks: AudioBlock[] = [];
   private ended = false;
   private closed = false;
   private readonly gainAt?: (timeMs: number) => number;
@@ -47,41 +68,26 @@ class ClipPcmReader {
   constructor(clip: AudioClip, track: InputAudioTrack, gainAt?: (timeMs: number) => number) {
     this.clip = clip;
     this.gainAt = gainAt;
-    this.iterator = new AudioSampleSink(track)
-      .samples(clip.sourceInMs / 1_000, (clip.sourceInMs + clip.sourceDurationMs) / 1_000, {
-        skipLiveWait: true,
-      })
-      [Symbol.asyncIterator]();
+    const sourceStart = clip.sourceInMs / 1_000;
+    const sourceEnd = (clip.sourceInMs + clip.sourceDurationMs) / 1_000;
+    this.samples = new AudioSampleSink(track).samples(sourceStart, sourceEnd, { skipLiveWait: true });
+    const blocks = decodedBlocks(this.samples);
+    this.iterator =
+      clip.playbackRate === 1
+        ? blocks
+        : stretchAudio(blocks, { rate: clip.playbackRate, sourceStart, sourceEnd, outputStart: sourceStart });
   }
 
-  async prepare(sourceEnd: number, signal: AbortSignal) {
-    while (!this.ended && (this.blocks.at(-1)?.end ?? -Infinity) < sourceEnd) {
+  async prepare(end: number, signal: AbortSignal) {
+    while (!this.ended && (this.blocks.at(-1)?.end ?? -Infinity) < end) {
       if (signal.aborted) throw new DOMException('Audio mixing cancelled.', 'AbortError');
       const next = await this.iterator.next();
       if (next.done) {
         this.ended = true;
         break;
       }
-      const sample = next.value;
-      if (signal.aborted) {
-        sample.close();
-        throw new DOMException('Audio mixing cancelled.', 'AbortError');
-      }
-      try {
-        const channels = Array.from({ length: sample.numberOfChannels }, (_, planeIndex) => {
-          const data = new Float32Array(sample.numberOfFrames);
-          sample.copyTo(data, { planeIndex, format: 'f32-planar' });
-          return data;
-        });
-        this.blocks.push({
-          start: sample.timestamp,
-          end: sample.timestamp + sample.duration,
-          rate: sample.sampleRate,
-          channels,
-        });
-      } finally {
-        sample.close();
-      }
+      if (signal.aborted) throw new DOMException('Audio mixing cancelled.', 'AbortError');
+      this.blocks.push(next.value);
     }
   }
 
@@ -93,12 +99,11 @@ class ClipPcmReader {
     const constantGain = effectiveAudioClipGain(this.clip);
     let blockIndex = 0;
     for (let timelineFrame = firstFrame; timelineFrame < lastFrame; timelineFrame += 1) {
-      const sourceTime =
-        this.clip.sourceInMs / 1_000 + (timelineFrame / EXPORT_AUDIO_RATE - clipStart) * this.clip.playbackRate;
-      while (blockIndex < this.blocks.length && sourceTime >= this.blocks[blockIndex]!.end) blockIndex += 1;
+      const time = this.clip.sourceInMs / 1_000 + timelineFrame / EXPORT_AUDIO_RATE - clipStart;
+      while (blockIndex < this.blocks.length && time >= this.blocks[blockIndex]!.end) blockIndex += 1;
       const block = this.blocks[blockIndex];
-      if (!block || sourceTime < block.start) continue;
-      const position = Math.max(0, (sourceTime - block.start) * block.rate);
+      if (!block || time < block.start) continue;
+      const position = Math.max(0, (time - block.start) * block.sampleRate);
       const length = block.channels[0]!.length;
       const first = Math.min(length - 1, Math.floor(position));
       const second = Math.min(length - 1, first + 1);
@@ -115,8 +120,8 @@ class ClipPcmReader {
     }
   }
 
-  discardBefore(sourceTime: number) {
-    const firstUseful = this.blocks.findIndex((block) => block.end >= sourceTime);
+  discardBefore(time: number) {
+    const firstUseful = this.blocks.findIndex((block) => block.end >= time);
     if (firstUseful === -1) this.blocks = [];
     else if (firstUseful > 0) this.blocks.splice(0, firstUseful);
   }
@@ -126,7 +131,8 @@ class ClipPcmReader {
     this.closed = true;
     this.ended = true;
     this.blocks = [];
-    await this.iterator.return?.();
+    // Closing the decoder directly also covers a clip whose audio was never requested.
+    await this.samples.return?.();
   }
 }
 
@@ -171,12 +177,10 @@ export function createProgressiveAudioMixer(
           const clipEnd = clipStart + reader.clip.timelineDurationMs / 1_000;
           if (clipEnd <= blockStart || clipStart >= blockEnd) continue;
           const activeEnd = Math.min(blockEnd, clipEnd);
-          const sourceEnd = reader.clip.sourceInMs / 1_000 + (activeEnd - clipStart) * reader.clip.playbackRate;
-          await reader.prepare(sourceEnd + 1 / EXPORT_AUDIO_RATE, signal);
+          const sourceStart = reader.clip.sourceInMs / 1_000;
+          await reader.prepare(sourceStart + activeEnd - clipStart + 1 / EXPORT_AUDIO_RATE, signal);
           reader.mixInto(output, startFrame, frameCount);
-          const sourceStart =
-            reader.clip.sourceInMs / 1_000 + (Math.max(blockStart, clipStart) - clipStart) * reader.clip.playbackRate;
-          reader.discardBefore(sourceStart - 1 / EXPORT_AUDIO_RATE);
+          reader.discardBefore(sourceStart + Math.max(blockStart, clipStart) - clipStart - 1 / EXPORT_AUDIO_RATE);
         }
         if (index !== previousBlock + 1) limiter.reset();
         limiter.processInterleaved(output, EXPORT_AUDIO_CHANNELS, EXPORT_AUDIO_RATE);

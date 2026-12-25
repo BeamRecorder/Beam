@@ -53,6 +53,15 @@ type FakeCompressor = {
   disconnect: ReturnType<typeof vi.fn>;
 };
 
+const audioBuffer = (channels: Float32Array[], sampleRate = 48_000) =>
+  ({
+    numberOfChannels: channels.length,
+    length: channels[0]!.length,
+    duration: channels[0]!.length / sampleRate,
+    sampleRate,
+    getChannelData: (channel: number) => channels[channel]!,
+  }) as unknown as AudioBuffer;
+
 class FakeAudioContext {
   static instances: FakeAudioContext[] = [];
   state: AudioContextState = 'running';
@@ -113,6 +122,13 @@ class FakeAudioContext {
     return compressor as unknown as DynamicsCompressorNode;
   }
 
+  createBuffer(channels: number, length: number, sampleRate: number) {
+    return audioBuffer(
+      Array.from({ length: channels }, () => new Float32Array(length)),
+      sampleRate,
+    );
+  }
+
   createBufferSource() {
     const source: FakeSource = {
       buffer: null,
@@ -164,12 +180,12 @@ const composition = (clips: AudioClip[] = [clip('clip-1')], assets = [asset()]):
   clips,
 });
 
-const iterator = (chunks: Array<{ timestamp: number; duration: number }>) => {
+const iterator = (chunks: Array<{ timestamp: number; duration: number; buffer?: AudioBuffer }>) => {
   let index = 0;
   return {
     next: vi.fn(async () => {
       const value = chunks[index++];
-      return value ? { done: false, value: { ...value, buffer: { id: index } } } : { done: true, value: undefined };
+      return value ? { done: false, value: { buffer: { id: index }, ...value } } : { done: true, value: undefined };
     }),
     return: vi.fn(async () => ({ done: true, value: undefined })),
     [Symbol.asyncIterator]() {
@@ -412,10 +428,14 @@ describe('AudioPlaybackScheduler', () => {
     await scheduler.play(0, 1);
     scheduler.pause(0);
     expect(runtime.buffersFactory).not.toHaveBeenCalled();
-    runtime.buffersFactory.mockImplementation(() => iterator([{ timestamp: 3, duration: 0.5 }]));
+    const buffer = audioBuffer([new Float32Array(48_000)]);
+    runtime.buffersFactory.mockImplementation(() => iterator([{ timestamp: 3, duration: 1, buffer }]));
     await scheduler.seek(60.5, 3, true);
     expect(runtime.buffersFactory).toHaveBeenCalledWith(3, 4);
-    expect(FakeAudioContext.instances[0]!.sources[0]!.start).toHaveBeenCalledWith(0, 0, 0.5);
+    const starts = FakeAudioContext.instances[0]!.sources.map((source) => source.start.mock.calls[0]!);
+    expect(starts[0]).toEqual([0, 0, expect.closeTo(0.1, 6)]);
+    const [when, , duration] = starts.at(-1) as [number, number, number];
+    expect(when + duration).toBeCloseTo(0.5, 6);
     scheduler.dispose();
   });
 
@@ -669,9 +689,8 @@ describe('AudioPlaybackScheduler', () => {
     scheduler.dispose();
   });
 
-  it('applies source trims, timeline offsets, playback rate, clip volume, and master volume', async () => {
-    const wrapped = [{ timestamp: 1.5, duration: 1 }];
-    runtime.buffersFactory.mockImplementation(() => iterator(wrapped));
+  it('applies source trims, timeline offsets, clip volume, and master volume', async () => {
+    runtime.buffersFactory.mockImplementation(() => iterator([{ timestamp: 1.5, duration: 1 }]));
     const scheduler = new AudioPlaybackScheduler();
     await scheduler.loadComposition(
       composition([
@@ -679,20 +698,59 @@ describe('AudioPlaybackScheduler', () => {
           timelineStartMs: 2_000,
           sourceInMs: 1_000,
           sourceDurationMs: 2_000,
-          timelineDurationMs: 1_000,
-          playbackRate: 2,
+          timelineDurationMs: 2_000,
           volume: 150,
         }),
       ]),
     );
-    await scheduler.play(2.5, 1);
+    await scheduler.play(3, 1);
     const context = FakeAudioContext.instances[0]!;
-    const source = context.sources[0]!;
-    expect(source.playbackRate.value).toBe(2);
-    expect(source.start).toHaveBeenCalledWith(0, 0.5, 0.5);
+    expect(context.sources[0]!.start).toHaveBeenCalledWith(0, 0.5, 0.5);
     expect(context.gains[1]!.gain.value).toBe(1.5);
     scheduler.setVolume(125);
     expect(context.gains[0]!.gain.setTargetAtTime).toHaveBeenCalledWith(1, 0, 0.004);
+    scheduler.dispose();
+  });
+
+  it.each([0.5, 2])('plays a clip at %s× speed with its original pitch', async (rate) => {
+    const frequency = 440;
+    const source = Float32Array.from({ length: 96_000 }, (_, frame) =>
+      Math.sin((2 * Math.PI * frequency * frame) / 48_000),
+    );
+    const chunks = Array.from({ length: 100 }, (_, index) => ({
+      timestamp: 1 + index * 0.02,
+      duration: 0.02,
+      buffer: audioBuffer([source.subarray(index * 960, (index + 1) * 960)]),
+    }));
+    runtime.buffersFactory.mockImplementation(() => iterator(chunks));
+    const scheduler = new AudioPlaybackScheduler();
+    await scheduler.loadComposition(
+      composition([
+        clip('fast', {
+          timelineStartMs: 250,
+          sourceInMs: 1_000,
+          sourceDurationMs: 2_000,
+          timelineDurationMs: 2_000 / rate,
+          playbackRate: rate,
+        }),
+      ]),
+    );
+    await scheduler.play(0, 1);
+    const { sources } = FakeAudioContext.instances[0]!;
+    let time = 0.25;
+    const played: number[] = [];
+    for (const { buffer, playbackRate, start } of sources) {
+      expect(playbackRate.value).toBe(1);
+      const [when, offset, duration] = start.mock.calls[0] as [number, number, number];
+      expect(when).toBeCloseTo(time, 6);
+      expect(offset).toBeCloseTo(0, 6);
+      time = when + duration;
+      played.push(...buffer!.getChannelData(0));
+    }
+    expect(time).toBeGreaterThan(1);
+    expect(time).toBeLessThanOrEqual(0.25 + 2 / rate + 1e-6);
+    const crossings = played.filter((value, index) => index > 0 && value >= 0 && played[index - 1]! < 0).length;
+    expect((crossings / played.length) * 48_000).toBeCloseTo(frequency, -1);
     scheduler.dispose();
   });
 

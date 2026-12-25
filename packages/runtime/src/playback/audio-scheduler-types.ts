@@ -10,7 +10,6 @@ export interface AudioConsumer {
   clip: AudioClip;
   decoder: AudioAssetDecoder;
   sourceStart: number;
-  sourceEnd: number;
   iterator: AsyncIterator<WrappedAudioBuffer> | null;
   pending: WrappedAudioBuffer | null;
   ended: boolean;

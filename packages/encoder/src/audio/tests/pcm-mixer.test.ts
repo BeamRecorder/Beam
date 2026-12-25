@@ -336,45 +336,59 @@ describe('progressive PCM export mixer', () => {
     expect(sample.close).toHaveBeenCalledOnce();
   });
 
-  it('resamples with linear interpolation and supports playback rate', async () => {
-    const sample = inputSample([[0, 1, 0]], 24_000, 0);
+  it('resamples with linear interpolation', async () => {
+    const sample = inputSample([[0, 0.5, 0]], 24_000, 0);
     const mixer = createProgressiveAudioMixer(
-      [
-        clip('fast', 'asset', {
-          timelineDurationMs: 0.0625,
-          sourceDurationMs: 0.125,
-          playbackRate: 2,
-        }),
-      ],
+      [clip('slow-rate', 'asset', { timelineDurationMs: 0.125, sourceDurationMs: 0.125 })],
       new Map([['asset', track(sample)]]),
-      0.0000625,
+      0.000125,
     );
 
     const result = await mixer.mixBlock(0, new AbortController().signal);
     const values = outputValues(result as unknown as InstanceType<typeof runtime.TestAudioSample>);
-    expect(values).toHaveLength(6);
-    expect(values[0]).toBe(0);
-    expect(values[1]).toBe(0);
-    expect(values[2]).toBeCloseTo(limiterThresholdGain, 6);
-    expect(values[3]).toBeCloseTo(limiterThresholdGain, 6);
-    expect(values[4]).toBe(0);
-    expect(values[5]).toBe(0);
+    [0, 0, 0.25, 0.25, 0.5, 0.5, 0.25, 0.25, 0, 0].forEach((value, index) =>
+      expect(values[index]).toBeCloseTo(value, 6),
+    );
   });
 
-  it.each([
-    { rate: 0.25, source: [0, 1, 0, -1, 0], expected: [0, 0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75] },
-    { rate: 4, source: [0, 0, 0, 0, 1], expected: [0, 0, limiterThresholdGain, limiterThresholdGain] },
-  ])('supports the playback-rate boundary $rate×', async ({ rate, source, expected }) => {
+  it.each([0.25, 0.5, 1.5, 2, 4])('exports a clip at %s× speed with its original pitch', async (rate) => {
+    const sampleRate = 44_100;
+    const frequency = 330;
+    const seconds = 2;
+    const source = Array.from(
+      { length: seconds * sampleRate },
+      (_, frame) => 0.5 * Math.sin((2 * Math.PI * frequency * frame) / sampleRate),
+    );
+    const samples = Array.from({ length: Math.ceil(source.length / 1_024) }, (_, index) =>
+      inputSample([source.slice(index * 1_024, (index + 1) * 1_024)], sampleRate, (index * 1_024) / sampleRate),
+    );
+    const duration = seconds / rate;
     const mixer = createProgressiveAudioMixer(
-      [clip('rate', 'asset', { playbackRate: rate, timelineDurationMs: 1, sourceDurationMs: 1 })],
-      new Map([['asset', track(inputSample([source], 48_000))]]),
-      expected.length / 2 / 48_000,
+      [
+        clip('speed', 'asset', {
+          playbackRate: rate,
+          timelineDurationMs: duration * 1_000,
+          sourceDurationMs: seconds * 1_000,
+        }),
+      ],
+      new Map([['asset', track(...samples)]]),
+      duration,
     );
 
-    const result = await mixer.mixBlock(0, new AbortController().signal);
-    const values = outputValues(result as unknown as InstanceType<typeof runtime.TestAudioSample>);
-    expect(values).toHaveLength(expected.length);
-    expected.forEach((value, index) => expect(values[index]).toBeCloseTo(value, 6));
+    const left: number[] = [];
+    for (let index = 0; index < mixer.blockCount; index += 1) {
+      const result = await mixer.mixBlock(index, new AbortController().signal);
+      outputValues(result as unknown as InstanceType<typeof runtime.TestAudioSample>).forEach((value, position) => {
+        if (position % 2 === 0) left.push(value);
+      });
+    }
+    expect(left).toHaveLength(Math.ceil(duration * 48_000));
+    const crossings = left.filter((value, index) => index > 0 && value >= 0 && left[index - 1]! < 0).length;
+    expect(Math.abs(crossings / duration - frequency)).toBeLessThan(frequency * 0.02);
+    const loudness = Math.sqrt(left.reduce((sum, value) => sum + value * value, 0) / left.length);
+    expect(loudness).toBeCloseTo(0.5 * Math.SQRT1_2, 2);
+    for (const sample of samples) expect(sample.close.mock.calls.length).toBeLessThanOrEqual(1);
+    await mixer.dispose();
   });
 
   it('closes a decoded sample and aborts when cancellation happens during decoding', async () => {
