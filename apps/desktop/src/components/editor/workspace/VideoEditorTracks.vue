@@ -60,6 +60,7 @@ const {
   reportTimelinePasteError,
   pasteTimelineItem,
   lockTimelineSelection,
+  linkTimelineClips,
   closeTimelineGap,
   moveTimelineSelection,
   deleteTimelineSelection,
@@ -113,6 +114,7 @@ const { project } = toRefs(workspace.props);
       @select:track="selectEditorTrack"
       @select:item="handleTimelineItemSelection"
       @lock:selection="lockTimelineSelection"
+      @link:clips="linkTimelineClips"
       @remove:gap="closeTimelineGap"
       @select:box="
         finishCrop();

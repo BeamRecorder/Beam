@@ -8,6 +8,7 @@ import { unlinkRecordingSidecars } from '@beam/engine/composition/recording-side
 import type { RecordingSidecarUnlink } from '@beam/engine/composition/recording-sidecar-types';
 import { removeTimelineGap } from '@beam/engine/composition/timeline-gaps';
 import type { TimelineGap, TimelineLockRequest } from '@beam/engine/composition/timeline-lock-types';
+import { isLinkedEditing } from '~/components/editor/composables/linked-editing';
 import { useLinkedClipDeletion } from '~/components/editor/composables/useLinkedClipDeletion';
 import { isAudioClip } from '@beam/engine/shared/composition-types';
 import type { TimelinePasteRequest } from '~/components/editor/timeline/composables/timeline-clipboard-types';
@@ -15,8 +16,13 @@ import { pasteTimelineClipboard } from '~/components/editor/timeline/composables
 import type { AddVisualElementRequest } from '@beam/engine/composition/visual-element-types';
 import { useTimelineClipboardFeedback } from '~/components/editor/timeline/composables/useTimelineClipboardFeedback';
 import type { TimelineElementKind } from '../timeline/timeline-element-types';
+import { executeCompositionCommand } from '@beam/engine/commands/composition-commands';
 import { shiftTimelineSelection } from '@beam/engine/composition/timeline-edit-operations';
-import type { TimelineSelectionDelete, TimelineSelectionMove } from '../timeline/composables/timeline-tracks-types';
+import type {
+  TimelineLinkRequest,
+  TimelineSelectionDelete,
+  TimelineSelectionMove,
+} from '../timeline/composables/timeline-tracks-types';
 import type { EditorWorkspaceState, EditorWorkspaceHistory, EditorWorkspaceSelection } from './workspace-types';
 export function useEditorWorkspaceTimeline(
   state: EditorWorkspaceState,
@@ -147,6 +153,16 @@ export function useEditorWorkspaceTimeline(
     commitNow(createEditorSnapshot());
     editorState.scheduleSave();
   };
+  const linkTimelineClips = (request: TimelineLinkRequest) => {
+    finishCrop();
+    commitNow(createEditorSnapshot());
+    composition.value = executeCompositionCommand(composition.value, {
+      type: request.linked ? 'clip.link' : 'clip.unlink',
+      payload: { clipIds: request.clipIds },
+    });
+    commitNow(createEditorSnapshot());
+    editorState.scheduleSave();
+  };
   const lockTimelineSelection = (request: TimelineLockRequest) => {
     finishCrop();
     commitNow(createEditorSnapshot());
@@ -172,6 +188,7 @@ export function useEditorWorkspaceTimeline(
       zoomElements: zoomElements.value,
       selection: request,
       deltaMs: request.deltaMs,
+      linked: isLinkedEditing.value,
     });
     if (next.deltaMs === 0) return;
     composition.value = next.composition;
@@ -210,6 +227,7 @@ export function useEditorWorkspaceTimeline(
     pasteTimelineItem,
     unlinkSidecars,
     lockTimelineSelection,
+    linkTimelineClips,
     closeTimelineGap,
     moveTimelineSelection,
     deleteTimelineSelection,

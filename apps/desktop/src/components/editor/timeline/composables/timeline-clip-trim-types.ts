@@ -1,5 +1,4 @@
 import type { Ref } from 'vue';
-import type { Clip } from '@beam/engine/shared/composition-types';
 import type { TimelineTracksEmits, TimelineTracksProps } from './timeline-tracks-types';
 
 export interface TimelineClipTrimOptions {
@@ -16,7 +15,6 @@ export interface TimelineClipTrimOptions {
     durationMs: number;
     atLimit?: boolean;
   } | null>;
-  linkedIdsFor: (clip: Clip) => string[];
   clearLinkedPreview: (ids: string[]) => void;
   resolveMsPerPx: () => {
     baseDurationMs: number;

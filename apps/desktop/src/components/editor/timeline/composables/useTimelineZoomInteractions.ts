@@ -1,4 +1,5 @@
 import { recordingMoveSelection } from '@beam/engine/composition/recording-sidecars';
+import { isLinkedEditing } from '~/components/editor/composables/linked-editing';
 import { timelineMovePreviews } from './timeline-composition-preview';
 import { markRaw, type Ref } from 'vue';
 import type { ZoomElement } from '@beam/engine/zoom/zoom-types';
@@ -47,12 +48,14 @@ export function useTimelineZoomInteractions(options: {
     const initialScrollLeft = options.tracksScrollRef.value?.scrollLeft ?? 0;
     const { baseDurationMs, width: baseRulerWidth, msPerPx, visualScale } = options.resolveMsPerPx();
     const explicitlySelected = options.props.selectedZoomIds?.includes(zoom.id) ?? false;
-    const linked = recordingMoveSelection(options.props.composition, options.props.zoomElements, {
+    const linked = isLinkedEditing.value;
+    const selection = {
       clipIds: explicitlySelected ? (options.props.selectedClipIds ?? []) : [],
       zoomIds: explicitlySelected && options.props.selectedZoomIds?.length ? options.props.selectedZoomIds : [zoom.id],
-    });
-    const clipIds = [...linked.clipIds];
-    const zoomIds = [...linked.zoomIds];
+    };
+    const moved = recordingMoveSelection(options.props.composition, options.props.zoomElements, selection, linked);
+    const clipIds = [...moved.clipIds];
+    const zoomIds = [...moved.zoomIds];
     options.movingClipIds.value = clipIds;
     options.isMoving.value = true;
     const clipIdSet = new Set(clipIds);
@@ -61,6 +64,7 @@ export function useTimelineZoomInteractions(options: {
       composition: options.props.composition,
       zoomElements: options.props.zoomElements,
       selection: { clipIds, zoomIds },
+      linked,
     });
     let lastPreview: ReturnType<typeof previewMove> | null = null;
     const selectedClips = options.props.composition.clips.filter((clip) => clipIdSet.has(clip.id));

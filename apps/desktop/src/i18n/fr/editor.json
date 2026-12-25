@@ -186,6 +186,8 @@
     "zoomIn": "Zoomer",
     "snappingOn": "Aimantage magnétique actif",
     "snappingOff": "Aimantage désactivé",
+    "linkedEditingOn": "Édition liée activée : les modifications s’appliquent aussi aux clips liés",
+    "linkedEditingOff": "Édition liée désactivée : les modifications s’appliquent uniquement au clip sélectionné",
     "fullscreenPreview": "Aperçu en plein écran",
     "exitFullscreenPreview": "Quitter l’aperçu en plein écran",
     "timelineZoom": "Zoom de la timeline",
@@ -252,6 +254,8 @@
     "clipboardEmpty": "Copiez un élément de la timeline avant de le coller.",
     "lock": "Verrouiller",
     "unlock": "Déverrouiller",
+    "linkClips": "Lier les clips",
+    "unlinkClips": "Délier",
     "locked": "Verrouillé",
     "removeGap": "Supprimer l’espace",
     "removeGapBlocked": "Impossible de supprimer cet espace : un autre clip ou zoom le chevauche, ou un élément lié est verrouillé.",
@@ -595,7 +599,7 @@
   },
   "RecordingSidecarLinks": {
     "title": "Liens des pistes associées",
-    "description": "Les éléments liés suivent cet enregistrement. Déliez un élément pour conserver sa position lorsque vous déplacez l’enregistrement.",
+    "description": "Déplacer, couper, rogner ou changer la vitesse s’applique aussi à ces éléments liés. Déliez un élément pour le modifier séparément.",
     "unlinkOne": "Délier {name}",
     "unlink": "Délier",
     "unlinkAll": "Tout délier"

@@ -186,6 +186,8 @@
     "zoomIn": "Aumentar zoom",
     "snappingOn": "Ajuste magnético ativado",
     "snappingOff": "Ajuste magnético desativado",
+    "linkedEditingOn": "Edição vinculada ativada: as alterações também se aplicam aos clipes vinculados",
+    "linkedEditingOff": "Edição vinculada desativada: as alterações se aplicam só ao clipe selecionado",
     "fullscreenPreview": "Prévia em tela cheia",
     "exitFullscreenPreview": "Sair da prévia em tela cheia",
     "timelineZoom": "Zoom da linha do tempo",
@@ -252,6 +254,8 @@
     "clipboardEmpty": "Copie um item da linha do tempo antes de colar.",
     "lock": "Bloquear",
     "unlock": "Desbloquear",
+    "linkClips": "Vincular clipes",
+    "unlinkClips": "Desvincular",
     "locked": "Bloqueado",
     "removeGap": "Remover intervalo",
     "removeGapBlocked": "Não é possível remover o intervalo: outro clipe ou zoom se sobrepõe, ou um item vinculado está bloqueado.",
@@ -595,7 +599,7 @@
   },
   "RecordingSidecarLinks": {
     "title": "Itens vinculados",
-    "description": "Os itens vinculados se movem com esta gravação. Desvincule um item para manter sua posição ao mover a gravação.",
+    "description": "Mover, cortar, aparar ou mudar a velocidade também se aplica a estes itens vinculados. Desvincule um item para editá-lo separadamente.",
     "unlinkOne": "Desvincular {name}",
     "unlink": "Desvincular",
     "unlinkAll": "Desvincular todos"

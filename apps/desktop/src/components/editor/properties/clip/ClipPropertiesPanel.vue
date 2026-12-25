@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import type { ClipPropertiesEmits } from './clip-properties-types';
 import { computed, ref } from 'vue';
+import PlaybackSpeedControl from './PlaybackSpeedControl.vue';
 import CropControls from './CropControls.vue';
 import ClipAppearanceControls from './ClipAppearanceControls.vue';
 import TransformControls from '../shared/TransformControls.vue';
 import type { SelectedClipProperties } from '../properties-panel-types';
-import BigSlider from '~/ui/slider/BigSlider.vue';
 import Button from '~/ui/button/Button.vue';
-import ButtonGroup from '~/ui/button/ButtonGroup.vue';
 import Accordion from '~/ui/accordion/Accordion.vue';
 import TimelineClickEmptyState from './TimelineClickEmptyState.vue';
 import { RotateCcw } from '@lucide/vue';
@@ -30,8 +29,6 @@ const isVisual = computed(
 const hasPlacement = computed(
   () => !!props.selectedClip?.clipTransform && !isSplitCameraLayout(props.selectedClip.cameraLayoutPreset ?? 'custom'),
 );
-const speedPresets = [0.5, 1, 1.5, 2, 3];
-const currentPlaybackRate = computed(() => Math.round((props.selectedClip?.playbackRate ?? 1) * 100) / 100);
 </script>
 
 <template>
@@ -126,29 +123,10 @@ const currentPlaybackRate = computed(() => Math.round((props.selectedClip?.playb
         :title="t('playbackSpeed')"
         data-clip-section="speed"
       >
-        <div class="section-block">
-          <BigSlider
-            :model-value="currentPlaybackRate"
-            :default-value="1"
-            :min="0.25"
-            :max="4"
-            :step="0.05"
-            :label="t('playbackSpeed')"
-            :format-value="(value) => `${value.toFixed(2)}×`"
-            @update:model-value="emit('update:playbackRate', $event)"
-          />
-          <ButtonGroup full variant="neutral" size="xs">
-            <Button
-              v-for="preset in speedPresets"
-              :key="preset"
-              class="preset-pill"
-              :variant="Math.abs(currentPlaybackRate - preset) < 0.04 ? 'selected' : 'ghost'"
-              size="xs"
-              @click="emit('update:playbackRate', preset)"
-              >{{ preset }}×</Button
-            >
-          </ButtonGroup>
-        </div>
+        <PlaybackSpeedControl
+          :playback-rate="selectedClip.playbackRate"
+          @update:playback-rate="emit('update:playbackRate', $event)"
+        />
       </Accordion>
       <slot name="sidecars" />
     </div>

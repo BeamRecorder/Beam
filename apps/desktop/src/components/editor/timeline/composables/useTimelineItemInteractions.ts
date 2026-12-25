@@ -2,6 +2,7 @@ import { matchesGesture } from '~/shortcuts/action-bindings';
 import { recordingMoveSelection } from '@beam/engine/composition/recording-sidecars';
 import { selectionHasLocks } from '@beam/engine/composition/timeline-locks';
 import { computed, onBeforeUnmount } from 'vue';
+import { isLinkedEditing } from '~/components/editor/composables/linked-editing';
 import type { TimelineItemKind, TimelineSelectionIntent } from './timeline-tracks-types';
 import type { TimelineItemInteractions, TimelineItemInteractionsOptions } from './timeline-item-interactions-types';
 import type { Clip } from '@beam/engine/shared/composition-types';
@@ -84,10 +85,15 @@ export function useTimelineItemInteractions(options: TimelineItemInteractionsOpt
       selectionHasLocks(
         options.props.composition,
         options.props.zoomElements,
-        recordingMoveSelection(options.props.composition, options.props.zoomElements, {
-          clipIds: selectedClipIdSet.value.has(clip.id) ? [...selectedClipIdSet.value] : [clip.id],
-          zoomIds: selectedClipIdSet.value.has(clip.id) ? [...selectedZoomIdSet.value] : [],
-        }),
+        recordingMoveSelection(
+          options.props.composition,
+          options.props.zoomElements,
+          {
+            clipIds: selectedClipIdSet.value.has(clip.id) ? [...selectedClipIdSet.value] : [clip.id],
+            zoomIds: selectedClipIdSet.value.has(clip.id) ? [...selectedZoomIdSet.value] : [],
+          },
+          isLinkedEditing.value,
+        ),
       )
     )
       return;
@@ -108,10 +114,15 @@ export function useTimelineItemInteractions(options: TimelineItemInteractionsOpt
       selectionHasLocks(
         options.props.composition,
         options.props.zoomElements,
-        recordingMoveSelection(options.props.composition, options.props.zoomElements, {
-          clipIds: selectedZoomIdSet.value.has(zoom.id) ? [...selectedClipIdSet.value] : [],
-          zoomIds: selectedZoomIdSet.value.has(zoom.id) ? [...selectedZoomIdSet.value] : [zoom.id],
-        }),
+        recordingMoveSelection(
+          options.props.composition,
+          options.props.zoomElements,
+          {
+            clipIds: selectedZoomIdSet.value.has(zoom.id) ? [...selectedClipIdSet.value] : [],
+            zoomIds: selectedZoomIdSet.value.has(zoom.id) ? [...selectedZoomIdSet.value] : [zoom.id],
+          },
+          isLinkedEditing.value,
+        ),
       )
     )
       return;

@@ -89,6 +89,12 @@ export interface TimelineSelectionDelete extends TimelineSelectionIds {
   mode: 'lift' | 'ripple' | 'smart';
 }
 
+/** Join the clips so edits apply to all of them, or take them out of their links. */
+export interface TimelineLinkRequest {
+  clipIds: string[];
+  linked: boolean;
+}
+
 export interface TimelineTracksEmits {
   (event: 'add:element', kind: TimelineElementKind): void;
   (event: 'update:currentTime', value: number): void;
@@ -100,6 +106,7 @@ export interface TimelineTracksEmits {
   (event: 'select:item', selection: TimelineItemSelectionRequest): void;
   (event: 'select:all'): void;
   (event: 'lock:selection', request: TimelineLockRequest): void;
+  (event: 'link:clips', request: TimelineLinkRequest): void;
   (event: 'remove:gap', gap: TimelineGap): void;
   (event: 'select:box', selection: TimelineSelectionIds): void;
   (event: 'toggle:clip', clipId: string): void;

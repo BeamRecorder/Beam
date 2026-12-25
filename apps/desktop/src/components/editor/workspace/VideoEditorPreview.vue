@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isLinkedEditing } from '~/components/editor/composables/linked-editing';
 import EditorCanvas from '~/components/editor/canvas/EditorCanvas.vue';
 import CanvasToolbar from '~/components/editor/canvas/CanvasToolbar.vue';
 import TimelineToolbar from '~/components/editor/timeline/TimelineToolbar.vue';
@@ -249,6 +250,7 @@ useActionShortcuts(
         :is-canvas-fullscreen="canvasFullscreen.isFullscreen.value"
         v-model:zoom-level="timelineZoomLevel"
         v-model:is-snapping-enabled="isSnappingEnabled"
+        v-model:is-linked-editing="isLinkedEditing"
         v-model:preview-quality="previewQuality"
         :performance-snapshot="performanceSnapshot"
         @update:is-playing="handlePlayingIntent"

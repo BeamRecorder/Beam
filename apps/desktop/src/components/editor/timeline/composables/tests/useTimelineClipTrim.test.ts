@@ -77,7 +77,6 @@ function setup(snapping = false) {
     previewDurationMs: ref(null),
     clipPreview: ref({}),
     activeTrimState: ref(null),
-    linkedIdsFor: () => [clip.id],
     clearLinkedPreview: (ids) => {
       const preview = { ...options.clipPreview.value };
       ids.forEach((id) => delete preview[id]);

@@ -186,6 +186,8 @@
     "zoomIn": "Aumenta zoom",
     "snappingOn": "Aggancio magnetico attivato",
     "snappingOff": "Aggancio magnetico disattivato",
+    "linkedEditingOn": "Modifica collegata attiva: le modifiche si applicano anche alle clip collegate",
+    "linkedEditingOff": "Modifica collegata disattivata: le modifiche si applicano solo alla clip selezionata",
     "fullscreenPreview": "Anteprima a schermo intero",
     "exitFullscreenPreview": "Esci dall’anteprima a schermo intero",
     "timelineZoom": "Zoom della timeline",
@@ -252,6 +254,8 @@
     "clipboardEmpty": "Copia un elemento della timeline prima di incollarlo.",
     "lock": "Blocca",
     "unlock": "Sblocca",
+    "linkClips": "Collega clip",
+    "unlinkClips": "Scollega",
     "locked": "Bloccato",
     "removeGap": "Rimuovi spazio",
     "removeGapBlocked": "Impossibile rimuovere lo spazio: un altro clip o zoom si sovrappone oppure un elemento collegato è bloccato.",
@@ -595,7 +599,7 @@
   },
   "RecordingSidecarLinks": {
     "title": "Elementi collegati",
-    "description": "Gli elementi collegati si spostano con questa registrazione. Scollega un elemento per mantenerne la posizione quando sposti la registrazione.",
+    "description": "Spostare, tagliare, rifilare o cambiare velocità si applica anche a questi elementi collegati. Scollega un elemento per modificarlo da solo.",
     "unlinkOne": "Scollega {name}",
     "unlink": "Scollega",
     "unlinkAll": "Scollega tutto"

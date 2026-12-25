@@ -1,4 +1,5 @@
 import { useClipTrackProperties } from './useClipTrackProperties';
+import { isLinkedEditing } from './linked-editing';
 import { setClipRotation } from '@beam/engine/commands/clip-rotation';
 import { cropSourceDimensions } from '@beam/engine/layout/crop/crop-pixels';
 import { computed, ref, watch, type Ref } from 'vue';
@@ -225,7 +226,7 @@ export function useSelectedClips(options: { composition: Ref<ClipComposition>; a
   const updateSelectedRate = (rate: number) =>
     updateCompositionEach(
       (clip) => !isCaptionClip(clip) && !isColorClip(clip) && !isShapeClip(clip) && !isBlurClip(clip),
-      (next, id) => setPlaybackRate(next, id, rate),
+      (next, id) => setPlaybackRate(next, id, rate, isLinkedEditing.value),
     );
   const updateSelectedVolume = (volume: number) =>
     updateCompositionEach(isAudioClip, (next, id) => setVolume(next, id, volume));

@@ -4,6 +4,7 @@ import { createDefaultClipAppearance } from '@beam/engine/shared/composition-def
 import { createComposition } from '@beam/engine/commands/clip-engine';
 import type { ClipComposition, MediaAsset, VisualClip } from '@beam/engine/shared/composition-types';
 import type { ZoomElement } from '@beam/engine/zoom/zoom-types';
+import { isLinkedEditing } from '../linked-editing';
 import { useLinkedClipDeletion } from '../useLinkedClipDeletion';
 
 const asset = (id: string): MediaAsset => ({
@@ -100,7 +101,10 @@ const createDeletion = ({
 
 const clipAt = (value: ClipComposition, id: string) => value.clips.find((entry) => entry.id === id);
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  isLinkedEditing.value = true;
+});
 
 describe('useLinkedClipDeletion', () => {
   it('smart-deletes an aligned initial range and shifts following clips and zooms once', () => {
@@ -132,6 +136,20 @@ describe('useLinkedClipDeletion', () => {
     expect(deletion.selectedClipIds.value).toEqual([]);
     expect(deletion.selectedClipId.value).toBeNull();
     expect(deletion.onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes only the selected clip, without asking, while linked editing is off', () => {
+    const clips = [clip('camera', 0, { groupId: 'link' }), clip('screen', 0, { groupId: 'link' })];
+    const request = { clipIds: ['camera'], zoomIds: [], mode: 'lift' as const };
+    const linked = createDeletion({ clips, selectedClipId: 'camera', selectedClipIds: ['camera'] });
+    linked.state.requestTimelineDeletion(request);
+    expect(linked.composition.value.clips).toHaveLength(2);
+
+    isLinkedEditing.value = false;
+    const alone = createDeletion({ clips, selectedClipId: 'camera', selectedClipIds: ['camera'] });
+    alone.state.requestTimelineDeletion(request);
+    expect(alone.composition.value.clips.map((entry) => entry.id)).toEqual(['screen']);
+    expect(alone.onCommit).toHaveBeenCalledTimes(1);
   });
 
   it('uses lift mode without shifting the remaining timeline', () => {

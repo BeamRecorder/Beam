@@ -186,6 +186,8 @@
     "zoomIn": "放大",
     "snappingOn": "磁性吸附已啟用",
     "snappingOff": "磁性吸附已停用",
+    "linkedEditingOn": "連結編輯已開啟：編輯同時套用至連結的片段",
+    "linkedEditingOff": "連結編輯已關閉：編輯僅套用至所選片段",
     "fullscreenPreview": "全螢幕預覽",
     "exitFullscreenPreview": "退出全螢幕預覽",
     "timelineZoom": "時間軸縮放",
@@ -252,6 +254,8 @@
     "clipboardEmpty": "貼上之前複製時間軸項目。",
     "lock": "鎖定",
     "unlock": "解除鎖定",
+    "linkClips": "連結片段",
+    "unlinkClips": "取消連結",
     "locked": "已鎖定",
     "removeGap": "移除間隙",
     "removeGapBlocked": "無法移除此間隙：其他片段或縮放與其重疊，或連結項目已鎖定。",
@@ -595,7 +599,7 @@
   },
   "RecordingSidecarLinks": {
     "title": "關聯項目",
-    "description": "關聯項目會隨錄製一起移動。取消關聯後，移動錄製時該項目將保持原位。",
+    "description": "移動、分割、修剪或變更速度也會套用至這些連結項目。取消連結後即可單獨編輯。",
     "unlinkOne": "取消關聯 {name}",
     "unlink": "取消關聯",
     "unlinkAll": "取消全部關聯"

@@ -2,8 +2,9 @@ import { selectionHasLocks } from '@beam/engine/composition/timeline-locks';
 import { markRaw, nextTick, onScopeDispose, toRaw } from 'vue';
 import type { Clip } from '@beam/engine/shared/composition-types';
 import { MIN_CLIP_DURATION_MS } from '@beam/engine/commands/clip-composition-validation';
-import { clipTrimBounds } from '@beam/engine/commands/trim-clip';
+import { planClipTrim } from '@beam/engine/commands/clip-trim-plan';
 import { prepareClipTrimPreview } from '@beam/engine/composition/clip-trim-preview';
+import { isLinkedEditing } from '~/components/editor/composables/linked-editing';
 import { calculateSnapThresholdMs, collectSnapTargets, snapValue } from './timeline-snap';
 import type { TimelineClipTrimOptions } from './timeline-clip-trim-types';
 
@@ -11,25 +12,19 @@ export function useTimelineClipTrim(options: TimelineClipTrimOptions) {
   let cancelTrim: (() => void) | null = null;
   onScopeDispose(() => cancelTrim?.());
   const beginClipTrim = (event: PointerEvent, clip: Clip, edge: 'start' | 'end') => {
-    if (
-      event.button > 0 ||
-      selectionHasLocks(options.props.composition, [], {
-        clipIds: [clip.id],
-        zoomIds: [],
-      })
-    )
-      return;
+    if (event.button > 0) return;
+    const composition = toRaw(options.props.composition);
+    const plan = planClipTrim(composition, clip.id, edge, isLinkedEditing.value);
+    const ids = [...plan.trimmedIds];
+    if (selectionHasLocks(options.props.composition, [], { clipIds: ids, zoomIds: [] })) return;
     cancelTrim?.();
     event.preventDefault();
     event.stopPropagation();
-    const ids = options.linkedIdsFor(clip);
     const pointerStartX = event.clientX;
     const { baseDurationMs, width: baseRulerWidth, msPerPx } = options.resolveMsPerPx();
     const originalStartMs = clip.timelineStartMs;
     const originalEndMs = clip.timelineStartMs + clip.timelineDurationMs;
-    const composition = toRaw(options.props.composition);
-    const bounds = clipTrimBounds(composition, clip.id, edge);
-    const previewTrim = prepareClipTrimPreview(composition, clip.id, edge);
+    const previewTrim = prepareClipTrimPreview(composition, clip.id, edge, plan);
     const snapTargets = collectSnapTargets({
       composition: options.props.composition,
       zoomElements: options.props.zoomElements,
@@ -62,15 +57,15 @@ export function useTimelineClipTrim(options: TimelineClipTrimOptions) {
       const raw = (edge === 'start' ? originalStartMs : originalEndMs) + Math.round(deltaPx * msPerPx);
       let proposedTimeMs =
         edge === 'start'
-          ? Math.max(bounds.minMs, Math.min(originalEndMs - MIN_CLIP_DURATION_MS, raw))
-          : Math.max(originalStartMs + MIN_CLIP_DURATION_MS, Math.min(bounds.maxMs, raw));
+          ? Math.max(plan.minMs, Math.min(originalEndMs - MIN_CLIP_DURATION_MS, raw))
+          : Math.max(originalStartMs + MIN_CLIP_DURATION_MS, Math.min(plan.maxMs, raw));
       const snap =
         options.props.isSnappingEnabled !== false ? snapValue(proposedTimeMs, snapTargets, snapThresholdMs) : null;
       if (snap) {
         proposedTimeMs =
           edge === 'start'
-            ? Math.max(bounds.minMs, Math.min(originalEndMs - MIN_CLIP_DURATION_MS, snap.snappedValueMs))
-            : Math.max(originalStartMs + MIN_CLIP_DURATION_MS, Math.min(bounds.maxMs, snap.snappedValueMs));
+            ? Math.max(plan.minMs, Math.min(originalEndMs - MIN_CLIP_DURATION_MS, snap.snappedValueMs))
+            : Math.max(originalStartMs + MIN_CLIP_DURATION_MS, Math.min(plan.maxMs, snap.snappedValueMs));
         options.activeSnapTimeMs.value = snap.targetMs;
       } else {
         options.activeSnapTimeMs.value = null;
@@ -99,7 +94,7 @@ export function useTimelineClipTrim(options: TimelineClipTrimOptions) {
         ids,
         edge,
         durationMs: endMs - startMs,
-        atLimit: raw <= bounds.minMs || raw >= bounds.maxMs,
+        atLimit: raw <= plan.minMs || raw >= plan.maxMs,
       };
       pointer = next;
       if (!autoScrollQueued) {

@@ -186,6 +186,8 @@
     "zoomIn": "Phóng to",
     "snappingOn": "Đã bật tính năng hút dính (Magnet)",
     "snappingOff": "Đã tắt tính năng hút dính (Magnet)",
+    "linkedEditingOn": "Đang bật chỉnh sửa liên kết: thay đổi áp dụng cho cả các clip liên kết",
+    "linkedEditingOff": "Đang tắt chỉnh sửa liên kết: thay đổi chỉ áp dụng cho clip đã chọn",
     "fullscreenPreview": "Xem trước toàn màn hình",
     "exitFullscreenPreview": "Thoát xem trước toàn màn hình",
     "timelineZoom": "Thu phóng dòng thời gian",
@@ -252,6 +254,8 @@
     "clipboardEmpty": "Sao chép một mục dòng thời gian trước khi dán.",
     "lock": "Khóa",
     "unlock": "Mở khóa",
+    "linkClips": "Liên kết clip",
+    "unlinkClips": "Hủy liên kết",
     "locked": "Đã khóa",
     "removeGap": "Xóa khoảng trống",
     "removeGapBlocked": "Không thể xóa khoảng trống này: clip hoặc hiệu ứng thu phóng khác chồng lên, hoặc mục liên kết đã bị khóa.",
@@ -595,7 +599,7 @@
   },
   "RecordingSidecarLinks": {
     "title": "Các mục được liên kết",
-    "description": "Các mục được liên kết di chuyển cùng bản ghi. Hủy liên kết một mục để giữ nguyên vị trí của mục đó khi di chuyển bản ghi.",
+    "description": "Di chuyển, cắt, xén hoặc đổi tốc độ cũng áp dụng cho các mục liên kết này. Hủy liên kết một mục để chỉnh sửa riêng.",
     "unlinkOne": "Hủy liên kết {name}",
     "unlink": "Hủy liên kết",
     "unlinkAll": "Hủy tất cả liên kết"
