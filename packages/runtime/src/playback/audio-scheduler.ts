@@ -16,6 +16,7 @@ import { effectiveAudioClipGain } from '@beam/engine/shared/audio-gain';
 import { AUDIO_LIMITER_RELEASE_SECONDS, AUDIO_LIMITER_THRESHOLD_DB } from '@beam/engine/shared/audio-limiter';
 import { emptyAudioPlaybackMetrics, type AudioPlaybackMetrics } from '@beam/runtime/playback/audio-playback-metrics';
 import { createAudioGainSampler } from '@beam/engine/scene/audio-animation';
+import { clipAudioBuffers } from './clip-audio-buffers';
 import { audioPlaybackTopology } from './playback-composition-topology';
 import type { AudioAssetDecoder, AudioConsumer, ScheduledAudioNode } from './audio-scheduler-types';
 
@@ -228,13 +229,11 @@ export class AudioPlaybackScheduler {
         const sourceTimeMs = sourceTimeAt(clip, Math.max(clip.timelineStartMs, timelineSeconds * 1_000));
         if (!decoder || sourceTimeMs === null) return [];
         const sourceStart = Math.max(clip.sourceInMs / 1_000, sourceTimeMs / 1_000);
-        const sourceEnd = (clip.sourceInMs + clip.sourceDurationMs) / 1_000;
         return [
           {
             clip,
             decoder,
             sourceStart,
-            sourceEnd,
             iterator: null,
             pending: null,
             ended: false,
@@ -273,9 +272,7 @@ export class AudioPlaybackScheduler {
   }
 
   private async scheduleConsumer(consumer: AudioConsumer, horizon: number, requestGeneration: number) {
-    consumer.iterator ??= consumer.decoder.sink
-      .buffers(consumer.sourceStart, consumer.sourceEnd)
-      [Symbol.asyncIterator]();
+    consumer.iterator ??= clipAudioBuffers(consumer.clip, consumer.decoder.sink, consumer.sourceStart, this.context!);
     while (this.playing && requestGeneration === this.generation) {
       const wrapped = consumer.pending ?? (await consumer.iterator.next()).value ?? null;
       if (!this.playing || requestGeneration !== this.generation) return;
@@ -286,10 +283,10 @@ export class AudioPlaybackScheduler {
       }
       const clip = consumer.clip;
       const clipSourceStart = clip.sourceInMs / 1_000;
-      const clipSourceEnd = (clip.sourceInMs + clip.sourceDurationMs) / 1_000;
+      const clipAudioEnd = (clip.sourceInMs + clip.sourceDurationMs / clip.playbackRate) / 1_000;
       let segmentStart = Math.max(wrapped.timestamp, clipSourceStart);
-      const segmentEnd = Math.min(wrapped.timestamp + wrapped.duration, clipSourceEnd);
-      let timelineStart = clip.timelineStartMs / 1_000 + (segmentStart - clipSourceStart) / clip.playbackRate;
+      const segmentEnd = Math.min(wrapped.timestamp + wrapped.duration, clipAudioEnd);
+      let timelineStart = clip.timelineStartMs / 1_000 + segmentStart - clipSourceStart;
       if (timelineStart > horizon) {
         consumer.pending = wrapped;
         return;
@@ -302,8 +299,8 @@ export class AudioPlaybackScheduler {
           this.metrics.lateBuffers += 1;
           this.metrics.maxLatenessMs = Math.max(this.metrics.maxLatenessMs, latenessMs);
         }
-        segmentStart += (this.context!.currentTime - when) * clip.playbackRate;
-        timelineStart = clip.timelineStartMs / 1_000 + (segmentStart - clipSourceStart) / clip.playbackRate;
+        segmentStart += this.context!.currentTime - when;
+        timelineStart = clip.timelineStartMs / 1_000 + segmentStart - clipSourceStart;
         when = this.anchorContextSeconds + (timelineStart - this.anchorTimelineSeconds);
       }
       if (segmentEnd <= segmentStart) continue;
@@ -322,15 +319,12 @@ export class AudioPlaybackScheduler {
     const source = context.createBufferSource();
     const gain = context.createGain();
     source.buffer = wrapped.buffer;
-    source.playbackRate.value = consumer.clip.playbackRate;
     const volume = effectiveAudioClipGain(consumer.clip);
     const animated = this.composition?.animations?.tracks.some((track) => track.targetId === consumer.clip.id);
     if (animated) {
       const gainAt = createAudioGainSampler(this.composition!, consumer.clip);
-      const startMs =
-        consumer.clip.timelineStartMs +
-        ((segmentStart - consumer.clip.sourceInMs / 1000) / consumer.clip.playbackRate) * 1000;
-      const durationMs = ((segmentEnd - segmentStart) / consumer.clip.playbackRate) * 1000;
+      const startMs = consumer.clip.timelineStartMs + segmentStart * 1000 - consumer.clip.sourceInMs;
+      const durationMs = (segmentEnd - segmentStart) * 1000;
       const count = Math.max(2, Math.ceil((durationMs / 1000) * context.sampleRate) + 1);
       const curve = Float32Array.from({ length: count }, (_, i) => {
         const time = startMs + (durationMs * i) / (count - 1);
@@ -340,12 +334,8 @@ export class AudioPlaybackScheduler {
     } else if (!consumer.clip.transitions?.entry && !consumer.clip.transitions?.exit) {
       gain.gain.value = volume;
     } else {
-      const timelineStartMs =
-        consumer.clip.timelineStartMs +
-        ((segmentStart - consumer.clip.sourceInMs / 1_000) / consumer.clip.playbackRate) * 1_000;
-      const timelineEndMs =
-        consumer.clip.timelineStartMs +
-        ((segmentEnd - consumer.clip.sourceInMs / 1_000) / consumer.clip.playbackRate) * 1_000;
+      const timelineStartMs = consumer.clip.timelineStartMs + segmentStart * 1_000 - consumer.clip.sourceInMs;
+      const timelineEndMs = consumer.clip.timelineStartMs + segmentEnd * 1_000 - consumer.clip.sourceInMs;
       const contextTimeAt = (timelineMs: number) => when + (timelineMs - timelineStartMs) / 1_000;
       gain.gain.value = volume * audioTransitionGainAt(consumer.clip, timelineStartMs);
       gain.gain.setValueAtTime(gain.gain.value, when);
